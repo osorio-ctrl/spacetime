@@ -53,7 +53,11 @@ El propietario del repositorio puede ejecutar `tools/configure_signing.sh /ruta/
 
 La [ejecución de GitHub Actions del primer flujo corregido](https://github.com/osorio-ctrl/spacetime/actions/runs/50683610724) se activó mediante push. Superó las pruebas de CPU, compilación y pruebas locales de Kotlin. El paso de publicación se omitió al faltar los dos secretos. La integración de GitHub devolvió HTTP 403 al consultar la clave pública de cifrado de secretos, por lo que las credenciales de firma quedaron únicamente bajo control local.
 
-## Firma de la compilación de impactos
+## Publicación firmada verificada
+
+La [ejecución 10 de Android ARM64](https://github.com/osorio-ctrl/spacetime/actions/runs/50687894349) completó las pruebas, la firma y la publicación en `updates` tras corregir los secretos. Produjo la versión 0.1.12, porque el flujo asigna dos más que el número de ejecución. El salto desde 0.1.4 responde al contador de Actions. Se obtuvo la APK por HTTPS mediante el código Kotlin del canal y se comparó byte a byte con la rama publicada. Se verificaron la firma de distribución original, la arquitectura, el código de versión y la integridad del archivo de 23 330 541 bytes. [Registro de comprobación](tests/firma-actions.txt). El enlace del README apunta al último paquete del canal y puede servir ya una versión posterior.
+
+### Diagnóstico previo
 
 Se generó la APK 0.1.4 localmente y se verificó la [compatibilidad con la 0.1.3](tests/impact-apk.txt). En el [ensayo de Actions](https://github.com/osorio-ctrl/spacetime/actions/runs/50687570837) estaban disponibles los dos secretos, pero el valor de `ST_KEYSTORE_B64` era demasiado corto. La compilación se detuvo sin sustituir el canal existente. El decodificador admite espacios y saltos de línea, y rechaza entradas incompletas antes de invocar Gradle. Para corregir un secreto hay que guardar el contenido completo del archivo correspondiente en el campo de valor, sin el nombre ni la ruta, y volver a ejecutar Android ARM64 sobre `main`.
 
