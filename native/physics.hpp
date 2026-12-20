@@ -49,14 +49,22 @@ public:
     explicit Sandbox(int scene = 0) { reset(scene); }
     void reset(int scene);
     void advance(double dt);
+    // Call after reset and before stepping. Retained across automatic cycles.
+    void setImpactSpeed(double factor);
+    // Instantaneous two-body binding and Hill test. Index into bodies, not Body.id.
+    bool candidateMoon(size_t index) const;
+    double eventTime = -1, eventEnergy = 0, eventCost = 0;
+    Vec3 eventNormal{};
     std::vector<Body> bodies;
     double time = 0, disruption = 0;
     int mode = 0;
+    bool continueAfterImpact = false;
 
 private:
     Solver gravity;
-    bool exploded = false;
+    double speedFactor = 1;
     void resolveContacts();
-    void ejecta(const Body& parent, bool stellar);
+    void stellarEjecta(const Body& parent);
+    void planetaryEjecta(const Body& parent);
 };
 } // namespace physics

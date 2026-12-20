@@ -1,6 +1,6 @@
 # Dinámica de los experimentos
 
-`native/physics.cpp` mantiene los experimentos en memoria independiente del catálogo. Los números de escena corresponden a `Frame::state[0]`. Las magnitudes de cada experimento son adimensionales, con *G* = 1. La unidad de longitud en la escena 0 es el radio visual de la sombra del agujero negro. El tiempo que aparece aquí es el de simulación. La formación planetaria se reinicia a los 32 segundos simulados. Los otros cinco experimentos se reinician a los 18 segundos.
+`native/physics.cpp` mantiene los experimentos en memoria independiente del catálogo. Los números de escena corresponden a `Frame::state[0]`. Las magnitudes de cada experimento son adimensionales, con *G* = 1. La unidad de longitud en la escena 0 es el radio visual de la sombra del agujero negro. El tiempo que aparece aquí es el de simulación. El disco de formación planetaria se reinicia a los 32 segundos simulados. El reloj de la órbita excéntrica completa ciclos de 30 segundos y conserva la trayectoria. La aplicación mantiene los impactos 6 y 8 en evolución continua hasta que el usuario los reinicie. Los demás experimentos se reinician a los 18 segundos.
 
 | Escena | Condiciones iniciales y evolución |
 | --- | --- |
@@ -8,8 +8,11 @@
 | 3 | Disco de 8 núcleos y 22 semillas menores en torno a una estrella de masa 16 y radio 0,60. Las órbitas son progradas y las colisiones producen acreción. |
 | 4 | Dos estrellas de masa 7 se aproximan con parámetro de impacto distinto de cero. En el contacto se genera un remanente compacto y 30 fragmentos. |
 | 5 | Nube de 31 grumos fríos con rotación y velocidad radial inicial hacia una protoestrella de masa 2,4. |
-| 6 | Impacto de dos planetas de masa 1, con un remanente y 30 fragmentos. |
+| 6 | Choque oblicuo entre un planeta de masa 1 y otro de masa 0,23, en presencia de una estrella de masa 36. El contacto genera 18 fragmentos y un remanente. |
 | 7 | Dos núcleos de masa 6, cada uno rodeado de 15 objetos estelares. Las mareas intercambian o expulsan cuerpos. Modelo de pequeña escala de un encuentro entre sistemas gravitatorios. |
+| 8 | Un asteroide de masa 0,012 incide sobre el planeta de masa 1. Se mide el cambio de órbita alrededor de la estrella. |
+| 9 | Una estrella aislada de masa 14 expulsa 2 unidades de masa en 30 fragmentos tras 3 segundos simulados. |
+| 10 | Planeta de radio 0,65 en órbita excéntrica con distancias extremas de 2 y 13 unidades a una estrella de radio 0,8. |
 
 ## Integración
 
@@ -17,7 +20,36 @@ Cada cuerpo se representa en doble precisión. Se usa el potencial de Plummer co
 
 El integrador Velocity Verlet aplica dos medios impulsos, antes y después del desplazamiento. El paso máximo es 1/120 s. Se reduce al 5,5 % del menor tiempo característico de caída libre o cruce local si este valor es menor. Con hasta 24 cuerpos se calculan los pares directamente. Para conjuntos mayores se usa un octree Barnes–Hut con ángulo de apertura 0,45, monopolos y hojas de hasta cuatro cuerpos salvo en celdas muy pequeñas o degeneradas. Se resta la aceleración residual del centro de masa de todo el conjunto. El paso variable y la aproximación por monopolos introducen errores de energía y momento angular.
 
-Los contactos se comprueban por solapamiento después de cada paso en el conjunto local, de hasta 32 cuerpos. Una fusión suma las masas, lleva el remanente al centro de masa con la velocidad correspondiente y acumula el momento angular relativo como espín sin resolver. La energía cinética de movimiento relativo se disipa. En 4 y 6 los fragmentos salen en pares opuestos con velocidades distribuidas alrededor de la velocidad de escape. La fracción expulsada y la energía de lanzamiento se prescriben. El resultado es ilustrativo. No se resuelven reacciones nucleares, ecuaciones de estado ni transporte radiativo.
+Los contactos se comprueban por solapamiento después de cada paso en el conjunto local, de hasta 32 cuerpos. Una fusión suma las masas, lleva el remanente al centro de masa con la velocidad correspondiente y acumula el momento angular relativo como espín sin resolver. La energía cinética de movimiento relativo se disipa. En 4 y 9 los fragmentos salen en pares opuestos con velocidades distribuidas alrededor de la velocidad de escape. La fracción expulsada y la energía de lanzamiento se prescriben. El resultado es ilustrativo. No se resuelven reacciones nucleares, ecuaciones de estado ni transporte radiativo.
+
+## Impactos, satélites candidatos y cambio de órbita
+
+Los experimentos 6 y 8 empiezan a una distancia de √656 de la estrella. La velocidad inicial del planeta es tangencial, de módulo √(37/√656). El multiplicador de velocidad, entre 0,8 y 1,35, escala la velocidad relativa del proyectil antes de integrar. Se corrige el movimiento global para dejar el centro de masa en reposo. Las pruebas de repetición conservan el factor al comenzar el ciclo siguiente. La interfaz de la aplicación usa de 0,8 a 1,3 según la posición del toque. En el primer contacto, `eventNormal` apunta del blanco al proyectil y `eventEnergy` registra la energía cinética relativa *K* = μ |Δ**v**|² / 2 con μ = *m₁m₂* / (*m₁* + *m₂*).
+
+Se parametriza la masa expulsada como el menor valor entre 0,08 *M* y 0,135 *K R* / *M*, donde *M* y *R* representan la masa y el radio de la fusión antes de expulsar material. La masa se reparte entre 18 grumos. Se modela el choque sin resolver las capas internas del planeta. Las velocidades de salida contienen componentes tangenciales y radiales, con poblaciones alrededor de la velocidad circular, por debajo de ella y por encima de la de escape. El remanente retrocede y recibe el espín necesario para conservar el centro de masa, el momento lineal y el momento angular del conjunto. La gravedad sigue actuando sobre los grumos y estos pueden volver a chocar.
+
+El coste estimado de lanzamiento, `eventCost`, suma la energía cinética relativa de los fragmentos y el retroceso del remanente en el marco baricéntrico, el trabajo de elevar cada fragmento desde la superficie del remanente en un potencial puntual y la rotación del remanente como esfera uniforme con *I* = 2 *m r*² / 5. La prueba exige que ese coste sea menor que *K*. Por separado, comprueba que la energía mecánica del sistema de partículas más la rotación del remanente disminuya al chocar. No se sigue la energía interna, la vaporización ni la energía de ligadura de cada sólido.
+
+El semieje mayor osculante con respecto a la estrella se estima como *a* = 1 / (2 / *d* − |**v**|² / (*M*ₛ + *m*)), usando distancia y velocidad relativas y la masa actual del planeta. Su valor inicial es 25,6125. Un fragmento cuenta como candidato a luna si en los últimos cinco segundos conserva energía orbital específica negativa respecto del remanente, con suavizado, y se mantiene dentro del radio de Hill instantáneo *d* (*m* / (3 *M*ₛ))¹ᐟ³. Este filtro no garantiza estabilidad secular. La selección excluye los trazadores visuales de la GPU.
+
+| Escena | Factor | Contacto (s) | *K* | Coste | *a* tras choque | *a* al final | Candidatos |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 6 | 0,80 | 3,575 | 0,24124 | 0,10165 | 19,8996 | 19,7785 | 6 |
+| 6 | 1,00 | 2,942 | 0,32248 | 0,14168 | 19,3647 | 19,2136 | 6 |
+| 6 | 1,35 | 2,233 | 0,50734 | 0,23399 | 18,6878 | 18,4260 | 5 |
+| 8 | 0,80 | 3,308 | 0,02584 | 0,00314 | 24,9660 | 24,9462 | 6 |
+| 8 | 1,00 | 2,683 | 0,03624 | 0,00438 | 24,8572 | 24,8318 | 6 |
+| 8 | 1,35 | 2,008 | 0,05984 | 0,00716 | 24,6812 | 24,6386 | 6 |
+
+Las seis pruebas usan intervalos de 1/120 s. En cada caso seis fragmentos terminaron fuera del radio de Hill con energía positiva respecto al planeta y el remanente recuperó masa por acreción. La tabla usa la configuración de ensayo de 18 segundos. El [ensayo de 120 s](impactos.md) usa la integración continua de la aplicación.
+
+La función `Sandbox::candidateMoon(index)` aplica el criterio instantáneo por índice de cuerpo. La prueba sigue los identificadores de cada fragmento para verificar la duración de la captura. Un segundo barrido ensaya 56 factores por escena, desde 0,80 hasta 1,35 en incrementos de 0,01, con intervalos variables de 10 a 49 ms. En las 112 ejecuciones hubo fragmentos ligados al superar los 17,8 s. El máximo cociente entre el coste estimado y la energía cinética de impacto fue 0,46161 en la escena 6 y 0,12163 en la escena 8.
+
+## Supernova y órbita excéntrica
+
+En la escena 9 el inicio de la explosión es prescrito. La energía cinética inicial expulsada es 16,36515 y se almacena en `eventEnergy`. La dirección +Z en `eventNormal` sirve como referencia gráfica para este evento esférico. El remanente compacto de masa 12 y los fragmentos se integran gravitacionalmente tras la eyección.
+
+En la escena 10 se deduce la velocidad tangencial en el apoastro igualando las energías en ambos extremos de la órbita en el potencial suavizado. El periastro medido fue 2,000045 a los 15 s y la distancia a los 30 s volvió a 13. La separación mínima supera la suma de los radios, 1,45. Al completar cada ciclo se conserva la precesión del potencial suavizado para evitar saltos de posición.
 
 ## Formación planetaria
 
@@ -56,7 +88,7 @@ Se ejecutó también con `-O1 -g -fno-omit-frame-pointer -fsanitize=address,unde
 | Barnes–Hut frente a suma directa con 1024 cuerpos | Norma L2 relativa del error de aceleración de 0,004252. |
 | Disrupción de marea | Periastro medido 1,900084 a los 2,616667 s. A los 5 s, *D* = 0,983784. Al invertir la velocidad inicial de la estrella, *D* permanece en cero durante esos 5 s. |
 | Formación planetaria con intervalos de entrada de 1/30, 1/60, 1/90 y 1/120 s | En las cuatro ejecuciones se produjeron 22 fusiones entre los 2,67 y los 23,07 s. Los ocho núcleos crecieron y mantuvieron su órbita prograda hasta el reinicio. |
-| Seis experimentos, pasos externos de 1/60 s hasta reinicio | Error absoluto de masa menor de 1,1 × 10⁻¹⁴ y de momento lineal menor de 4,5 × 10⁻¹⁴. El mayor cambio absoluto de momento angular fue 0,002802 en la escena 5. |
+| Ocho experimentos con reinicio, pasos externos de 1/60 s | Error absoluto de masa menor de 5,7 × 10⁻¹⁴ y de momento lineal menor de 4,5 × 10⁻¹⁴. El mayor cambio absoluto de momento angular fue 0,002802 en la escena 5. |
 | Casos degenerados | Se comprobaron el conjunto vacío, un cuerpo aislado y 128 masas coincidentes. |
 
 Los resultados de energía orbital excluyen choques y explosiones. La prueba de Barnes–Hut evalúa el campo gravitatorio. Las 1024 masas de esa prueba no corresponden a los trazadores del sistema de partículas de la GPU.

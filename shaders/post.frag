@@ -46,6 +46,13 @@ void main(){
     c+=max(glow-.008,vec3(0.))*mix(.002,1.,max(scene.a,smoothstep(.0,.022,dot(c,vec3(.333)))));
     vec2 q=uv-.5;
     c=clamp(c*f.params.z*(1.-.50*dot(q,q)),vec3(0.),vec3(128.));
+    float sensor=f.eventData.w;
+    if(sensor>.001){
+        float luminance=dot(c,vec3(.2126,.7152,.0722));
+        float gain=1.+2.2*exp(-18.*luminance);
+        vec3 enhanced=mix(c,vec3(.50,1.07,1.)*luminance,.45)*gain;
+        c=mix(c,enhanced,sensor*(1.-smoothstep(.22,1.,luminance)));
+    }
     vec3 mapped=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);
     float dither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     result=vec4(pow(mapped,vec3(1./2.2))+(dither-.5)/255.,1.);

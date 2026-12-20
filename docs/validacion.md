@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+La [versión 0.1.4](impactos.md) incorpora impactos con transferencia de momento, cambios térmicos, una supernova y visión nocturna. [Registro de la firma y compatibilidad](tests/impact-apk.txt).
+
 La [versión 0.1.3](formacion.md) añade el disco protoplanetario revisado con el vídeo, nuevos gestos y [verificación de compatibilidad](tests/apk-013.txt). Las capturas iniciales y la muestra de rendimiento del emulador de las secciones siguientes corresponden a la versión anterior.
 
 ## Paquete de distribución inicial

@@ -92,7 +92,7 @@ internal class Navigation(private val view: View, val send: (Int,Float,Float)->U
                             send(5,cx/w,cy/unit)
                             tap=0
                         }else{tap=e.eventTime;tx=cx;ty=cy}
-                        3 -> send(10,0f,0f)
+                        3 -> send(10,(startX/w-.5f)*2f,0f)
                         4 -> send(9,0f,0f)
                     }
                 }

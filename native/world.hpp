@@ -28,13 +28,14 @@ public:
     int mode() const {return current;}
     double epoch() const {return days;}
 private:
-    struct Entity {Vec3 p,v; double radius,mass; int type,key; double kelvin=0; Vec3 light{};};
+    struct Entity {Vec3 p,v; double radius,mass; int type,key; double kelvin=0; Vec3 light{}; double flux=0;};
     std::vector<Entity> bodies;
     physics::Sandbox sandbox;
     Vec3 eye, pivot, drift, pan, anchorOffset, anchorVelocity;
     Rotation orientation;
     double animation=0,distance=1,goal=1,days=0,elapsed=0,rate=1,expo=1,aspect=.55,fov=.6;
     double yaw=0,pitch=0,roll=0, spin=0;
+    double night=0,nightTarget=0,climate=0;
     bool grid=true, paused=false, reset=true;
     int current=0,locked=-1,tour=-1;
     uint32_t frameNumber=0, particles=0;

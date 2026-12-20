@@ -5,6 +5,7 @@ import android.content.res.AssetManager
 import android.os.*
 import android.util.Log
 import android.view.*
+import android.widget.FrameLayout
 
 class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCallback {
     private external fun create(assets: AssetManager): Long
@@ -22,6 +23,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
     private var lastFrame = 0L
     @Volatile private var heat = 0
     private var output: Surface? = null
+    private var nightVision = false
     private val thermal = PowerManager.OnThermalStatusChangedListener {
         heat = it
         requestRate()
@@ -44,16 +46,30 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
         power.addThermalStatusListener(thermal)
         worker.start()
         render = Handler(worker.looper)
+        val initialNightVision = state?.getBoolean("nightVision") ?: false
+        nightVision = initialNightVision
         render.post {
             System.loadLibrary("spacetime")
             engine = create(assets)
+            if (initialNightVision && engine != 0L) input(engine, 13, 1f, 0f)
         }
         val space = SurfaceView(this)
         space.holder.addCallback(this)
         space.setOnTouchListener(Navigation(space) { action, x, y ->
             render.post { if (engine != 0L) input(engine, action, x, y) }
         })
-        setContentView(space)
+        val night = NightVisionButton(this, initialNightVision)
+        night.setOnClickListener {
+            nightVision = night.isChecked()
+            val enabled = if (nightVision) 1f else 0f
+            render.post { if (engine != 0L) input(engine, 13, enabled, 0f) }
+        }
+        setContentView(FrameLayout(this).apply {
+            // All contacts in an ongoing navigation gesture stay with its first target.
+            isMotionEventSplittingEnabled = false
+            addView(space)
+            addView(night)
+        })
         // Android 11 requires the decor view before querying the window insets controller.
         immersive()
     }
@@ -66,6 +82,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
                 hide(WindowInsets.Type.systemBars())
             }
         } else window.decorView.systemUiVisibility = 5894
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("nightVision", nightVision)
+        super.onSaveInstanceState(outState)
     }
     override fun onWindowFocusChanged(focus: Boolean) {
         super.onWindowFocusChanged(focus)

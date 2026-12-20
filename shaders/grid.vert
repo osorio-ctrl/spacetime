@@ -17,6 +17,7 @@ vec3 warp(int line, int at, out vec3 tint){
     bool atlas=f.state.x==2u;
     bool solar=f.state.x==1u;
     bool nursery=f.state.x==3u;
+    bool blast=f.state.x==4u||f.state.x==6u||f.state.x==8u||f.state.x==9u;
     for (uint i=0u;i<min(f.counts.w,16u);i++) {
         Object o=f.obj[i];
         vec3 diff=(base-o.pos.xyz)/scale;
@@ -24,6 +25,7 @@ vec3 warp(int line, int at, out vec3 tint){
         if(d>90.) continue;
         float m=max(o.info.y,0.);
         float weight=solar||atlas?clamp(.92+log2(max(1.e-18,m))*.032,.14,1.3):clamp(pow(m/32.,.28),.12,1.);
+        if(blast&&i>1u&&f.eventData.x>=0.)weight*=.12;
         bool hole=o.info.x==0.;
         float r=clamp(o.pos.w/scale,.36,3.);
         float well=weight*inversesqrt(d*d+r*r+3.5);
@@ -37,7 +39,14 @@ vec3 warp(int line, int at, out vec3 tint){
         slope+=well;
         if(hole) twist+=vec2(-diff.z,diff.x)*well*.71;
         float wave=d-f.screen.z*7.;
-        if(!solar&&!atlas) sink+=.28*f.params.x*sin(wave)*exp(-d*.085);
+        if(!solar&&!atlas&&!blast)sink+=.28*f.params.x*sin(wave)*exp(-d*.085);
+    }
+    if(blast&&f.eventData.x>=0.){
+        float age=f.eventData.x;
+        vec3 source=f.obj[uint(f.eventData.z)].pos.xyz;
+        if(f.eventData.z==1.)source+=f.impact.xyz*f.impact.w;
+        float wave=length((base-source).xz)/scale-5.*age;
+        sink+=.68*min(1.,sqrt(f.eventData.y*7.))*sin(wave*1.5)*exp(-.022*wave*wave-.43*age);
     }
     if(f.state.x==3u){
         // A damped impulse launched by the ignition travels outwards.

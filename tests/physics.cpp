@@ -155,8 +155,124 @@ void disk() {
     }
 }
 
+// Instantaneous two-body elements, with the other bodies treated as perturbations.
+double semimajorAxis(const std::vector<Body>& b) {
+    const Vec3 p=b[1].p-b[0].p, v=b[1].v-b[0].v;
+    return 1./(2./length(p)-dot(v,v)/(b[0].mass+b[1].mass));
+}
+
+void impacts() {
+    Solver solver;
+    for (int mode : {6,8}) {
+        double priorEnergy=0;
+        for (double k : {.8,1.,1.35}) {
+            Sandbox s(mode);
+            s.setImpactSpeed(k);
+            const auto& b=s.bodies;
+            const double speed=length(b[2].v-b[1].v), a0=semimajorAxis(b);
+            const Totals start(b);
+            double event=-1, energy=0, massAfter=0, axisAfter=0, delta=0;
+            Vec3 normal{};
+            std::array<int,32> boundFrames{};
+            int escaped=0;
+            for (int i=1; i<2160; ++i) {
+                const double before=solver.energy(b);
+                s.advance(1./120);
+                const Totals now(b);
+                check(std::abs(now.mass-start.mass)<1.e-10 &&
+                      length(now.p-start.p)<1.e-10 && length(now.l-start.l)<1.e-9,
+                      "collision conserves mass, P and L including spin");
+                if (s.eventTime<0) continue;
+                if (event<0) {
+                    event=s.eventTime;
+                    energy=s.eventEnergy;
+                    normal=s.eventNormal;
+                    massAfter=b[1].mass;
+                    axisAfter=semimajorAxis(b);
+                    delta=solver.energy(b)-before+
+                          dot(b[1].spin,b[1].spin)/(.8*b[1].mass*b[1].radius*b[1].radius);
+                    check(delta<0 && s.eventCost>0 && s.eventCost<energy, "launch energy budget");
+                    check(energy>priorEnergy && event>1 && event<5, "impact speed control");
+                    check(std::abs(length(normal)-1)<1.e-10 && normal.z>.5, "impact geometry");
+                    check(axisAfter>0 && axisAfter<a0-.2, "orbital change");
+                    check(b.size()==20 && b[0].type==1 && b[1].type==2, "impact topology");
+                    priorEnergy=energy;
+                }
+                check(s.eventTime==event && s.eventEnergy==energy &&
+                      length(s.eventNormal-normal)==0, "event recorded only once");
+                const double hill=length(b[1].p-b[0].p)*std::cbrt(b[1].mass/(3*b[0].mass));
+                escaped=0;
+                for (size_t j=2; j<b.size(); ++j) {
+                    const double r=length(b[j].p-b[1].p);
+                    const Vec3 v=b[j].v-b[1].v;
+                    const double e=.5*dot(v,v)-(b[1].mass+b[j].mass)/std::hypot(r,solver.softening);
+                    check(s.candidateMoon(j)==(r<hill && e<0),"Hill classification");
+                    if (s.candidateMoon(j)) ++boundFrames.at(b[j].id);
+                    else boundFrames.at(b[j].id)=0;
+                    if (r>hill && e>0) ++escaped;
+                }
+            }
+            int candidates=0;
+            for (int n:boundFrames) if (n>=5*120) ++candidates;
+            std::cout<<"impact "<<mode<<" speed="<<k<<" t="<<event<<" K="<<energy
+                     <<" launch cost="<<s.eventCost<<" dE="<<delta<<" a="<<a0<<"->"
+                     <<axisAfter<<"->"<<semimajorAxis(b)<<" candidates="<<candidates
+                     <<" unbound="<<escaped<<'\n';
+            check(candidates>0 && escaped>0 && b[1].mass>massAfter, "debris fates");
+            s.advance(1./120);
+            check(s.eventTime<0 && b.size()==3 && std::abs(length(b[2].v-b[1].v)-speed)<1.e-8,
+                  "impact speed retained across restart");
+        }
+    }
+}
+
+void impactSweep() {
+    for (int mode : {6,8}) {
+        double maxRatio=0;
+        for (int factor=80; factor<=135; ++factor) {
+            Sandbox s(mode);
+            s.setImpactSpeed(factor*.01);
+            check(!s.candidateMoon(2), "incoming projectile");
+            for (int k=0; s.time<17.8; ++k) s.advance(.01+.001*((31*k)%40));
+            check(s.eventTime>0 && s.eventTime<5 && s.eventEnergy>s.eventCost,
+                  "impact at varying frame intervals");
+            int bound=0;
+            for (size_t j=2; j<s.bodies.size(); ++j) bound+=s.candidateMoon(j);
+            check(bound>=1, "capture under varying frame intervals");
+            maxRatio=std::max(maxRatio,s.eventCost/s.eventEnergy);
+        }
+        std::cout<<"impact sweep "<<mode<<" maximum cost/K="<<maxRatio<<'\n';
+    }
+}
+
+void stellarExperiments() {
+    Sandbox star(9);
+    star.advance(2.99);
+    check(star.eventTime<0 && star.bodies.size()==1 && star.bodies[0].type==1,"isolated star");
+    star.advance(.02);
+    check(std::abs(star.eventTime-3)<1.e-9 && star.bodies.size()==31 &&
+          star.bodies[0].type==3 && star.eventEnergy>0, "supernova");
+    std::cout<<"supernova t="<<star.eventTime<<" ejecta K="<<star.eventEnergy<<'\n';
+
+    Sandbox s(10);
+    double closest=13, time=0;
+    for(int i=1;i<=3600;++i) {
+        const Vec3 last=s.bodies[1].p;
+        s.advance(1./120);
+        const auto& b=s.bodies;
+        check(b.size()==2 && length(b[1].p-last)<.04, "continuous orbit");
+        const double d=length(b[1].p-b[0].p);
+        if (d<closest) { closest=d; time=s.time; }
+        check(d>b[0].radius+b[1].radius, "no stellar contact");
+    }
+    const double far=length(s.bodies[1].p-s.bodies[0].p);
+    std::cout<<"eccentric orbit peri="<<closest<<" at t="<<time<<" apo="<<far<<'\n';
+    check(std::abs(closest-2)<.001 && std::abs(time-15)<.02 &&
+          std::abs(far-13)<.001 && s.time<1.e-8, "eccentric orbit extrema");
+}
+
 void scenes() {
-    for (int scene : {0,3,4,5,6,7}) {
+    for (int scene : {0,3,4,5,6,7,8,9}) {
         Sandbox s(scene);
         const Totals start(s.bodies);
         const auto count = s.bodies.size();
@@ -182,7 +298,8 @@ void scenes() {
                   << " max |dM|=" << maxM << " |dP|=" << maxP << " |dL|=" << maxL << '\n';
         check(maxM < 1e-11 && maxP < 1e-10, "mass and momentum");
         if (scene == 3 || scene == 5) check(s.bodies.size() < count, "accretion");
-        if (scene == 4 || scene == 6) check(peak > .98 && s.bodies.size() > 2, "ejecta");
+        if (scene == 4 || scene == 6 || scene == 8 || scene == 9)
+            check(peak>.98 && s.bodies.size()>2 && s.eventTime>0 && s.eventEnergy>0, "ejecta");
         s.advance(1./60);
         check(s.time < 1e-8 && s.bodies.size() == count &&
               length(first.p - s.bodies[0].p) < 1e-8, "scenario restart");
@@ -196,5 +313,8 @@ int main() {
     tree();
     encounter();
     disk();
+    impacts();
+    impactSweep();
+    stellarExperiments();
     scenes();
 }

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <limits>
 
 namespace physics {
 namespace {
@@ -154,7 +155,10 @@ double Solver::energy(const std::vector<Body>& b) const {
 void Sandbox::reset(int scene) {
     mode = scene;
     time = disruption = 0;
-    exploded = false;
+    speedFactor = 1;
+    eventTime = -1;
+    eventEnergy = eventCost = 0;
+    eventNormal = {};
     bodies.clear();
     bodies.reserve(32);
     if (mode == 0) {
@@ -201,11 +205,33 @@ void Sandbox::reset(int scene) {
                                   belt.mass*fraction, belt.radius*std::cbrt(fraction), 2});
             }
         }
-    } else if (mode == 4 || mode == 6) {
+    } else if (mode == 4) {
         for (double sign : {-1., 1.}) {
-            bodies.push_back({Vec3{5,0,.38}*sign, Vec3{-1.12,0,.072}*sign,
-                              mode == 4 ? 7. : 1., 1.15, mode == 4 ? 1 : 2});
+            bodies.push_back({Vec3{5,0,.38}*sign, Vec3{-1.12,0,.072}*sign, 7, 1.15, 1});
         }
+    } else if (mode == 6 || mode == 8) {
+        const Vec3 light{-20,0,16};
+        const Vec3 orbit = normalized(tangent(-light))*std::sqrt(37/length(light));
+        bodies.push_back({light, {}, 36, 1.8, 1});
+        bodies.push_back({{}, orbit, 1, 1, 2});
+        if (mode==6) {
+            bodies.push_back({{-6,.22,.90}, orbit+Vec3{1.55,-.025,.060}, .23, .61, 2});
+        } else {
+            bodies.push_back({{-7,.18,.62}, orbit+Vec3{2.2,-.017,.040}, .012, .23, 2});
+        }
+    } else if (mode == 9) {
+        bodies.push_back({{}, {}, 14, 1.75, 1});
+    } else if (mode == 10) {
+        // Turnaround radii in the same softened potential as the solver.
+        constexpr double apo=13, peri=2, star=18.45, planet=.03;
+        const auto potential = [&](double r) {
+            return -(star+planet)/std::hypot(r,gravity.softening);
+        };
+        const double speed=std::sqrt(2*(potential(apo)-potential(peri)) /
+                                     ((apo*apo)/(peri*peri)-1));
+        const Vec3 radial=around(std::acos(-1.)-.2);
+        bodies.push_back({{}, {}, star, .8, 1});
+        bodies.push_back({radial*apo, tangent(radial)*speed, planet, .65, 2});
     } else if (mode == 5) {
         // A cold cloud resolves into accreting clumps. Gas shading is separate.
         bodies.push_back({{}, {}, 2.4, .55, 1});
@@ -244,14 +270,36 @@ void Sandbox::reset(int scene) {
     }
 }
 
-void Sandbox::ejecta(const Body& parent, bool stellar) {
-    exploded = true;
+void Sandbox::setImpactSpeed(double factor) {
+    if ((mode!=6 && mode!=8) || time!=0 || bodies.size()!=3 || !std::isfinite(factor)) return;
+    factor=std::clamp(factor,.8,1.35);
+    const Vec3 impulse=(bodies[2].v-bodies[1].v)*(factor/speedFactor-1.);
+    const double total=bodies[0].mass+bodies[1].mass+bodies[2].mass;
+    bodies[2].v+=impulse;
+    for (auto& b:bodies) b.v-=impulse*(bodies[2].mass/total);
+    speedFactor=factor;
+}
+
+bool Sandbox::candidateMoon(size_t index) const {
+    if ((mode!=6 && mode!=8) || eventTime<0 || index<2 || index>=bodies.size()) return false;
+    const auto& star=bodies[0];
+    const auto& planet=bodies[1];
+    const auto& fragment=bodies[index];
+    const double r=length(fragment.p-planet.p);
+    const double hill=length(planet.p-star.p)*std::cbrt(planet.mass/(3*star.mass));
+    const Vec3 v=fragment.v-planet.v;
+    const double potential=-(planet.mass+fragment.mass)/std::hypot(r,gravity.softening);
+    return r<hill && .5*dot(v,v)+potential<0;
+}
+
+void Sandbox::stellarEjecta(const Body& parent) {
+    eventTime = time;
     disruption = 1;
-    const double shellMass = stellar ? parent.mass / 7 : parent.mass * .2;
+    const double shellMass = parent.mass / 7;
     Body remnant = parent;
     remnant.mass -= shellMass;
-    remnant.type = stellar ? 3 : 2;
-    remnant.radius = stellar ? .44 : parent.radius * std::cbrt(.8);
+    remnant.type = 3;
+    remnant.radius = .44;
     bodies.clear();
     bodies.push_back(remnant);
     const double launch = 1.9;
@@ -261,13 +309,59 @@ void Sandbox::ejecta(const Body& parent, bool stellar) {
         // Paired ejecta keep the center of mass and total momentum exactly.
         // Phenomenological energy injection, not a nuclear burn model.
         const double velocity = escape * (1.04 + .16 * std::sin(2.*i));
+        if (mode==9) eventEnergy+=.5*(shellMass/15.)*velocity*velocity;
         const Vec3 direction = sphere(i,30);
         for (double sign : {-1., 1.}) {
             bodies.push_back({parent.p + direction*(sign*launch),
                               parent.v + direction*(sign*velocity),
-                              shellMass/30., stellar ? .095 : .13, 2, id++});
+                              shellMass/30., .095, 2, id++});
         }
     }
+}
+
+void Sandbox::planetaryEjecta(const Body& parent) {
+    // A gravity-scaled mass yield. The angular and speed distribution models
+    // the unresolved shock. After launch, every clump evolves under gravity.
+    eventTime=time;
+    disruption=1;
+    constexpr int n=18;
+    const double mass=std::min(.08*parent.mass, .135*eventEnergy*parent.radius/parent.mass);
+    const double dm=mass/n;
+    const Vec3 normal=eventNormal;
+    const Vec3 pole=normalized(parent.spin);
+    const Vec3 tangentAtSite=normalized(cross(pole,normal));
+    Body remnant=parent;
+    remnant.mass-=mass;
+    remnant.radius*=std::cbrt(remnant.mass/parent.mass);
+    bodies.resize(2);
+    Vec3 weightedP{}, weightedV{};
+    for (int i=0; i<n; ++i) {
+        const double c=1-(i+.5)/n, azimuth=goldenAngle*i;
+        const Vec3 ray=normal*c+(tangentAtSite*std::cos(azimuth)+pole*std::sin(azimuth))
+                              *std::sqrt(1-c*c);
+        const double r=remnant.radius*(i%3==0 ? 1.48 : 1.24);
+        const double circular=std::sqrt(remnant.mass/r);
+        const Vec3 along=normalized(cross(pole,ray));
+        Vec3 dv;
+        if (i%3==0) dv=(along*1.04+ray*.08)*circular;
+        if (i%3==1) dv=(along*.25+ray*.53)*circular;
+        if (i%3==2) dv=(along*.48+ray*(1.47+.018*i))*circular;
+        const Vec3 dp=ray*r;
+        weightedP+=dp*dm;
+        weightedV+=dv*dm;
+        remnant.spin-=cross(dp,dv)*dm;
+        // External launch work plus translational kinetic energy in COM frame.
+        eventCost+=dm*(.5*dot(dv,dv)+remnant.mass*(1/remnant.radius-1/r));
+        bodies.push_back({parent.p+dp, parent.v+dv, dm,
+                          parent.radius*std::cbrt(dm/parent.mass), 2, i+3});
+    }
+    // Recoil exactly cancels linear and angular momentum of asymmetric ejecta.
+    remnant.p-=weightedP/remnant.mass;
+    remnant.v-=weightedV/remnant.mass;
+    remnant.spin-=cross(weightedP,weightedV)/remnant.mass;
+    eventCost+=.5*dot(weightedV,weightedV)/remnant.mass;
+    eventCost+=dot(remnant.spin,remnant.spin)/(.8*remnant.mass*remnant.radius*remnant.radius);
+    bodies[1]=remnant;
 }
 
 void Sandbox::resolveContacts() {
@@ -291,8 +385,11 @@ void Sandbox::resolveContacts() {
             } else {
                 merged.radius = std::cbrt(a.radius*a.radius*a.radius + b.radius*b.radius*b.radius);
             }
-            if (!exploded && (mode == 4 || mode == 6)) {
-                ejecta(merged, mode == 4);
+            if (eventTime<0 && (mode==4 || mode==6 || mode==8)) {
+                eventNormal=normalized(b.p-a.p);
+                eventEnergy=.5*(a.mass*b.mass/merged.mass)*dot(a.v-b.v,a.v-b.v);
+                if (mode==4) stellarEjecta(merged);
+                else planetaryEjecta(merged);
                 return;
             }
             bodies[i] = merged;
@@ -304,10 +401,12 @@ void Sandbox::resolveContacts() {
 
 void Sandbox::advance(double dt) {
     if (!(dt > 0) || !std::isfinite(dt) || bodies.empty()) return;
-    const double cycle = mode==3 ? 32. : 18.;
-    if (dt >= cycle) dt = std::fmod(dt, cycle);
+    const double cycle = continueAfterImpact&&(mode==6||mode==8) ?
+                         std::numeric_limits<double>::infinity() : mode==3 ? 32. : mode==10 ? 30. : 18.;
+    if (dt >= cycle && mode!=10) dt = std::fmod(dt, cycle);
     while (dt > 0) {
-        const double h = gravity.step(bodies, std::min(dt, cycle-time));
+        const double boundary = mode==9 && eventTime<0 ? 3. : cycle;
+        const double h = gravity.step(bodies, std::min(dt, boundary-time));
         time += h;
         dt -= h;
         if (mode == 0) {
@@ -323,9 +422,22 @@ void Sandbox::advance(double dt) {
             disruption += (1-disruption) * -std::expm1(-h*rate);
         } else {
             disruption *= std::exp(-.5*h);
-            resolveContacts();
+            if (mode==9 && eventTime<0 && time>=3.-1e-10) {
+                const Body star=bodies.front();
+                eventNormal={0,0,1};
+                stellarEjecta(star);
+            } else resolveContacts();
         }
-        if (time >= cycle - 1e-10) reset(mode);
+        if (time >= cycle - 1e-10) {
+            // Keep apsidal precession continuous across the eccentric orbit.
+            if (mode==10) {
+                time=0;
+                continue;
+            }
+            const double factor=speedFactor;
+            reset(mode);
+            setImpactSpeed(factor);
+        }
     }
 }
 } // namespace physics

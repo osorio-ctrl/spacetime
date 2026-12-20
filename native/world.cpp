@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "radiation.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -34,7 +35,12 @@ void World::refresh(){
             i=exoId;
             for(auto& d:catalog.exoplanets(days)){
                 add(d,i++,1.);
-                bodies.back().light=normalized(catalog.atlas[d.hostIndex].p-d.p);
+                const auto& host=catalog.atlas[d.hostIndex];
+                Vec3 toHost=host.p-d.p;
+                double relRadius=host.radius*AU/.00465047;
+                double luminosity=relRadius*relRadius*std::pow(host.kelvin/5772.,4);
+                bodies.back().light=normalized(toHost);
+                bodies.back().flux=radiation::flux(luminosity,toHost*AU);
             }
             bodies.push_back({{},{},.00465047/AU,1,1,0});
         }
@@ -46,6 +52,9 @@ void World::refresh(){
         }
     }else{
         for(auto& b:sandbox.bodies){
+            // The unbound gas of stellar explosions is drawn as a volume and
+            // tracers. Do not turn the coarse mass samples into rocky planets.
+            if((current==9||current==4)&&sandbox.eventTime>=0&&b.type==2)continue;
             double size=b.radius;
             int material=b.type;
             if(current==3&&b.id>0){
@@ -64,14 +73,21 @@ void World::refresh(){
     }
 }
 void World::scene(int id){
-    current=(id%8+8)%8;
+    current=(id%11+11)%11;
+    climate=0;
     locked=-1; reset=true; particles=0; paused=false;rate=1;tour=-1;
     if(current!=1&&current!=2)sandbox.reset(current);
+    sandbox.continueAfterImpact=current==6||current==8;
     refresh();
     double angle=current==1?.58:current==2?.34:current==3?.54:.64;
+    if(current==6||current==8||current==10)angle=.24;
     orientation=Rotation::axis(X,-angle);
     distance=goal=current==1?5.5:current==2?36700:current==0?24.:current==3?23.:22.;
     locked=current==2?atlasId:(current<=1||current==3)?0:-1;
+    if(current==6||current==8||current==10){
+        locked=1;distance=goal=current==10?5.2:(current==8?10.4:12.4);
+    }
+    if(current==9)locked=0;
     pivot=find(locked)?find(locked)->p:Vec3{};
     pan=drift=anchorOffset=anchorVelocity={};
     yaw=pitch=roll=spin=0;
@@ -164,11 +180,18 @@ void World::gesture(int kind,float x,float y){
                     }
                 }
             }
-        }else scene(current);
+        }else{
+            scene(current);
+            if((current==6||current==8)&&x!=0){
+                sandbox.setImpactSpeed(std::clamp(1.+double(x)*.3,.8,1.3));
+                refresh();
+            }
+        }
         break;
     }
     case 11:spin+=x;break;
     case 12:scene(x>0?3:0);break;
+    case 13:nightTarget=x>.5?1.:0.;break;
     }
 }
 Frame World::step(double dt,int width,int height,int quality){
@@ -176,6 +199,7 @@ Frame World::step(double dt,int width,int height,int quality){
     aspect=double(std::max(width,1))/std::max(height,1);
     fov=.58/std::min(1.,aspect*1.8);
     elapsed+=dt;
+    night+=(nightTarget-night)*(-std::expm1(-dt*11.));
     double sim=paused?0.:dt*rate;
     animation+=sim;
     if(current==1||current==2){
@@ -183,7 +207,7 @@ Frame World::step(double dt,int width,int height,int quality){
     }else {
         double before=sandbox.time;
         sandbox.advance(sim);
-        if(before>sandbox.time) reset=true;
+        if(before>sandbox.time&&current!=10){reset=true;climate=0;}
     }
     refresh();
     const Vec3 oldBack=orientation.apply(Z);
@@ -192,7 +216,13 @@ Frame World::step(double dt,int width,int height,int quality){
     orientation=orientation*Rotation::axis(Y,ease(yaw))*Rotation::axis(X,ease(pitch))*Rotation::axis(Z,ease(roll));
     Vec3 back=orientation.apply(Z);
     auto* target=find(locked);
-    if(!target&&locked>=0)release();
+    if(!target&&locked>=0){
+        // The followed projectile has become part of its remnant.
+        if((current==6||current==8)&&locked>=2&&find(1)){
+            flyTo(1,std::max(goal,4.));
+            target=find(1);
+        }else release();
+    }
     if(target){
         anchorVelocity=target->v*((paused?0.:rate)*(current==1?.6:current==2?.06:1.));
         if(dt>0.)anchorVelocity+=(back-oldBack)*(distance/dt);
@@ -219,23 +249,73 @@ Frame World::step(double dt,int width,int height,int quality){
     put(f.screen,{double(width),double(height),current==1?days:current==2?animation:sandbox.time},
         current==1?sim*.6:sim);
     if(!particles||reset||current==1||current==2)particles=quality==0?10000:quality==1?16384:32768;
-    f.counts[0]=particles;
+    f.counts[0]=current==10?0:particles;
     f.counts[1]=current==1?std::min<size_t>(catalog.gaiaCount,16000):current==2?
         (length(eye)>1.e5?catalog.stars.size():catalog.gaiaCount):0;
     f.counts[2]=grid;
     f.state[0]=current;f.state[1]=reset;f.state[2]=frameNumber++;f.state[3]=quality;
     reset=false;
+    const bool collision=current==6||current==8;
+    const bool eventMode=collision||current==4||current==9;
+    double age=eventMode&&sandbox.eventTime>=0 ? sandbox.time-sandbox.eventTime : -1.;
+    put(f.eventData,{age,eventMode?sandbox.eventEnergy:0.,collision?1.:0.},night);
+    put(f.impact,eventMode?sandbox.eventNormal:Vec3{},collision?1.:0.);
+    // Each sandbox uses its own length unit and stellar luminosity.
+    // The atlas uses host radius and effective temperature, with no arbitrary
+    // directional fill for unlit worlds. Solar distance is measured in AU.
+    if(current!=2&&!bodies.empty()&&bodies[0].type==1){
+        double luminosity=current==1?1.:current==10?120.:collision?680.:16.;
+        for(size_t j=1;j<bodies.size();j++){
+            auto& b=bodies[j];
+            Vec3 delta=bodies[0].p-b.p;
+            b.light=normalized(delta);
+            b.flux=radiation::flux(luminosity,delta);
+            if(current==10){
+                double frosted=std::clamp((270.-climate)/32.,0.,1.);
+                double eq=radiation::equilibrium(b.flux,.14+.42*frosted);
+                // Exponential relaxation models thermal lag, in sandbox seconds.
+                if(climate==0)climate=eq;
+                climate+=(eq-climate)*-std::expm1(-sim/.42);
+                b.kelvin=climate;
+            } else if(collision){
+                b.kelvin=radiation::equilibrium(b.flux,.22);
+                if(age>=0){
+                    bool fragment=j>1;
+                    double scale=fragment?1.4+6*b.radius:current==6?6.:2.6;
+                    double heating=fragment?2120.:current==6?890.:175.;
+                    b.kelvin+=heating*std::exp(-age/scale);
+                }
+            }
+        }
+    }
     double apparent=0;
     auto append=[&](const Entity& b){
         if(f.counts[3]>=32)return;
         Vec3 q=b.p-eye;
-        Object& o=f.obj[f.counts[3]++];
+        unsigned slot=f.counts[3]++;
+        Object& o=f.obj[slot];
+        put(f.primary[slot],b.light,b.flux);
+        if(b.flux>0.&&current!=2){
+            double strongest=0;
+            for(const auto& other:bodies){
+                if(other.key==b.key||other.flux<=0.)continue;
+                Vec3 view=b.p-other.p;
+                double gain=radiation::reflected(other.flux,radiation::geometricAlbedo(other.type),
+                                                  other.light,view,other.radius);
+                if(gain>strongest){
+                    strongest=gain;
+                    put(f.bounce[slot],normalized(-view),gain);
+                }
+            }
+        }
         put(o.pos,q,b.radius);
         double angle=0;
         if(current==1) {
             constexpr double period[]={1,25.38,58.65,-243.02,.99727,1.02596,.41354,.444,-.718,.671,27.32};
             angle=std::remainder(6.2831853*days/(b.type<=10?period[b.type]:1.)+(b.type==4?1.754:0.),6.2831853);
         }
+        if(current==10)angle=sandbox.time*(6.28318530718/10.);
+        if(collision&&b.key>1)angle=sandbox.time*(.36+.035*b.key);
         if(current==3)angle=std::remainder(sandbox.time*(b.key==0?.19:.67),6.2831853);
         if(current==1&&b.type==10){
             Vec3 earth=bodies[3].p-b.p;
@@ -243,9 +323,10 @@ Frame World::step(double dt,int width,int height,int quality){
         }
         put(o.info,{double(b.type),b.mass,angle+(b.key==locked?spin:0.)});
         if(current==2&&b.key==atlasId+1){o.info[2]+=.66f;o.info[3]=.22f;}
-        if(current==2&&b.type==1)o.info[3]=float(b.kelvin);
-        if(b.type==12 && length(b.light)>0.)put(o.vel,b.light,1.);
-        else put(o.vel,b.v);
+        if((current==2&&b.type==1)||collision||current==10)o.info[3]=float(b.kelvin);
+        // The velocity spare distinguishes an instantaneous bound satellite
+        // candidate, never a permanent astronomical classification.
+        put(o.vel,b.v,collision&&sandbox.candidateMoon(slot)?1.:0.);
         if(b.type==1)apparent=std::max(apparent,b.radius/std::max(length(q),1e-20));
     };
     if(current!=2)for(auto& b:bodies)append(b);

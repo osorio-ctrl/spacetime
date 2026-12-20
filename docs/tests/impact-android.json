@@ -1,0 +1,61 @@
+{
+  "ro.product.model": "Android SDK built for x86_64",
+  "ro.product.cpu.abi": "x86_64",
+  "ro.build.version.sdk": "30",
+  "ro.kernel.qemu": "1",
+  "display": "Physical size: 360x640",
+  "requested_s": 14.0,
+  "layers": {
+    "Background for -SurfaceView - org.spacetime/org.spacetime.MainActivity#0": {
+      "status": "insufficient presentation timestamps",
+      "count": 0
+    },
+    "SurfaceView - org.spacetime/org.spacetime.MainActivity#0": {
+      "count": 32,
+      "fps": 2.1199063965724974,
+      "interval_ms": {
+        "p50": 434.038448,
+        "p95": 699.552844,
+        "p99": 771.737859
+      },
+      "duration_s": 14.623287165,
+      "present_ns": [
+        479573801727,
+        480120871757,
+        480688840210,
+        481425709978,
+        482125262822,
+        482897000681,
+        483436609173,
+        484024827308,
+        484629771401,
+        485180330281,
+        485825460663,
+        486423184882,
+        486766092227,
+        487078752062,
+        487430112254,
+        487753332040,
+        488065101971,
+        488369654751,
+        488695005568,
+        489050600768,
+        489428910659,
+        489776933895,
+        490101072788,
+        490422285198,
+        490745164845,
+        491108929190,
+        491470104849,
+        491982990920,
+        492417029368,
+        492997427993,
+        493677025049,
+        494197088892
+      ]
+    }
+  },
+  "memory": [
+    "TOTAL PSS:    51233            TOTAL RSS:   162012      TOTAL SWAP (KB):        0"
+  ]
+}

@@ -12,7 +12,16 @@ El búfer 1 contiene únicamente material simulado o ilustrativo. Cada registro 
 | Sistema Solar | Polvo procedural en unidades astronómicas. Las fases avanzan según la ley de Kepler. Se atenúa el brillo en torno a 2,50, 2,82 y 2,96 UA para ilustrar huecos de Kirkwood. |
 | Vía Láctea | Distribución ilustrativa de cuatro brazos logarítmicos en el plano galáctico, orientada según el polo y el centro galácticos. |
 | Disco, colapso y encuentro | Trazadores de prueba bajo los potenciales dominantes. El encuentro incluye dos poblaciones en sentidos opuestos. |
-| Choques | Cuando el integrador de CPU crea fragmentos, los trazadores se redistribuyen con sus posiciones y velocidades más una dispersión local. |
+| Impactos planetarios | La normal y la energía del contacto definen el cono de salida, la velocidad y el brillo de escombros incandescentes, chispas y polvo. |
+| Choque estelar y supernova | Los granos coronales siguen la fotosfera antes del evento. Después trazan las capas de choque en expansión. |
+
+## Eyección y caída de material
+
+En los modos 6 y 8, `ejecta.glsl` convierte la edad del impacto y el retardo de emisión por grano en un índice de paso, a razón de 90 pasos por segundo simulado. Cada partícula guarda su posición y velocidad relativas al remanente y el último paso integrado. Las rocas y chispas describen arcos bajo gravedad central suavizada, con Velocity Verlet. El polvo añade arrastre. La absorción al volver a la superficie es irreversible hasta el reinicio. La proyección crea una estela orientada según la velocidad aparente y oculta el material tras el planeta. El enfriamiento exponencial y la luminosidad son aproximaciones visuales.
+
+En los modos 4 y 9 se evalúa el radio de la envoltura en función de los segundos desde el contacto o la explosión. El plasma volumétrico y sus filamentos de partículas comparten la misma ley de expansión. En las cuatro escenas la simulación de CPU conserva el control de los fragmentos masivos. Las partículas visuales carecen de masa y no intervienen en el balance de energía. Sus trayectorias omiten interacciones mutuas y fuerzas de marea de la estrella anfitriona.
+
+Una prueba aislada sobre Vulkan en Linux usó 10 000 partículas, un remanente de parámetros constantes y el mismo instante final de 1 s desde el evento. En los modos 4, 6, 8 y 9 se obtuvo igualdad exacta del búfer de partículas entre 10 y 30 actualizaciones por segundo simulado. Esta comparación no mide FPS ni garantiza igualdad binaria si varía la historia de masa del cuerpo central entre pasos.
 
 ## Disrupción de marea
 

@@ -153,42 +153,28 @@ Particle nursery(vec3 u,vec3 w,float time) {
                     vec4(v,max(.0001,visible)));
 }
 
-// Passive tracers for the independent collision and collapse sandboxes.
+#include "ejecta.glsl"
+
+// Passive tracers for the independent galaxy and collapse sandboxes.
 Particle experiment(uint id, vec3 u, vec3 w, float dt) {
     uint scene=f.state.x;
-    bool collision=scene==4u || scene==6u;
-    bool impact=collision && f.counts.w>2u;
-    bool binary=(scene==7u || (collision && !impact)) && f.counts.w>=2u;
-    if (scene==7u && f.obj[1].info.x!=0.) binary=false;
+    bool binary=scene==7u && f.counts.w>=2u && f.obj[1].info.x==0.;
     uint source=binary ? id%2u : 0u;
     Object body=f.obj[source];
     vec3 centre=body.pos.xyz+f.eye.xyz;
     Particle a=p[id];
-    if (f.state.y!=0u || a.vL.w==0. || (impact && a.vL.w==1.)) {
+    if (f.state.y!=0u || a.vL.w==0.) {
         vec3 x,v;
-        if (collision) {
-            vec3 d=shell(u.x,u.y);
-            float r=body.pos.w*(1.+.34*u.z);
-            x=centre+d*r;
-            vec3 axis=abs(d.y)<.99 ? vec3(0.,1.,0.) : vec3(1.,0.,0.);
-            v=body.vel.xyz+normalize(cross(axis,d))*sqrt(body.info.y/r);
-            if (impact) {
-                uint j=1u+(id%(f.counts.w-1u));
-                x=f.eye.xyz+f.obj[j].pos.xyz+d*.12;
-                v=f.obj[j].vel.xyz*(.7+.63*w.x)+d*.64;
-            }
-        } else {
-            float r=scene==7u ? .65+3.6*u.z : 1.2+7.*u.z;
-            vec3 d=radial(tau*u.x);
-            x=centre+r*(d+vec3(0.,.087*(u.y+w.y+w.z-1.5),0.));
-            v=body.vel.xyz+tangent(d)*sqrt(body.info.y/r);
-            if (scene==7u && source==0u) v=body.vel.xyz-tangent(d)*sqrt(body.info.y/r);
-            if (scene==5u) {
-                x=centre+r*shell(u.x,u.y);
-                v=body.vel.xyz+.1*tangent(x-centre);
-            }
+        float r=scene==7u ? .65+3.6*u.z : 1.2+7.*u.z;
+        vec3 d=radial(tau*u.x);
+        x=centre+r*(d+vec3(0.,.087*(u.y+w.y+w.z-1.5),0.));
+        v=body.vel.xyz+tangent(d)*sqrt(body.info.y/r);
+        if (scene==7u && source==0u) v=body.vel.xyz-tangent(d)*sqrt(body.info.y/r);
+        if (scene==5u) {
+            x=centre+r*shell(u.x,u.y);
+            v=body.vel.xyz+.1*tangent(x-centre);
         }
-        return Particle(vec4(x,u.z),vec4(v,impact?2.:1.));
+        return Particle(vec4(x,u.z),vec4(v,1.));
     }
     vec3 x=a.xT.xyz, v=a.vL.xyz;
     uint n=binary?2u:1u;
@@ -216,5 +202,8 @@ void main() {
     } else if (f.state.x==1u) p[id]=solar(u,w,f.screen.z);
     else if (f.state.x==2u) p[id]=galaxy(u,w);
     else if (f.state.x==3u) p[id]=nursery(u,w,f.screen.z);
-    else p[id]=experiment(id,u,w,dt);
+    else if (f.state.x==6u || f.state.x==8u) p[id]=ejectRock(id,u,w);
+    else if (f.state.x==4u || f.state.x==9u) p[id]=stellarDebris(id,u,w);
+    else if (f.state.x==5u || f.state.x==7u) p[id]=experiment(id,u,w,dt);
+    else p[id]=inactiveGrain();
 }

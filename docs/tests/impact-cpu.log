@@ -1,0 +1,43 @@
+100 orbits steps=52358 max |dE/E|=5.178903e-09 max |dr/r|=7.196269e-05 |dP|=3.48895e-16 |dL|=5.377643e-16
+Barnes-Hut n=1024 relative L2=0.004252048 force residual=1.732385e-16
+TDE peri=1.900084 at t=2.616667 D(t=5)=0.9837843
+disk dt=1/30 n=9 contacts t=2.7..23.06667
+disk dt=1/60 n=9 contacts t=2.683333..23.06667
+disk dt=1/90 n=9 contacts t=2.677778..23.06667
+disk dt=1/120 n=9 contacts t=2.683333..23.06667
+impact 6 speed=0.8 t=3.575 K=0.2412448 launch cost=0.1016511 dE=-0.02818882 a=25.6125->19.89965->19.77853 candidates=6 unbound=6
+impact 6 speed=1 t=2.941667 K=0.3224784 launch cost=0.141676 dE=-0.07940808 a=25.6125->19.36474->19.21361 candidates=6 unbound=6
+impact 6 speed=1.35 t=2.233333 K=0.5073398 launch cost=0.2339949 dE=-0.1955994 a=25.6125->18.68778->18.42603 candidates=5 unbound=6
+impact 8 speed=0.8 t=3.308333 K=0.02583552 launch cost=0.003143105 dE=-0.0164146 a=25.6125->24.966->24.9462 candidates=6 unbound=6
+impact 8 speed=1 t=2.683333 K=0.03623897 launch cost=0.00437928 dE=-0.02687478 a=25.6125->24.8572->24.83177 candidates=6 unbound=6
+impact 8 speed=1.35 t=2.008333 K=0.05984153 launch cost=0.00716227 dE=-0.05082201 a=25.6125->24.68117->24.6386 candidates=6 unbound=6
+impact sweep 6 maximum cost/K=0.4616011
+impact sweep 8 maximum cost/K=0.1216223
+supernova t=3 ejecta K=16.36515
+eccentric orbit peri=2.000045 at t=15 apo=13
+scene 0 n=2->2 max |dM|=0 |dP|=4.424294e-15 |dL|=1.576517e-14
+scene 3 n=31->9 max |dM|=7.105427e-15 |dP|=6.676578e-17 |dL|=6.586348e-08
+scene 4 n=2->31 max |dM|=7.105427e-15 |dP|=4.848884e-15 |dL|=1.346224e-06
+scene 5 n=32->1 max |dM|=0 |dP|=3.421805e-15 |dL|=0.002801333
+scene 6 n=3->14 max |dM|=5.684342e-14 |dP|=1.314291e-14 |dL|=2.025055e-13
+scene 7 n=32->11 max |dM|=0 |dP|=4.411806e-14 |dL|=0.001615855
+scene 8 n=3->14 max |dM|=3.552714e-14 |dP|=8.947486e-15 |dL|=1.421086e-13
+scene 9 n=1->31 max |dM|=7.105427e-15 |dP|=4.848884e-15 |dL|=1.346224e-06
+Load, decompress and index 132582 points in 69.267 ms
+Exoplanets 320
+Maximum DE440s position difference 6.03894e-08 km
+Ceres interpolation difference 0.0291687 km
+Catalog tests passed
+rotation 10,000 frames max basis error=9.37250889e-08
+disk navigation: 8 visible cores, pause, reset, shortcuts, unchanged epoch
+Earth tracked for 401.710738 days, max |dr|=1.11329671e-16 AU
+surface approach r/R=1.0001
+scale transitions=2 max distance=2.10552779e+09 pc, max adjacent ratio=1.22140276
+atlas target Sgr A* d/R=24.0000006
+solar reference at 1 and 2 AU: 1, 0.25. Earth equilibrium K: 254.578
+Earth, Jupiter, reflected to Moon: 1.0342, 0.0368135, 2.91013e-06
+temperature K initial, peak, final: 208.082, 601.872, 208.189
+mode 6 at 20 s: 6 candidate satellites
+mode 6 at t=120 s: 6 fragments, 0 candidate satellites
+mode 8 at 20 s: 6 candidate satellites
+mode 8 at t=120 s: 10 fragments, 5 candidate satellites

@@ -39,12 +39,13 @@ int main(int argc,char** argv) try {
         if (bright-dark<10) throw std::runtime_error("Blank frame");
         return bytes;
     };
-    for (int scene=0;scene<8;++scene) {
+    for (int scene=0;scene<11;++scene) {
         world.scene(scene);
         for (int i=0;i<4;++i) render(2,1);
         auto before=pixels();
         world.gesture(1,.1f,.07f);
         world.gesture(6);
+        world.gesture(13,1);
         render(1,.73f);
         render(1,.73f);
         render(0,1);
@@ -52,6 +53,7 @@ int main(int argc,char** argv) try {
         if (pixels()==before) throw std::runtime_error("Frozen frame");
         if (allocated[0]>=allocated[2]) throw std::runtime_error("History still allocated");
         world.gesture(6);
+        world.gesture(13,0);
         std::cout<<"scene "<<scene<<" OK\n";
     }
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";

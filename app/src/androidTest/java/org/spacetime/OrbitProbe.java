@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.os.Looper;
+import android.widget.Checkable;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -16,17 +18,18 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    private boolean update, formation;
+    private boolean update, formation, impact;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         formation = args != null && "yes".equals(args.getString("formation"));
+        impact = args != null && "yes".equals(args.getString("impact"));
         update = args != null && "yes".equals(args.getString("update"));
         start();
     }
 
     private void event(int n, int action, float center, float span) {
-        runOnMainSync(() -> {
+        Runnable dispatch = () -> {
             View view = activity.getWindow().getDecorView();
             MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[n];
             MotionEvent.PointerCoords[] pts = new MotionEvent.PointerCoords[n];
@@ -45,7 +48,9 @@ public final class OrbitProbe extends Instrumentation {
             MotionEvent e=MotionEvent.obtain(start,now,action,n,props,pts,0,0,1,1,0,0,
                 InputDevice.SOURCE_TOUCHSCREEN,0);
             try { activity.dispatchTouchEvent(e); } finally { e.recycle(); }
-        });
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) dispatch.run();
+        else runOnMainSync(dispatch);
     }
     private void gesture(int n,float dx,float span,long pause) {
         event(1,MotionEvent.ACTION_DOWN,.4f,.15f);
@@ -64,6 +69,51 @@ public final class OrbitProbe extends Instrumentation {
         for(int i=3;i>0;i--) event(i+1,MotionEvent.ACTION_POINTER_UP|(i<<8),.2f,.18f);
         event(1,MotionEvent.ACTION_UP,.2f,.18f);
         pointerY=.5f;
+    }
+    private void checkNightButton(boolean expected) {
+        boolean[] valid = {false};
+        runOnMainSync(() -> {
+            View button = activity.getWindow().getDecorView().findViewWithTag("night-vision");
+            int min = Math.round(48 * activity.getResources().getDisplayMetrics().density);
+            valid[0] = button instanceof Checkable && button.isShown() && button.isClickable()
+                && button.getWidth() >= min && button.getHeight() >= min
+                && ((Checkable) button).isChecked() == expected;
+        });
+        if (!valid[0]) throw new IllegalStateException("Night vision button state, expected " + expected);
+    }
+    private void tapNightButton() {
+        runOnMainSync(() -> {
+            View decor = activity.getWindow().getDecorView();
+            View button = decor.findViewWithTag("night-vision");
+            int[] xy = new int[2];
+            button.getLocationInWindow(xy);
+            float cx = (xy[0] + button.getWidth() / 2f) / decor.getWidth();
+            pointerY = (xy[1] + button.getHeight() / 2f) / decor.getHeight();
+            event(1,MotionEvent.ACTION_DOWN,cx,.15f);
+            event(1,MotionEvent.ACTION_UP,cx,.15f);
+            pointerY = .5f;
+        });
+    }
+    private void impactSequence() throws Exception {
+        save("impact-initial",22000);
+        checkNightButton(false);
+        for (int scene=10; scene>=8; --scene) {
+            gesture(3,.23f,.15f,0);
+            save("impact-" + scene, scene==8 ? 1900 : 3200);
+        }
+        // Bracket contact under software emulation. Timing varies with the driver.
+        save("impact-approach",4400);
+        save("impact-contact",4200);
+        save("impact-ejecta",10500);
+        // Keep four-pointer down/up events within the tap window even under TCG.
+        runOnMainSync(() -> gesture(4,0,.15f,0));
+        save("impact-day",7000);
+        tapNightButton();
+        save("impact-night",14000);
+        checkNightButton(true);
+        tapNightButton();
+        save("impact-restored",14000);
+        checkNightButton(false);
     }
     private void save(String name,long delay) throws Exception {
         SystemClock.sleep(delay);
@@ -86,6 +136,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if (impact) {
+                impactSequence();
+                report.putString("stream","Impact sequence saved. Night vision toggled on and off.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if (formation) {
                 SystemClock.sleep(19000);

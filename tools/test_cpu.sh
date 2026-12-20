@@ -11,3 +11,4 @@ compile() {
 compile physics native/physics.cpp
 compile catalog native/catalog.cpp
 compile camera native/{physics,catalog,world}.cpp
+compile illumination native/{physics,catalog,world}.cpp
