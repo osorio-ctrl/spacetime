@@ -1,0 +1,59 @@
+name: Android ARM64
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-arm64
+  cancel-in-progress: true
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build tools
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          sudo apt-get update
+          sudo apt-get install -y spirv-tools
+          echo "ST_VERSION_CODE=$((GITHUB_RUN_NUMBER+2))" >> "$GITHUB_ENV"
+      - name: Verify CPU simulations
+        run: tools/test_cpu.sh
+      - name: Build and sign
+        id: signing
+        env:
+          ST_KEYSTORE_B64: ${{ secrets.ST_KEYSTORE_B64 }}
+          ST_STORE_PASSWORD: ${{ secrets.ST_STORE_PASSWORD }}
+        run: |
+          if [[ -z "$ST_KEYSTORE_B64" || -z "$ST_STORE_PASSWORD" ]]; then
+            echo "::warning::Signing secrets unavailable. Running the debug build and tests only."
+            tools/build_android.sh debug
+            ./gradlew :app:testDebugUnitTest
+            exit 0
+          fi
+          umask 077
+          export ST_KEYSTORE="$RUNNER_TEMP/spacetime.p12"
+          trap 'rm -f "$ST_KEYSTORE"' EXIT
+          printf '%s' "$ST_KEYSTORE_B64" | base64 --decode > "$ST_KEYSTORE"
+          tools/build_android.sh release
+          ST_TEST_APK="$PWD/app/build/outputs/apk/release/app-release.apk" ./gradlew :app:testReleaseUnitTest
+          echo 'signed=true' >> "$GITHUB_OUTPUT"
+      - name: Publish the validated package independently of releases
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          mkdir -p channel
+          cp app/build/outputs/apk/release/app-release.apk channel/Spacetime.apk
+          python3 tools/channel.py channel/Spacetime.apk "$ST_VERSION_CODE" "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f channel/
+          TREE=$(git write-tree --prefix=channel/)
+          COMMIT=$(git commit-tree "$TREE" -m "Build $ST_VERSION_CODE from $GITHUB_SHA")
+          git push origin "$COMMIT:refs/heads/updates" --force

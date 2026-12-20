@@ -10,6 +10,8 @@ Las imágenes se extrajeron directamente de Android con `adb exec-out screencap 
 | --- | --- | --- |
 | ![Inicio](android-v3.png) | ![Disrupción](android-stream.png) | ![Perspectiva](android-drag.png) |
 
+Al pulsar Inicio con `adb shell input keyevent KEYCODE_HOME` Android devolvió el foco al lanzador. Tras `adb shell am start -n org.spacetime/.MainActivity`, SPACETIME volvió al primer plano con el mismo proceso. Los registros confirmaron que se destruyó y se volvió a crear el dispositivo Vulkan. La [captura posterior](android-resume.png) confirma que la aplicación volvió a presentar imágenes y mantuvo la orientación de cámara. La corriente luminosa cambia tras reanudar y no se verificó continuidad partícula por partícula.
+
 ## Presentación y memoria
 
 `tools/android_probe.py` consultó la capa SurfaceView de SPACETIME durante 12 segundos. Se registraron 22 tiempos de presentación y 21 intervalos en 11,946 s. Se pueden revisar las [marcas en nanosegundos](android-present.json).
