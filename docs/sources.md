@@ -2,6 +2,10 @@
 
 El paquete incluye datos de **Gaia DR3 de ESA y DPAC bajo CC BY-NC 3.0 IGO**. Su uso está sujeto a atribución y a la condición de uso no comercial. Para distribuirlo con fines comerciales hay que resolver los permisos de esos datos. Las licencias del código no amplían los derechos sobre los datos. Las instituciones citadas no patrocinan la aplicación.
 
+## Capas ambientales
+
+Los créditos de [relieve global con Cesium, NOAA y NASA](relieve.md), [vegetación y fauna](biosfera.md), [nubosidad y WMAP](mapas.md) y [serie MODIS de marzo](cloud-days.md) describen el tratamiento, las condiciones y los límites de cada fuente. Los [sistemas virtuales](frontera.md) se generan a demanda.
+
 ## Reconstrucción
 
 Los archivos de datos ya están incluidos en `app/src/main/assets`. Compilar y usar la aplicación no requiere consultas remotas. Para actualizar los subconjuntos desde el directorio del repositorio, usar Python 3.11 o posterior y una carpeta de caché vacía.

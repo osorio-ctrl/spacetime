@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+Consulta la [validación del atlas, relieve, clima y menú](atlas.md) para la versión 0.1.16. Se conservan a continuación los resultados de las versiones anteriores.
+
 La [compilación local 0.1.4](impactos.md) incorpora impactos con transferencia de momento, cambios térmicos, una supernova y visión nocturna. [Registro de la firma y compatibilidad](tests/impact-apk.txt).
 
 La [versión 0.1.3](formacion.md) añade el disco protoplanetario revisado con el vídeo, nuevos gestos y [verificación de compatibilidad](tests/apk-013.txt). Las capturas iniciales y la muestra de rendimiento del emulador de las secciones siguientes corresponden a la versión anterior.
@@ -55,8 +57,8 @@ Para la captura de disrupción con el motor final a 540 × 960 se midieron 132 f
 
 ## Limitaciones pendientes
 
-- **Cobertura científica**. La selección incluye 14 cuerpos del Sistema Solar, 320 exoplanetas, 48 578 estrellas y 84 004 fuentes de SDSS. No constituye un mapa completo del universo observable. Faltan muchos satélites y cuerpos menores, mapas de polvo y del fondo cósmico, cargas DESI y NED e identificación científica de filamentos, cúmulos y vacíos cosmológicos.
+- **Cobertura científica**. La selección incluye 14 cuerpos del Sistema Solar, 320 exoplanetas, 48 578 estrellas y 84 004 fuentes de SDSS. No constituye un mapa completo del universo observable. Faltan muchos satélites y cuerpos menores, mapas de polvo y la capa Planck (la capa disponible es WMAP), cargas DESI y NED e identificación científica de filamentos, cúmulos y vacíos cosmológicos.
 - **Escala y superficies**. Hay cambios de representación visibles y estrellas de catálogo de precisión limitada. Faltan el streaming regional progresivo, una caché con LOD jerárquico en disco, paquetes externos, terreno en cube-spheres con quadtree y texturas observacionales de más planetas.
 - **Física**. La malla es artística. La lente y el disco son aproximaciones. El método local de gas es PIC con presión aproximada. Faltan SPH/DFSPH, magnetohidrodinámica, transporte radiativo, jets físicos, evolución estelar completa y simulaciones calibradas de supernovas, estrellas de neutrones y nebulosas en expansión. Los experimentos de colisión emplean eyección idealizada.
-- **Renderizado y rendimiento**. La reproyección usa dos muestras y puede parpadear al desplazarse. No hay tablas relativistas precalculadas, geometría de relieve real, oclusión completa del gas, compactación por cómputo ni integración de Swappy. El ajuste dinámico usa señales de temperatura y tiempos de fotogramas con umbrales sin calibrar. No se han validado todos los gestos multitáctiles en hardware.
+- **Renderizado y rendimiento**. La reproyección usa dos muestras y puede parpadear al desplazarse. No hay tablas relativistas precalculadas, oclusión completa del gas, compactación por cómputo ni integración de Swappy. El ajuste dinámico usa señales de temperatura y tiempos de fotogramas con umbrales sin calibrar. No se han validado todos los gestos multitáctiles en hardware.
 - **Distribución**. La versión 0.1.4 se firmó localmente y la 0.1.12 se [firmó y publicó con GitHub Actions](tests/firma-actions.txt). El [historial del canal](actualizaciones.md) distingue las publicaciones manuales de las automáticas. Se verificaron por separado la descarga por HTTPS en la JVM y el [instalador interactivo con archivos locales en Android](tests/android.md). Queda pendiente el recorrido completo con la APK ARM64. Android requiere autorización del usuario para instalar desde una fuente externa.

@@ -56,6 +56,33 @@ int main(int argc,char** argv) try {
         world.gesture(13,0);
         std::cout<<"scene "<<scene<<" OK\n";
     }
+    auto view=[&](int action,float value){
+        world.gesture(action,value);
+        render(2,1);
+        render(2,1);
+        return pixels();
+    };
+    auto earth=view(15,4);
+    auto coast=view(20,0);
+    auto plants=view(24,1);
+    if(earth==coast||plants==view(24,2))throw std::runtime_error("Environmental map");
+    for(int event=0;event<4;event++){
+        auto land=view(21,0);
+        render(2,1);
+        render(2,1);
+        if(pixels()==land)throw std::runtime_error("Frozen atmosphere");
+    }
+    auto modis=view(26,0);
+    if(modis==coast)throw std::runtime_error("Missing MODIS sequence");
+    view(15,5);
+    view(25,0);
+    view(18,0);
+    view(19,0);
+    auto worldA=view(17,1);
+    if(worldA==view(17,1))throw std::runtime_error("Identical terrain");
+    auto sky=view(14,2);
+    if(sky==view(23,0))throw std::runtime_error("Missing WMAP");
+    std::cout<<"Terrain, weather, virtual systems and WMAP rendered\n";
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";
     return 0;
 } catch (const std::exception& e) {

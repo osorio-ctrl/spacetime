@@ -17,3 +17,5 @@ compile binaries
 compile evolution native/{physics,catalog,world}.cpp
 compile entry
 compile gas_world native/{physics,catalog,world}.cpp
+compile frontier
+compile destinations native/{physics,catalog,world}.cpp

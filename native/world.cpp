@@ -7,8 +7,11 @@
 
 namespace {
 constexpr double AU=206264.80624709636;
-constexpr int atlasId=1000, exoId=5000, starId=100000;
+constexpr int atlasId=1000, exoId=5000, frontierId=20000, starId=100000;
 constexpr Vec3 X{1,0,0},Y{0,1,0},Z{0,0,1};
+Rotation toward(Vec3 n) {
+    return Rotation::axis(Y,std::atan2(n.x,n.z))*Rotation::axis(X,-std::asin(std::clamp(n.y,-1.,1.)));
+}
 void put(float* dst,Vec3 v,double w=0) {
     dst[0]=float(v.x);dst[1]=float(v.y);dst[2]=float(v.z);dst[3]=float(w);
 }
@@ -36,15 +39,31 @@ void World::refresh(){
         } else {
             int i=atlasId;
             for(auto& d:catalog.atlas)add(d,i++,1.);
-            i=exoId;
-            for(auto& d:catalog.exoplanets(days)){
-                add(d,i++,1.);
-                const auto& host=catalog.atlas[d.hostIndex];
+            auto lightPlanet=[&](const BodyData& d,const BodyData& host){
+
                 Vec3 toHost=host.p-d.p;
                 double relRadius=host.radius*AU/.00465047;
                 double luminosity=relRadius*relRadius*std::pow(host.kelvin/5772.,4);
                 bodies.back().light=normalized(toHost);
                 bodies.back().flux=radiation::flux(luminosity,toHost*AU);
+            };
+            i=exoId;
+            for(auto& d:catalog.exoplanets(days)){
+                add(d,i++,1.);
+                lightPlanet(d,catalog.atlas[d.hostIndex]);
+                auto& body=bodies.back();
+                body.kelvin=radiation::equilibrium(body.flux,.25);
+                // Radius-based material is an illustration, not a detection.
+                if(body.radius*AU>.00017)body.type=body.kelvin>300.?6:8;
+                else if(body.kelvin>330.||body.kelvin<175.)body.type=14;
+            }
+            if(generated){
+                auto system=frontier.system(days);
+                i=frontierId;
+                for(auto& d:system){
+                    add(d,i++,1.);
+                    if(d.type!=1)lightPlanet(d,system[d.hostIndex]);
+                }
             }
             bodies.push_back({{},{},.00465047/AU,1,1,0});
         }
@@ -96,7 +115,12 @@ void World::refresh(){
     }
 }
 void World::scene(int id){
-    current=(id%22+22)%22;
+    int next=(id%22+22)%22;
+    if((current==1||current==2)&&next!=1&&next!=2)
+        saved={current,locked,tour,event,eye,pivot,drift,pan,anchorOffset,anchorVelocity,orientation,
+               distance,goal,days,animation,rate,spin,paused,generated,wmap,address,horizon,archive,biosphere};
+    current=next;
+    event=biosphere=impactMaterial=0; generated=wmap=horizon=archive=false;
     climate=0;
     locked=-1; reset=true; particles=0; paused=false;rate=1;tour=-1;
     if(current==21)entry.reset(giant,approach);
@@ -182,7 +206,24 @@ void World::pick(double x,double y){
     else if(key==locked)goal=std::max(find(key)->radius*5.,1e-14);
     else flyTo(key,0);
 }
+void World::settle(){
+    const Entity* b=find(locked);
+    if(!b)return;
+    if(b->type!=1 && b->type<20 && b->type!=0){
+        Vec3 light=current==1?normalized(-b->p):b->light;
+        if(length(light)>.5)orientation=toward(light)*Rotation::axis(Y,.58)*Rotation::axis(X,-.21);
+    }
+    pivot=b->p;
+    distance=goal;
+    anchorOffset=anchorVelocity=pan=drift={};
+    yaw=pitch=roll=ringTurn=0;
+    eye=pivot+orientation.apply(Z)*distance;
+    reset=true;
+}
 void World::gesture(int kind,float x,float y){
+    if(kind==1||kind==2||kind==4||kind==5||kind==10||kind==11||kind==22)event=0;
+    if(kind==2||kind==5||kind==10||kind==21||kind==22||kind==24)horizon=false;
+    if(kind==10||kind==20||kind==21||kind==24||kind==25)archive=false;
     switch(kind){
     case 1:yaw-=x;pitch-=y;break;
     case 2:
@@ -262,6 +303,95 @@ void World::gesture(int kind,float x,float y){
     case 11:spin+=x;break;
     case 12:scene(x>0?3:0);break;
     case 13:nightTarget=x>.5?1.:0.;break;
+    case 14:scene(int(x));break;
+    case 15:{
+        scene(1);
+        int slot=std::clamp(int(x),1,14);
+        int key=slot==14?10:slot>=11?slot:slot-1;
+        const Entity* b=find(key);
+        if(b)flyTo(key,b->radius*(slot>=6&&slot<=9?8.4:4.2));
+        settle();
+        break;
+    }
+    case 16:
+        scene(2); tour=std::clamp(int(x),0,15)-1; gesture(10); settle();break;
+    case 17:{
+        int previous=generated?locked-frontierId:-1;
+        scene(2);
+        generated=true;
+        if(x>0)++address;
+        if(x<0)--address;
+        frontier.select(static_cast<int64_t>(address));
+        auto system=frontier.system(days);
+        int index=frontier.firstPlanet();
+        if(x==0&&previous>=index&&previous+1<int(system.size()))index=previous+1;
+        flyTo(frontierId+index,system[index].radius*4.2);
+        settle();break;
+    }
+    case 18:{
+        if(current!=1&&current!=2){scene(current);break;}
+        auto* b=find(locked);
+        int type=b?b->type:20;
+        if(type>=6&&type<=9){giant=type;approach=1.;scene(21);}
+        else {
+            scene(type==0?0:type==1?14:type==20?7:type>=21?3:8);
+            if(current==8)impactMaterial=type>=15?13:type;
+        }
+        break;
+    }
+    case 19:{
+        if(!saved.mode){scene(2);break;}
+        auto a=saved;
+        scene(a.mode);
+        days=a.days;animation=a.animation;rate=a.rate;paused=a.paused;spin=a.spin;
+        generated=a.generated;wmap=a.wmap;horizon=a.horizon;archive=a.archive;biosphere=a.biosphere;address=a.address;frontier.select(static_cast<int64_t>(address));
+        locked=a.key;tour=a.tour;event=a.event;orientation=a.orientation;
+        distance=a.distance;goal=a.goal;eye=a.eye;pivot=a.pivot;
+        drift=a.drift;pan=a.pan;anchorOffset=a.offset;anchorVelocity=a.velocity;
+        refresh();break;
+    }
+    case 20:weather=!weather;break;
+    case 21:{
+        if(current!=1||locked!=3)gesture(15,4);
+        event=event%4+1;biosphere=0;
+        weather=true;paused=false;rate=1.;
+        // Bring the selected longitude into daylight by advancing the
+        // ephemeris by at most one rotation. Keep the camera body-fixed.
+        constexpr double longitude[]={0.,-.94248,-1.0472,-1.70344,.2618};
+        auto earth=find(3);
+        if(!earth)break;
+        auto sun=Rotation::axis(X,.4091).apply(-earth->p);
+        double phase=std::atan2(-sun.z,sun.x)-longitude[event]-1.754-.46;
+        days=std::clamp(days+std::remainder(phase*.99727/6.2831853-days,.99727),-9497.,9130.);
+        constexpr double heights[]={0.,.23,.019,.005,.008};
+        goal=earth->radius*(1.+heights[event]);settle();
+        break;
+    }
+    case 22:release();break;
+    case 23:if(current!=2)scene(2);wmap=!wmap;reset=true;break;
+    case 24:
+        if(current!=1||locked!=3||event)gesture(15,4);
+        biosphere=biosphere==int(x)?0:int(x);reset=true;break;
+    case 25:{
+        const Entity* b=find(locked);
+        if(!b||(current!=1&&current!=2)||b->type<2||b->type>=15||
+           (b->type>=6&&b->type<=9)||(current==1&&locked>=12)){
+            gesture(15,4);b=find(3);
+        }
+        if(!b)break;
+        horizon=!horizon;event=biosphere=0;
+        double altitude=b->type==4?.0013:b->type==5?.005:.004;
+        goal=distance=b->radius*(horizon?1.+altitude:4.2);
+        drift=anchorOffset=pan={};
+        reset=true;
+        break;
+    }
+    case 26:{
+        if(archive){archive=false;paused=false;break;}
+        days=-652.; // 2024-03-20 relative to the JPL epoch
+        gesture(15,4);archive=true;weather=true;
+        break;
+    }
     }
 }
 Frame World::step(double dt,int width,int height,int quality){
@@ -278,7 +408,10 @@ Frame World::step(double dt,int width,int height,int quality){
             double far=std::clamp((length(eye-b.p)/b.radius-15.)/25.,0.,1.);
             solarRate=std::min(solarRate,.6*far+(1.-far)*(180./86400.));
         }
+        if(event||horizon)solarRate=.002;
+        if(archive)solarRate=.1;
         days=std::clamp(days+sim*solarRate,-9497.,9130.);
+        if(archive&&days>=-649.){days=-649.;paused=true;}
     }else if(current==13)aggregate.advance(sim);
     else if(multiple())binaries.advance(sim);
     else if(current==21){
@@ -301,6 +434,27 @@ Frame World::step(double dt,int width,int height,int quality){
     auto ease=[k](double& angle){double a=k*angle;angle-=a;return a;};
     orientation=orientation*Rotation::axis(Y,ease(yaw))*Rotation::axis(X,ease(pitch))*Rotation::axis(Z,ease(roll));
     if(ringTurn>1.e-8)orientation=Rotation::axis(ringAxis,ease(ringTurn))*orientation;
+    if(event&&current==1&&locked==3){
+        constexpr Vec3 locations[]={{},{.555761875,.325568154,.764940596},{.499314767,-.052335956,.864838546},
+                                     {-.10780586,.579281172,.807967338},{.763762155,.61223108,-.204549445}};
+        orientation=Rotation::axis(X,-.4091)*Rotation::axis(Y,6.2831853*days/.99727+1.754+spin)*toward(locations[event]);
+    }
+    // Offset the observer south of the vent, then incline the optical
+    // axis independently of the radial orbit to see the plume in profile.
+    Rotation camera=orientation;
+    if(event>=3&&current==1&&locked==3){
+        const double r=distance/find(3)->radius;
+        const double angle=.77*std::clamp((r-1.)/.001,0.,1.);
+        const double offset=std::asin(std::clamp(r*std::sin(angle),0.,1.))-angle;
+        orientation=orientation*Rotation::axis(X,offset);
+        camera=orientation*Rotation::axis(X,angle);
+    }
+    if(horizon){
+        if(const Entity* ground=find(locked)){
+            double angle=std::asin(std::min(1.,ground->radius/distance));
+            camera=orientation*Rotation::axis(X,std::max(0.,angle-.14));
+        }
+    }
     Vec3 back=orientation.apply(Z);
     if(current==21&&locked==1&&(entry.remaining<.001||entry.radius<.003||length(entry.position)<.97))
         flyTo(0,3.85);
@@ -335,8 +489,9 @@ Frame World::step(double dt,int width,int height,int quality){
     if(current==1&&length(eye)>2000.)convert(2);
     else if(current==2&&length(eye)<1200./AU&&locked<atlasId)convert(1);
     Frame f{};
-    put(f.eye,eye,fov);put(f.right,orientation.apply(X));put(f.up,orientation.apply(Y));put(f.forward,-back);
-    put(f.focus,pivot-eye,distance);
+    put(f.environment,{animation*.03,archive?2.:weather?1.:0.,double(event)},current==2&&wmap?1.:0.);
+    put(f.eye,eye,fov);put(f.right,camera.apply(X));put(f.up,camera.apply(Y));put(f.forward,-camera.apply(Z));
+    put(f.focus,-back*distance,distance);
     double clock=current==21?entry.time:current==13?aggregate.time:multiple()?binaries.time:current>=19?envelope.time:sandbox.time;
     put(f.screen,{double(width),double(height),current==1?days:current==2?animation:clock},
         current==1?sim*solarRate:sim);
@@ -397,10 +552,20 @@ Frame World::step(double dt,int width,int height,int quality){
     double apparent=0;
     auto append=[&](const Entity& b){
         if(f.counts[3]>=32)return;
-        Vec3 q=b.p-eye;
+        // Avoid cancelling two large parsec coordinates on a small moon.
+        Vec3 q=b.key==locked?-anchorOffset-back*distance:b.p-eye;
         unsigned slot=f.counts[3]++;
         Object& o=f.obj[slot];
         put(f.primary[slot],b.light,b.flux);
+        const int material=(current==8&&b.key==1)?impactMaterial:0;
+        int terrainKey=material?saved.key:b.key;
+        uint64_t seed=uint64_t(terrainKey)+1;
+        if(terrainKey>=frontierId&&terrainKey<starId){
+            seed^=address*0x9e3779b97f4a7c15ULL;
+            seed=(seed^(seed>>30))*0xbf58476d1ce4e5b9ULL;
+            seed^=seed>>32;
+        }
+        put(f.surface[slot],{double(seed%1048576)/1024.,b.kelvin,double(biosphere)},material);
         if(current==1&&b.type>=6&&b.type<=9){
             double gain=std::clamp((18.-length(q)/b.radius)/10.,0.,1.);
             if(gain>0.)put(f.rings,{double(slot),days*86400.,sim*solarRate*86400.},gain);
@@ -424,11 +589,17 @@ Frame World::step(double dt,int width,int height,int quality){
             constexpr double period[]={1,25.38,58.65,-243.02,.99727,1.02596,.41354,.444,-.718,.671,27.32};
             angle=std::remainder(6.2831853*days/(b.type<=10?period[b.type]:1.)+(b.type==4?1.754:0.),6.2831853);
         }
+        if(current==2&&b.key>=exoId&&b.key<starId)angle=std::remainder(days*(3.2+.16*(b.key%23)),6.2831853);
         if(current>=13)angle=clock*(.32+.075*b.key);
         if(current==21)angle=clock*(b.key==0?.036:1.8);
         if(current==10)angle=sandbox.time*(6.28318530718/10.);
         if(collision&&b.key>1)angle=sandbox.time*(.36+.035*b.key);
         if(current==3)angle=std::remainder(sandbox.time*(b.key==0?.19:.67),6.2831853);
+        if(material){
+            if(saved.mode==1&&material==4)angle=std::remainder(6.2831853*days/.99727+1.754,6.2831853);
+            if(saved.mode==2)angle=std::remainder(days*(3.2+.16*(terrainKey%23)),6.2831853);
+            angle+=saved.spin;
+        }
         if(current==1&&b.type==10){
             Vec3 earth=bodies[3].p-b.p;
             angle=std::atan2(-earth.z,earth.x);
@@ -458,7 +629,15 @@ Frame World::step(double dt,int width,int height,int quality){
         std::sort(visible.begin(),visible.end(),[](auto a,auto b){return a.first>b.first;});
         for(auto& [size,b]:visible)append(*b);
     }
-    expo+=(1.16/(1.+std::min(.75,apparent*1.3))-expo)*(1.-exp(-dt*2.2));
+    double exposure=1.16/(1.+std::min(.75,apparent*1.3));
+    if(current==2&&locked>=exoId&&locked<starId){
+        if(const auto* planet=find(locked);planet&&planet->flux>2.){
+            double coverage=std::clamp(planet->radius*6./distance,0.,1.);
+            exposure*=std::pow(2./planet->flux,.82*coverage);
+            if(f.state[1])expo=exposure;
+        }
+    }
+    expo+=(exposure-expo)*(1.-exp(-dt*2.2));
     put(f.params,{current==1||current==2||current>=13?0.:sandbox.disruption,distance*(current==3?.044:.066),expo},elapsed);
     return f;
 }

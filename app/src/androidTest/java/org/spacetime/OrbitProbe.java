@@ -18,10 +18,13 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    private boolean update, formation, impact, evolution, gas;
+    private boolean update, formation, impact, evolution, gas, menu, terrain, archive;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        archive = args != null && "yes".equals(args.getString("archive"));
+        terrain = args != null && "yes".equals(args.getString("terrain"));
+        menu = args != null && "yes".equals(args.getString("menu"));
         gas = args != null && "yes".equals(args.getString("gas"));
         evolution = args != null && "yes".equals(args.getString("evolution"));
         formation = args != null && "yes".equals(args.getString("formation"));
@@ -117,6 +120,147 @@ public final class OrbitProbe extends Instrumentation {
         save("impact-restored",14000);
         checkNightButton(false);
     }
+    private void expectMenu(boolean expected) {
+        boolean[] shown = {false};
+        runOnMainSync(() -> {
+            View overlay = activity.getWindow().getDecorView().findViewWithTag("menu-overlay");
+            shown[0] = overlay != null && overlay.isShown();
+        });
+        if (shown[0] != expected) throw new IllegalStateException("Expected menu visible=" + expected);
+    }
+
+    /** Exercise input routing and hit testing once, before using tagged actions. */
+    private void tapMenu() {
+        expectMenu(false);
+        int[] xy = new int[2];
+        boolean[] ready = {false};
+        runOnMainSync(() -> {
+            View button = activity.getWindow().getDecorView().findViewWithTag("scene-menu");
+            int side = Math.round(48 * activity.getResources().getDisplayMetrics().density);
+            if (button == null || !button.isShown() || !button.isClickable() || !button.hasWindowFocus()
+                    || button.getWidth() < side || button.getHeight() < side) return;
+            button.getLocationOnScreen(xy);
+            xy[0] += button.getWidth()/2;
+            xy[1] += button.getHeight()/2;
+            ready[0] = true;
+        });
+        if (!ready[0]) throw new IllegalStateException("Menu hit target unavailable");
+        long down = SystemClock.uptimeMillis();
+        for (int action : new int[] { MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP }) {
+            MotionEvent event = MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,xy[0],xy[1],0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try { sendPointerSync(event); } finally { event.recycle(); }
+            if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(65);
+        }
+        SystemClock.sleep(850);
+        expectMenu(true);
+    }
+
+    private void clickTag(String tag) {
+        boolean[] clicked = {false};
+        runOnMainSync(() -> {
+            View view = activity.getWindow().getDecorView().findViewWithTag(tag);
+            if (view != null && view.isShown() && view.isEnabled() && view.isClickable())
+                clicked[0] = view.performClick();
+        });
+        if (!clicked[0]) throw new IllegalStateException("Unavailable menu action: " + tag);
+    }
+
+    private void openPage(String category) {
+        expectMenu(false);
+        clickTag("scene-menu");
+        clickTag("menu-" + category);
+        expectMenu(true);
+    }
+
+    private void choose(String action, String shot) throws Exception {
+        clickTag(action);
+        expectMenu(false);
+        // A UI click only queues work on the Vulkan thread. Wait for four
+        // completed ticks after it, allowing both in-flight frames to retire.
+        java.lang.reflect.Field handler=activity.getClass().getDeclaredField("render");
+        java.lang.reflect.Field timestamp=activity.getClass().getDeclaredField("lastFrame");
+        handler.setAccessible(true);
+        timestamp.setAccessible(true);
+        android.os.Handler render=(android.os.Handler)handler.get(activity);
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(4);
+        render.post(new Runnable(){
+            long previous=-1;
+            @Override public void run(){
+                try {
+                    long current=timestamp.getLong(activity);
+                    if(previous>0 && current>previous)ready.countDown();
+                    previous=current;
+                    if(ready.getCount()>0)render.postDelayed(this,100);
+                } catch(IllegalAccessException e){ throw new AssertionError(e); }
+            }
+        });
+        if(!ready.await(90,java.util.concurrent.TimeUnit.SECONDS))
+            throw new IllegalStateException("No frames after "+action);
+        save("menu-" + shot,1500);
+    }
+
+    private void terrainSequence() throws Exception {
+        SystemClock.sleep(30000);
+        tapMenu();
+        save("menu-explore",5200);
+        clickTag("menu-solar");
+        choose("solar-4","orbital");
+        openPage("camera");
+        choose("horizon","horizon");
+        openPage("lab");
+        choose("visit","terrain-impact");
+        openPage("lab");
+        choose("return-atlas","terrain-return");
+        openPage("worlds");
+        choose("system-next","frontier");
+        openPage("worlds");
+        choose("planet-next","desert");
+        openPage("weather");
+        choose("vegetation","green");
+        openPage("weather");
+        choose("fauna","records");
+    }
+
+    private void menuSequence() throws Exception {
+        save("menu-initial",30000);
+        tapMenu();
+        save("menu-home",5000);
+        clickTag("menu-worlds");
+        save("menu-worlds",1600);
+        clickTag("menu-back");
+        clickTag("menu-close");
+        expectMenu(false);
+
+        openPage("worlds");
+        choose("system-next","system");
+        openPage("worlds");
+        choose("planet-next","planet");
+        openPage("camera");
+        save("menu-controls",1600);
+        choose("pause","paused");
+        openPage("camera");
+        choose("faster","faster");
+
+        openPage("solar");
+        choose("solar-4","earth");
+        openPage("lab");
+        save("menu-lab",1600);
+        choose("visit","visit");
+        openPage("lab");
+        choose("return-atlas","return");
+
+        openPage("weather");
+        save("menu-weather",1600);
+        choose("climate","climate");
+        openPage("weather");
+        choose("weather-next","event");
+        openPage("atlas");
+        choose("scene-2","atlas");
+        openPage("weather");
+        choose("planck","cmb");
+    }
+
     private void save(String name,long delay) throws Exception {
         SystemClock.sleep(delay);
         if (!activity.hasWindowFocus()) throw new IllegalStateException("App is not in foreground");
@@ -138,6 +282,28 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(archive){
+                SystemClock.sleep(30000);
+                openPage("weather");
+                save("menu-maps",5000);
+                choose("cloud-days","modis");
+                save("menu-modis-later",13000);
+                report.putString("stream","Archive sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
+            }
+            if(terrain){
+                terrainSequence();
+                report.putString("stream","Terrain sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
+            }
+            if (menu) {
+                menuSequence();
+                report.putString("stream","Menu sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(gas) {
                 SystemClock.sleep(23000);

@@ -87,12 +87,12 @@ struct Renderer::Impl {
     std::array<Target,2> radiance{};
     bool temporal = false, historyValid = false;
     Frame previousFrame{};
-    Target globe;
+    Target globe, relief, environment, daily;
     uint32_t mipCount{};
     std::vector<Target> targets;
     std::array<Flight,2> flights{};
     uint64_t serial{};
-    Buffer state, pressure, staging, stars;
+    Buffer state, pressure, staging, stars, gridIndices;
     uint32_t loadedStars{};
 
     ~Impl();
@@ -451,42 +451,61 @@ void Renderer::Impl::upload(Reader& reader) {
     pixels.insert(pixels.end(),lunar.begin(),lunar.end());
     lunar.clear();
     lunar.shrink_to_fit();
-    constexpr auto fmt = VK_FORMAT_R8G8B8A8_SRGB;
-    constexpr uint32_t levels = 12;
-    allocateImage(globe,extent,fmt,sampledUsage,levels);
-    globe.view = view(globe.image,fmt,levels);
-    Buffer transfer;
-    allocate(transfer,pixels.size(),VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-             VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
-    try {
-        writeStatic(transfer,pixels.data(),pixels.size(),VK_PIPELINE_STAGE_TRANSFER_BIT,
-                    VK_ACCESS_TRANSFER_READ_BIT);
-        auto cmd = flights[0].commands;
-        if (commandUploads) VK_TRY(vkResetCommandBuffer(cmd,0));
-        VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        VK_TRY(vkBeginCommandBuffer(cmd,&bi));
-        vkCmdFillBuffer(cmd,state.handle,0,VK_WHOLE_SIZE,0);
-        dependency(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
-        imageBarrier(cmd,globe.image,0,1,VK_IMAGE_LAYOUT_UNDEFINED,destLayout);
-        VkBufferImageCopy copy{};
-        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
-        copy.imageExtent = {extent.width,extent.height,1};
-        vkCmdCopyBufferToImage(cmd,transfer.handle,globe.image,destLayout,1,&copy);
-        imageBarrier(cmd,globe.image,0,1,destLayout,sourceLayout);
-        mipmaps(cmd,globe.image,extent,levels);
-        VK_TRY(vkEndCommandBuffer(cmd));
-        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        submit.commandBufferCount = 1;
-        submit.pCommandBuffers = &cmd;
-        VK_TRY(vkQueueSubmit(queue,1,&submit,VK_NULL_HANDLE));
-        VK_TRY(vkQueueWaitIdle(queue));
-    } catch (...) {
+    auto sendMap=[&](Target& target,VkExtent2D extent,VkFormat fmt,uint32_t levels){
+        allocateImage(target,extent,fmt,sampledUsage,levels);
+        target.view = view(target.image,fmt,levels);
+        Buffer transfer;
+        allocate(transfer,pixels.size(),VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+        try {
+            writeStatic(transfer,pixels.data(),pixels.size(),VK_PIPELINE_STAGE_TRANSFER_BIT,
+                        VK_ACCESS_TRANSFER_READ_BIT);
+            auto cmd = flights[0].commands;
+            if (commandUploads) VK_TRY(vkResetCommandBuffer(cmd,0));
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            VK_TRY(vkBeginCommandBuffer(cmd,&bi));
+            if(&target==&globe){
+                vkCmdFillBuffer(cmd,state.handle,0,VK_WHOLE_SIZE,0);
+                dependency(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
+            }
+            imageBarrier(cmd,target.image,0,1,VK_IMAGE_LAYOUT_UNDEFINED,destLayout);
+            VkBufferImageCopy copy{};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+            copy.imageExtent = {extent.width,extent.height,1};
+            vkCmdCopyBufferToImage(cmd,transfer.handle,target.image,destLayout,1,&copy);
+            imageBarrier(cmd,target.image,0,1,destLayout,sourceLayout);
+            mipmaps(cmd,target.image,extent,levels);
+            VK_TRY(vkEndCommandBuffer(cmd));
+            VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+            submit.commandBufferCount = 1;
+            submit.pCommandBuffers = &cmd;
+            VK_TRY(vkQueueSubmit(queue,1,&submit,VK_NULL_HANDLE));
+            VK_TRY(vkQueueWaitIdle(queue));
+        } catch (...) {
+            vmaDestroyBuffer(allocator,transfer.handle,transfer.allocation);
+            throw;
+        }
         vmaDestroyBuffer(allocator,transfer.handle,transfer.allocation);
-        throw;
-    }
-    vmaDestroyBuffer(allocator,transfer.handle,transfer.allocation);
+    };
+    sendMap(globe,extent,VK_FORMAT_R8G8B8A8_SRGB,12);
+    auto layers=[&](Target& image, uint32_t width, std::array<const char*,4> names, uint32_t levels){
+        const size_t size=width*width/2;
+        pixels.assign(4*size,0);
+        for(size_t channel=0;channel<4;++channel){
+            auto bytes=reader(names[channel]);
+            if(bytes.size()!=size)throw std::runtime_error("Invalid environmental raster dimensions");
+            for(size_t i=0;i<size;++i)pixels[4*i+channel]=bytes[i];
+        }
+        sendMap(image,{width,width/2},VK_FORMAT_R8G8B8A8_UNORM,levels);
+    };
+    layers(relief,2048,{"earth.height","moon.height","mars.height","clouds.map"},12);
+    layers(environment,1024,{"cmb.map","oceans.map","vegetation.map","fauna.map"},11);
+    pixels=reader("cloud-days.rgba");
+    if(pixels.size()!=1024*512*4)throw std::runtime_error("Invalid MODIS sequence");
+    sendMap(daily,{1024,512},VK_FORMAT_R8G8B8A8_UNORM,11);
+
 }
 
 void Renderer::Impl::resize(float scale, bool taa) {
@@ -531,13 +550,13 @@ void Renderer::Impl::setupDescriptors() {
     constexpr auto ubo = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     constexpr auto ssbo = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     constexpr auto tex = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorType types[]{ubo,ssbo,ssbo,tex,tex,ssbo,tex,ubo};
-    VkDescriptorSetLayoutBinding bindings[8]{};
-    for (uint32_t i=0;i<8;++i)
+    const VkDescriptorType types[]{ubo,ssbo,ssbo,tex,tex,ssbo,tex,ubo,tex,tex,tex};
+    VkDescriptorSetLayoutBinding bindings[11]{};
+    for (uint32_t i=0;i<11;++i)
         bindings[i] = {i,types[i],1,VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT |
                                       VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
     VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    ci.bindingCount = 8;
+    ci.bindingCount = 11;
     ci.pBindings = bindings;
     VK_TRY(vkCreateDescriptorSetLayout(device,&ci,nullptr,&descriptors));
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -545,7 +564,7 @@ void Renderer::Impl::setupDescriptors() {
     li.pSetLayouts = &descriptors;
     VK_TRY(vkCreatePipelineLayout(device,&li,nullptr,&layout));
     constexpr uint32_t n = 2;
-    VkDescriptorPoolSize sizes[]{{ubo,2*n},{ssbo,3*n},{tex,3*n}};
+    VkDescriptorPoolSize sizes[]{{ubo,2*n},{ssbo,3*n},{tex,6*n}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.poolSizeCount = 3;
     pi.pPoolSizes = sizes;
@@ -565,11 +584,11 @@ void Renderer::Impl::setupDescriptors() {
         ai.pSetLayouts = &descriptors;
         ai.descriptorSetCount = 1;
         VK_TRY(vkAllocateDescriptorSets(device,&ai,&f.set));
-        const Buffer* buffers[] = {&f.uniform,&state,&pressure,nullptr,nullptr,&stars,nullptr,&f.previous};
-        for (uint32_t i : {0,1,2,4,5,7}) {
+        const Buffer* buffers[] = {&f.uniform,&state,&pressure,nullptr,nullptr,&stars,nullptr,&f.previous,nullptr,nullptr,nullptr};
+        for (uint32_t i : {0,1,2,4,5,7,8,9,10}) {
             VkDescriptorBufferInfo buf{};
             if (buffers[i]) buf = {buffers[i]->handle,0,buffers[i]->size};
-            VkDescriptorImageInfo img{globeSampler,globe.view,sampledLayout};
+            VkDescriptorImageInfo img{globeSampler,i==10?daily.view:i==9?environment.view:i==8?relief.view:globe.view,sampledLayout};
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             write.dstSet = f.set;
             write.dstBinding = i;
@@ -689,6 +708,13 @@ void Renderer::Impl::init(ANativeWindow* window, Reader& reader, uint32_t w, uin
     allocate(state,maxParticles*32,simulation);
     allocate(pressure,pressureBytes,simulation);
     allocate(stars,maxStars*sizeof(Star),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,write);
+    // Same two triangles per segment, sharing both diagonal vertices. Each
+    // instance reuses this 2.25 KiB index buffer for a different grid line.
+    uint16_t indices[192*6];
+    constexpr uint16_t corners[]={0,1,2,2,1,3};
+    for(int i=0;i<192*6;i++)indices[i]=4*(i/6)+corners[i%6];
+    allocate(gridIndices,sizeof(indices),VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT,write);
+    writeStatic(gridIndices,indices,sizeof(indices),VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_INDEX_READ_BIT);
     upload(reader);
     setupDescriptors();
     pipelines(reader);
@@ -706,7 +732,7 @@ Renderer::Impl::~Impl() {
         vkDestroySampler(device,globeSampler,nullptr);
         for (auto v : hdrChain) vkDestroyImageView(device,v,nullptr);
         for (auto& image : radiance) release(image);
-        release(globe);
+        release(globe); release(relief); release(environment); release(daily);
         for (auto& t : targets) release(t);
         vkDestroyRenderPass(device,hdrPass,nullptr);
         vkDestroyRenderPass(device,outputPass,nullptr);
@@ -717,7 +743,7 @@ Renderer::Impl::~Impl() {
             if (f.previous.handle) vmaDestroyBuffer(allocator,f.previous.handle,f.previous.allocation);
             if (f.indirect.handle) vmaDestroyBuffer(allocator,f.indirect.handle,f.indirect.allocation);
         }
-        for (auto b : {state,pressure,stars,staging})
+        for (auto b : {state,pressure,stars,staging,gridIndices})
             if (b.handle) vmaDestroyBuffer(allocator,b.handle,b.allocation);
         if (allocator) vmaDestroyAllocator(allocator);
         if (swap) vkDestroySwapchainKHR(device,swap,nullptr);
@@ -784,7 +810,8 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
     vkCmdDraw(cmd,3,1,0,0);
     if (frame.counts[2]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,grid);
-        vkCmdDraw(cmd,2*129*192*6,1,0,0);
+        vkCmdBindIndexBuffer(cmd,gridIndices.handle,0,VK_INDEX_TYPE_UINT16);
+        vkCmdDrawIndexed(cmd,192*6,258,0,0,0);
     }
     if (num || frame.counts[1]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,particles);

@@ -1,0 +1,43 @@
+{
+  "ro.product.model": "Android SDK built for x86_64",
+  "ro.product.cpu.abi": "x86_64",
+  "ro.build.version.sdk": "30",
+  "ro.kernel.qemu": "1",
+  "display": "Physical size: 360x640",
+  "requested_s": 18.0,
+  "layers": {
+    "Background for -SurfaceView - org.spacetime/org.spacetime.MainActivity#0": {
+      "status": "insufficient presentation timestamps",
+      "count": 0
+    },
+    "SurfaceView - org.spacetime/org.spacetime.MainActivity#0": {
+      "count": 14,
+      "fps": 0.7203772370263067,
+      "interval_ms": {
+        "p50": 1372.136287,
+        "p95": 1504.095798,
+        "p99": 1701.390684
+      },
+      "duration_s": 18.046100476,
+      "present_ns": [
+        342164632030,
+        343486943245,
+        344767749268,
+        345992087147,
+        347286935725,
+        348659072012,
+        350163167810,
+        351534922156,
+        353024395911,
+        354725786595,
+        356014900814,
+        357439226645,
+        358829485445,
+        360210732506
+      ]
+    }
+  },
+  "total_rss_kib": 173968,
+  "total_pss_kib": 60349,
+  "version": "x86_64 menu integration before final MODIS sequence and horizon adjustments"
+}

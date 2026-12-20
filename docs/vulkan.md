@@ -13,6 +13,12 @@ El núcleo de Android y el banco de pruebas de Linux comparten `native/renderer.
 
 El asignador es [Vulkan Memory Allocator 3.2.1](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/blob/v3.2.1/include/vk_mem_alloc.h), © 2017–2025 Advanced Micro Devices, Inc., licencia MIT incluida al inicio de `native/third_party/vk_mem_alloc.h`. Los 32 MiB reservados para el estado de partículas permiten ensayos de hasta 1 048 576 muestras sin reasignación. Aumentar la carga en la prueba no cambia el presupuesto de partículas en Android.
 
+## Atlas y superficies en 0.1.16
+
+Tres imágenes adicionales RGBA8 lineales usan los enlaces 8 a 10. Los canales contienen alturas de Tierra, Luna y Marte con nubosidad base, anisotropía de WMAP con fracción marina, verdor y registro de fauna, y cuatro fechas MODIS. Se prepara cada textura una sola vez al crear el dispositivo. Las lecturas de disco y los envíos se hacen en el hilo de renderizado. El bloque uniforme ocupa 3952 bytes. Se parametriza la superficie por entidad y se resta el anclaje antes del paso a precisión simple.
+
+El desplazamiento geométrico se resuelve por [intersección radial del rayo](terreno.md). Una esfera interior conservadora permite omitir el cálculo del fondo detrás de ciertos planetas opacos. En la cuadrícula, cada una de las 258 líneas se dibuja como una instancia. Cada segmento usa cuatro esquinas distintas y seis índices en lugar de recalcular las dos esquinas compartidas. Sigue habiendo 192 segmentos por línea. El búfer de índices ocupa 2304 bytes. La eficiencia efectiva de la caché de vértices depende del controlador.
+
 ## Pruebas de Linux
 
 Se necesitan C++20, zlib, los encabezados de Vulkan, el cargador, un controlador Vulkan 1.1 y glslangValidator. La prueba de validación necesita también las capas de Khronos. Desde la raíz del repositorio se puede ejecutar lo siguiente.

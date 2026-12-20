@@ -24,6 +24,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
     @Volatile private var heat = 0
     private var output: Surface? = null
     private var nightVision = false
+    private var menu: SceneMenu? = null
+
+    private fun send(action: Int, x: Float, y: Float) {
+        render.post { if (engine != 0L) input(engine, action, x, y) }
+    }
     private val thermal = PowerManager.OnThermalStatusChangedListener {
         heat = it
         requestRate()
@@ -55,21 +60,38 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
         }
         val space = SurfaceView(this)
         space.holder.addCallback(this)
-        space.setOnTouchListener(Navigation(space) { action, x, y ->
-            render.post { if (engine != 0L) input(engine, action, x, y) }
-        })
+        space.setOnTouchListener(Navigation(space, ::send))
         val night = NightVisionButton(this, initialNightVision)
         night.setOnClickListener {
             nightVision = night.isChecked()
-            val enabled = if (nightVision) 1f else 0f
-            render.post { if (engine != 0L) input(engine, 13, enabled, 0f) }
+            send(13, if (nightVision) 1f else 0f, 0f)
         }
-        setContentView(FrameLayout(this).apply {
+        val openMenu = SceneMenuButton(this)
+        val simulation = FrameLayout(this).apply {
             // All contacts in an ongoing navigation gesture stay with its first target.
             isMotionEventSplittingEnabled = false
             addView(space)
             addView(night)
-        })
+            addView(openMenu)
+        }
+        val root = FrameLayout(this)
+        root.addView(simulation)
+        setContentView(root)
+        openMenu.setOnClickListener {
+            if (menu == null) {
+                val dialog = SceneMenu(this, ::send) {
+                    menu?.let { root.removeView(it) }
+                    menu = null
+                    simulation.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    simulation.descendantFocusability = FrameLayout.FOCUS_AFTER_DESCENDANTS
+                    immersive()
+                }
+                menu = dialog
+                simulation.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                simulation.descendantFocusability = FrameLayout.FOCUS_BLOCK_DESCENDANTS
+                root.addView(dialog)
+            }
+        }
         // Android 11 requires the decor view before querying the window insets controller.
         immersive()
     }
@@ -86,6 +108,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("nightVision", nightVision)
         super.onSaveInstanceState(outState)
+    }
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        val current = menu
+        if (current != null) current.dismiss() else super.onBackPressed()
     }
     override fun onWindowFocusChanged(focus: Boolean) {
         super.onWindowFocusChanged(focus)

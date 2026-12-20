@@ -3,6 +3,9 @@
 #include "common.glsl"
 
 layout(set=0,binding=4) uniform sampler2D earth;
+layout(set=0,binding=8) uniform sampler2D reliefMap;
+layout(set=0,binding=9) uniform sampler2D environmentMap;
+layout(set=0,binding=10) uniform sampler2D dailyMap;
 layout(location=0) in vec2 screenUV;
 layout(location=0) out vec4 radiant;
 
@@ -105,6 +108,15 @@ vec3 background(vec3 d,float pixel){
     }
     sky+=(grains(d,145.,pixel)+grains(d,270.,pixel)*(.29+.74*band))*(realSky?.18:1.);
     if(realSky)sky+=dustVolume(d,f.state.x==1u);
+    if(f.environment.w>.5){
+        const vec3 centre=vec3(-.05465714,-.09771613,.99371231);
+        const vec3 north=vec3(-.86766615,.49714719,.0003516);
+        float lon=atan(dot(d,cross(north,centre)),dot(d,centre));
+        vec2 uv=vec2(.5+lon/TAU,.5-asin(clamp(dot(d,north),-1.,1.))*2./TAU);
+        float anomaly=textureLod(environmentMap,uv,max(0.,log2(pixel*163.))).r*2.-1.;
+        vec3 tint=mix(vec3(.021,.066,.23),vec3(.31,.083,.016),smoothstep(-.37,.37,anomaly));
+        sky+=mix(vec3(.083,.112,.127),tint,smoothstep(.0,.27,abs(anomaly)));
+    }
     return sky;
 }
 
@@ -267,7 +279,7 @@ vec3 photosphere(vec3 n,float facing,float spin,float kelvin){
 }
 
 vec3 airColor(int kind){
-    if(kind==4) return vec3(.048,.18,.43);
+    if(kind==4||kind==12) return vec3(.048,.18,.43);
     if(kind==3) return vec3(.65,.42,.19);
     if(kind==5) return vec3(.40,.16,.07);
     if(kind>=6&&kind<=9) return vec3(.15,.26,.46);
@@ -277,16 +289,12 @@ vec3 airColor(int kind){
 #include "nursery.glsl"
 #include "rock.glsl"
 #include "asteroid.glsl"
+#include "relief.glsl"
+#include "climate.glsl"
 
-vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,float range){
-    vec3 p=n;
-    vec3 localRay=ray;
-    if(kind==4){
-        const mat2 eclipticToEquator=mat2(.917482,.397777,-.397777,.917482);
-        p.yz=eclipticToEquator*p.yz;
-        localRay.yz=eclipticToEquator*localRay.yz;
-        localRay.xz=rotate2(spin)*localRay.xz;
-    }
+vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3 radial,vec4 land){
+    vec3 p=radial;
+    if(kind==4)p.yz=mat2(.917482,.397777,-.397777,.917482)*p.yz;
     if(kind>=6&&kind<=9){
         vec3 saturnPole=ringPole(kind);
         vec3 east=normalize(cross(saturnPole,vec3(0.,0.,1.)));
@@ -307,36 +315,46 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
         float lod=clamp(log2(max(dx*326.,1.)),0.,7.);
         float edge=exp2(lod)/2048.;
         albedo=textureLod(earth,vec2(uv.x,.5*clamp(uv.y,edge,1.-edge)),lod).rgb;
-        float water=smoothstep(.001,.035,albedo.b-albedo.r)*sat(1.-albedo.r*4.);
-        float glint=pow(sat(dot(reflect(ray,n),light)),136.);
-        mat2 wind=rotate2(mod(f.screen.z*.12,TAU));
-        float cloud=0.;
-        int layers=(dx<.003&&f.state.w>0u)?3:1;
-        // March a thin shell 1.5 to 12 km above the mapped spherical globe.
-        for(int layer=0;layer<layers;layer++){
-            float h=.00024+.00165*(float(layer)+.5)/float(layers);
-            float path=sqrt(facing*facing+2.*h)-facing;
-            if(path>range) continue;
-            vec3 cloudPos=p-path*localRay;
-            cloudPos.xz=wind*cloudPos.xz;
-            float vapor=fbm(cloudPos*8.+hills);
-            cloud+=smoothstep(.526,.74,vapor+.15*(grain-.5))/float(layers);
+        vec4 layers=textureLod(environmentMap,uv,max(0.,lod-1.));
+        int overlay=int(f.surface[id].z);
+        land.z=smoothstep(.08,.82,layers.b);
+        float water=mix(land.y,layers.g,.78);
+        if(overlay!=0){
+            float measure=overlay==1?layers.b:layers.a;
+            vec3 tint=overlay==1?vec3(.036,.57,.21):vec3(.97,.38,.036);
+            return (.22*albedo+measure*measure*tint)*(.36+.64*day);
         }
-        albedo=mix(albedo*(.94+.37*hills),vec3(.83),cloud*.59);
-        specular+=vec3(.74,.85,.96)*glint*water*(1.-cloud);
+        float glint=pow(sat(dot(reflect(ray,n),light)),136.);
+        albedo*=.94+.28*hills;
+        if(water>.01&&dx<.00038){
+            float wind=f.environment.x*3.;
+            float waves=fbm(p*5300.+wind);
+            vec3 swellPos=vec3(p.z+p.x*.44,p.x-.33*p.z,p.y);
+            float ripple=fbm(swellPos*14500.+vec3(waves*2.,wind,-wind));
+            float close=water*(1.-smoothstep(.00006,.00038,dx));
+            float crest=smoothstep(.61,.86,ripple+.22*(waves-.5));
+            vec3 swell=mix(vec3(.002,.019,.044),vec3(.03,.12,.17),waves*ripple);
+            albedo=mix(albedo,swell+vec3(.21,.30,.32)*crest,close);
+            glint+=close*pow(sat(dot(reflect(ray,n),light)+.24*(ripple-.5)),36.);
+        }
+        specular+=vec3(.74,.85,.96)*glint*water;
+    } else if(kind==12||kind==14||kind==13){
+        float pigment=hash(f.surface[id].x+237.);
+        vec3 soil=mix(vec3(.16,.062,.028),vec3(.52,.39,.205),pigment);
+        if(kind==13)soil=mix(vec3(.09,.078,.073),vec3(.34,.36,.41),pigment);
+        albedo=soil*(.28+grain*.58+hills*.24+max(0.,land.x)*.73);
+        if(kind==12){
+            vec3 sea=mix(vec3(.016,.12,.14),vec3(.003,.019,.055),smoothstep(.0,.22,-land.x));
+            albedo=mix(albedo,sea,land.y);
+            specular=vec3(.8,.92,1.)*land.y*pow(sat(dot(reflect(ray,n),light)),118.);
+            float ice=smoothstep(.73,.91,abs(p.y)+.33*land.x+grain*.09+(271.-f.surface[id].y)*.009);
+            albedo=mix(albedo,vec3(.67,.76,.8),ice);
+        }
     } else if(kind==10){
         float lod=clamp(log2(max(dx*326.,1.)),0.,6.);
         float texel=exp2(lod)/2048.;
         vec2 uv=vec2(.5-atan(p.z,p.x)/TAU,.75-asin(clamp(p.y,-1.,1.))/TAU);
         uv.y=clamp(uv.y,.5+2.*texel,1.-2.*texel);
-        vec2 du=vec2(texel,0.);
-        float dhdx=textureLod(earth,uv+du,lod).a-textureLod(earth,uv-du,lod).a;
-        float dhdy=textureLod(earth,uv+du.yx,lod).a-textureLod(earth,uv-du.yx,lod).a;
-        vec3 east=normalize(vec3(n.z,0.,-n.x)+vec3(1.e-8,0.,0.));
-        vec3 south=cross(n,east);
-        float slope=22.95/(2.*texel*TAU*1737.4);
-        vec3 normal=normalize(n-slope*(east*dhdx/max(.16,length(n.xz))+south*dhdy));
-        day=sat(dot(normal,light));
         albedo=textureLod(earth,uv,lod).rgb*.56;
     } else if(kind==3) {
         albedo=vec3(.8,.59,.34)*(.5+hills*.45+grain*.3);
@@ -354,7 +372,12 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
             albedo=mix(albedo,vec3(.63,.206,.102),float(p.z>.0)*(1.-smoothstep(.57,1.23,eye)));
         }
     }
-    if(kind==2||kind>10){
+    if((kind==5||kind==10||kind==13||kind==14||kind==2)&&dx<.00072){
+        float rockFace=fbm(p*3104.+hash(f.surface[id].x+3.7));
+        float grains=fbm(p.yzx*19203.+2.*rockFace);
+        albedo*=mix(1.,.29+.72*rockFace+.7*grains,1.-smoothstep(.00004,.00072,dx));
+    }
+    if(kind>=15){
         // Height perturbation, attenuated beyond the sampling limit.
         vec3 grad=vec3(noise3(p*113.+vec3(.11,0,0)),noise3(p*113.+vec3(0,.11,0)),noise3(p*113.+vec3(0,0,.11)))-noise3(p*113.);
         grad.xz=rotate2(-spin)*grad.xz;
@@ -390,11 +413,18 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
     }
     vec3 diffuse=vec3(.81,.87,1.)*bounce.w*sat(dot(n,bounce.xyz));
     if(f.state.x==6u || f.state.x==8u || f.state.x==10u || f.state.x==11u || f.state.x==12u)
-        return thermalRock(n,ray,light,direct,diffuse,p,f.obj[id].info.w,id);
+        return thermalRock(n,ray,light,direct,diffuse,p,f.obj[id].info.w,id,albedo);
     // Night vision adds an artificial camera-aligned response so that even
     // a hemisphere receiving no light preserves its surface texture.
     vec3 sensing=f.eventData.w*vec3(.28,.95,.79)*(.18+.82*facing);
-    return albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
+    if((f.state.x==1u||f.state.x==2u)&&kind<15){
+        float altitude=length(f.obj[id].pos.xyz)/f.obj[id].pos.w-1.;
+        air*=mix(.045,1.,smoothstep(.002,.047,altitude));
+    }
+    vec3 lit=albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
+    if((f.state.x==1u||f.state.x==2u)&&(kind==4||kind==5||kind==12||kind==14))
+        lit=climate(id,kind,p,n,ray,light,land,albedo,lit,dx);
+    return lit;
 }
 
 #include "atmosphere.glsl"
@@ -407,7 +437,18 @@ void main(){
     vec3 ray=viewRay(screenUV);
     float pixel=2.*f.eye.w/f.screen.y;
     // TDE integrates the background along the bent ray from body zero.
-    vec3 color=f.state.x==0u&&f.counts.w>0u?vec3(0.):background(ray,pixel);
+    bool hidden=f.state.x==0u&&f.counts.w>0u;
+    // Conservative inner ball. No dust integration behind opaque terrain.
+    if((f.state.x==1u||f.state.x==2u)&&f.counts.w>0u){
+        uint slot=f.state.x==1u?3u:0u;
+        vec4 anchor=f.obj[slot].pos;
+        int material=int(f.obj[slot].info.x);
+        if((material==4||material==12||material==14)&&dot(anchor.xyz,ray)>0.){
+            vec3 offset=cross(anchor.xyz,ray);
+            hidden=dot(offset,offset)<sq(.98*anchor.w)&&length(anchor.xyz)>.99*anchor.w;
+        }
+    }
+    vec3 color=hidden?vec3(0.):background(ray,pixel);
     if(f.state.x==3u)color=youngDisk(color*.42,ray);
     bool planetary=f.state.x==6u||f.state.x==8u||f.state.x==11u||f.state.x==12u;
     bool burst=f.state.x==4u||f.state.x==9u;
@@ -519,7 +560,7 @@ void main(){
             if(miss<=1.41*radius)asteroid(i,ray,rockSeed,pixel,nearest,color);
             continue;
         }
-        if(miss>radius*(saturn?ringExtent(kind):star?max(1.,stretch):1.13)) continue;
+        if(miss>radius*(saturn?ringExtent(kind):star?max(1.001,stretch):1.13)) continue;
         // Ray vs stretched donor in a volume-preserving tidal basis.
         vec3 ro=-body.xyz/radius;
         vec3 rd=ray;
@@ -531,18 +572,35 @@ void main(){
         float t=-dot(ro,rd)/dot(rd,rd);
         vec3 delta=ro+t*rd;
         float impact=length(delta);
-        float chord=sqrt(max(0.,(1.-impact*impact)/dot(rd,rd)));
+        float boundary=1.;
+        if(star&&(solar||f.state.x==2u)&&impact>.98&&impact<1.01&&dx<.02*radius){
+            vec3 granule=normalize(delta);
+            granule.xz=rotate2(info.z)*granule.xz;
+            boundary+=.0018*(fbm(granule*99.+vec3(0.,mod(f.screen.z*.19,90.),0.))-.5);
+        }
+        float chord=sqrt(max(0.,(boundary*boundary-impact*impact)/dot(rd,rd)));
         float hit=t-chord;
         vec3 sun=f.primary[i].xyz;
         vec3 pole=ringPole(kind);
-        bool cloudWorld=kind>=6&&kind<=9&&(solar||f.state.x==3u||
+        bool cloudWorld=kind>=6&&kind<=9&&(solar||f.state.x==2u||f.state.x==3u||
             (f.state.x==19u&&f.damage.x>.16));
+        vec3 radial=normalize(delta-rd*chord),normal=radial;
+        vec4 land=vec4(0.);
+        bool solid=impact<boundary&&hit>0.;
+        bool localImpact=f.surface[i].w>0.;
+        if(localImpact)kind=int(f.surface[i].w);
+        bool terrain=(solar||f.state.x==2u||localImpact)&&!star&&!cloudWorld&&kind<=14;
+        float footprint=dx/radius;
+        if(terrain&&radius>dx*3.){
+            solid=terrainHit(i,kind,ro,rd,info.z,footprint,hit,radial,normal,land);
+            footprint=pixel*max(hit,.0001);
+        }
         if(cloudWorld&&radius>dx*6.){
             float opacity;
             color=gasColumn(i,ray,color,nearest,opacity);
             if(opacity>.55)nearest=min(nearest,max(0.,t-sqrt(max(0.,1.-impact*impact)))*radius);
-        }else if(impact<1. && hit>0. && hit*radius<nearest){
-            vec3 n=normalize(delta-rd*chord);
+        }else if(solid && hit*radius<nearest){
+            vec3 n=normal;
             if(star){
                 float kelvin=info.w;
                 if(f.state.x==4u) kelvin=i==0u?4100.:9200.;
@@ -560,13 +618,22 @@ void main(){
                 if(f.state.x==20u)color*=.065+.94*f.damage.y;
             } else {
                 if(f.state.x!=2u&&i>0u) sun=normalize(f.obj[0].pos.xyz-body.xyz-n*radius);
-                color=planet(i,n,ray,sun,kind,info.z,dx/radius,hit);
+                color=planet(i,n,ray,sun,kind,info.z,footprint,radial,land);
                 if(saturn && abs(dot(sun,pole))>1e-5){
                     float shadow=-dot(n,pole)/dot(sun,pole);
                     if(shadow>0.)color*=1.-ringOpacity(kind,length(n+sun*shadow));
                 }
             }
             nearest=hit*radius;
+        } else if(!star&&terrain&&length(ro)<1.09){
+            // From inside the atmosphere the closest point may be behind
+            // the observer. Use the local zenith instead of clipping at t=0.
+            float z=dot(normalize(ro),ray);
+            float day=smoothstep(-.20,.54,dot(normalize(ro),sun));
+            float optical=day*exp(-max(0.,length(ro)-1.)*65.)/(.19+max(0.,z));
+            vec3 a=airColor(kind)*min(2.,f.primary[i].w)*optical;
+            color=color*exp(-4.*length(a))+.54*a;
+            if(length(a)>.12)nearest=min(nearest,radius);
         } else if(!star&&t>0.&&impact>=1.){
             float a=exp(-58.*(impact-1.))*smoothstep(-.24,.47,dot(delta,sun));
             color+=a*airColor(kind)*min(3.,f.primary[i].w);

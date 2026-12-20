@@ -5,18 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.os.Build
-import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Checkable
-import android.widget.FrameLayout
-import kotlin.math.roundToInt
 
 /** A 48 dp hit target around a smaller eye and crescent, drawn in vector coordinates. */
 internal class NightVisionButton(context: Context, initial: Boolean) : View(context), Checkable {
-    private val density = resources.displayMetrics.density
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
@@ -49,27 +43,7 @@ internal class NightVisionButton(context: Context, initial: Boolean) : View(cont
         contentDescription = "Visión nocturna"
         isClickable = true
         isFocusable = true
-        val side = (48 * density).roundToInt()
-        layoutParams = FrameLayout.LayoutParams(side, side, Gravity.BOTTOM or Gravity.RIGHT)
-        setOnApplyWindowInsetsListener { _, insets ->
-            val safe = if (Build.VERSION.SDK_INT >= 30) {
-                insets.getInsets(WindowInsets.Type.displayCutout() or
-                    WindowInsets.Type.systemGestures() or WindowInsets.Type.systemBars())
-            } else {
-                @Suppress("DEPRECATION")
-                insets.systemGestureInsets
-            }
-            val gutter = (10 * density).roundToInt()
-            val right = gutter + maxOf(safe.right, insets.displayCutout?.safeInsetRight ?: 0)
-            val bottom = gutter + maxOf(safe.bottom, insets.displayCutout?.safeInsetBottom ?: 0)
-            val lp = layoutParams as FrameLayout.LayoutParams
-            if (right != lp.rightMargin || bottom != lp.bottomMargin) {
-                lp.rightMargin = right
-                lp.bottomMargin = bottom
-                layoutParams = lp
-            }
-            insets
-        }
+        placeCornerButton(right = true)
     }
 
     override fun getAccessibilityClassName(): CharSequence = "android.widget.ToggleButton"

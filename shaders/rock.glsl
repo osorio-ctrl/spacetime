@@ -52,7 +52,7 @@ void impactScar(vec3 n, vec3 sun, vec4 scar, float age, float peak,
     radiant+=vec3(1.,.42,.094)*heat*ring*.76;
 }
 vec3 thermalRock(vec3 n,vec3 ray,vec3 sun,vec3 direct,vec3 diffuse,
-                 vec3 tex, float temp, uint id) {
+                 vec3 tex, float temp, uint id,vec3 surfaceColor) {
     float side=max(0.,dot(sun,n));
     float rim=pow(1.-sat(-dot(n,ray)),3.);
     float age=f.eventData.x;
@@ -72,7 +72,7 @@ vec3 thermalRock(vec3 n,vec3 ray,vec3 sun,vec3 direct,vec3 diffuse,
         if(f.state.x==11u) basalt=mix(vec3(.126,.101,.080),vec3(.45,.375,.281),hill);
         if(f.state.x==12u) basalt=mix(vec3(.051,.066,.077),vec3(.235,.26,.283),hill);
     }
-    vec3 albedo=basalt*detail;
+    vec3 albedo=f.surface[id].w>0.?surfaceColor:basalt*detail;
     vec3 radiant=vec3(0.);
     if(f.state.x==10u){
         // The global equilibrium has thermal inertia. Local irradiation

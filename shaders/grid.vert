@@ -65,18 +65,17 @@ vec3 warp(int line, int at, out vec3 tint){
     return point;
 }
 void main(){
-    int i=gl_VertexIndex/6;
-    int k=gl_VertexIndex%6;
-    int line=i/192;
-    int at=i%192;
+    int k=gl_VertexIndex%4;
+    int line=gl_InstanceIndex;
+    int at=gl_VertexIndex/4;
     vec3 l,r;
     vec3 a=warp(line,at,l),b=warp(line,at+1,r);
     vec4 p=projectPoint(a),q=projectPoint(b);
     if(p.w<=0.||q.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
     vec2 d=(q.xy/q.w-p.xy/p.w)*f.screen.xy;
     vec2 axis=d*inversesqrt(max(dot(d,d),.000001));
-    bool end=k==1||k==4||k==5;
-    across=(k==0||k==1||k==4)?1.:-1.;
+    bool end=k==1||k==3;
+    across=(k<2)?1.:-1.;
     rel=end?b:a;
     light=end?r:l;
     gl_Position=end?q:p;

@@ -79,3 +79,15 @@ build/check-catalog
 ```
 
 Se comparan cuatro fechas con valores calculados por separado mediante jplephem sobre el SPK, las velocidades con diferencias finitas y Ceres con una consulta de Horizons fuera de los nodos de interpolación. También se comprueba la selección de puntos por octree y el rechazo de un archivo inválido. En la ejecución Linux de referencia, la diferencia máxima de evaluación de Tierra y Luna fue 6,04 × 10⁻⁸ km y la de Ceres el 1 de enero de 2025 fue 0,0292 km. Son pruebas de evaluación e interpolación, sin afirmar precisión observacional equivalente.
+
+
+## Capas ambientales de SPACETIME
+
+- NOAA National Geophysical Data Center (2006). ETOPO2v2c, DOI 10.7289/V5J1012Q. Relieve y batimetría procesados con CesiumJS.
+- NASA LRO LOLA, Ernie Wright (USRA), Noah Petro (NASA/GSFC) y equipo LOLA, CGI Moon Kit 4720. NASA Mars Global Surveyor, David E. Smith y equipo MOLA, PDS MGS-M-MOLA-5-MEGDR-L3-V1.0.
+- NASA Earth Observatory, Blue Marble. Imagen de nubes de Reto Stöckli y Robert Simmon, con apoyo del equipo MODIS.
+- We acknowledge the use of imagery provided by services from NASA’s Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). MODIS Terra, NDVI mensual de 2024 y fracción diurna de nubes del 20 al 23 de marzo de 2024.
+- GBIF, observaciones humanas de Animalia en 2024 con licencia CC0 por registro, recuentos agregados por celda. Incluye datos de Artportalen, iNaturalist, Bird Ringing Centre in Sweden, ornitho.cat y ArtenFinder. No representa poblaciones.
+- NASA WMAP DR5, producto ILC de nueve años. Se reconoce el uso de LAMBDA, parte del High Energy Astrophysics Science Archive Research Center de la NASA. El apoyo a LAMBDA procede de NASA Science Mission Directorate.
+
+Fuentes y procedimientos completos en https://github.com/osorio-ctrl/spacetime/blob/main/docs/sources.md

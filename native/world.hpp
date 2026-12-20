@@ -5,6 +5,7 @@
 #include "binaries.hpp"
 #include "envelope.hpp"
 #include "entry.hpp"
+#include "frontier.hpp"
 #include <cmath>
 
 struct Rotation {
@@ -53,6 +54,21 @@ private:
     bool grid=true, paused=false, reset=true;
     int current=0,locked=-1,tour=-1;
     uint32_t frameNumber=0, particles=0;
+    Frontier frontier;
+    uint64_t address=0;
+    bool generated=false, weather=true, wmap=false,horizon=false,archive=false;
+    int event=0,biosphere=0,impactMaterial=0;
+    struct Bookmark {
+        int mode=0,key=-1,tour=-1,event=0;
+        Vec3 eye,pivot,drift,pan,offset,velocity;
+        Rotation orientation;
+        double distance,goal,days,animation,rate,spin;
+        bool paused,generated,wmap;
+        uint64_t address;
+        bool horizon,archive;
+        int biosphere;
+    } saved;
+    void settle();
     void refresh();
     void flyTo(int key,double d);
     void pick(double x,double y);

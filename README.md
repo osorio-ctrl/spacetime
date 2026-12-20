@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Atlas, relieve y clima** · [Vídeo de los fenómenos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/atlas/clima.mp4) · [Recorrido, capturas y mediciones](docs/atlas.md) · [Fuentes y licencias](docs/sources.md)
+
+Toca el botón de tres líneas de la esquina inferior izquierda. En **Sistema Solar** elige la Tierra y abre **Controles → Horizonte u órbita**. En **Clima y fondo** puedes recorrer cuatro días de nubes de MODIS, ver vegetación y registros de fauna, o visitar un fenómeno simulado. El ojo de la derecha activa la visión nocturna.
+
+| Menú | Horizonte terrestre | Ciclón simulado | WMAP |
+| --- | --- | --- | --- |
+| ![Explorar](docs/capturas/atlas/menu-explore.png) | ![Horizonte](docs/capturas/atlas/menu-horizon.png) | ![Ciclón](docs/capturas/atlas/menu-event.png) | ![Cielo WMAP](docs/capturas/atlas/menu-cmb.png) |
+
+Estas capturas proceden del emulador Android. En **Nuevos mundos** se generan sistemas por dirección. En **Laboratorio → Visitar fenómeno** se ensaya un evento según el cuerpo seleccionado. **Volver al atlas** recupera la posición y la época anteriores.
+
 **Entrada atmosférica** · [Vídeo de Júpiter y Neptuno](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/gas.mp4) · [Gestos, modelo y pruebas](docs/gigantes.md)
 
 Toca con tres dedos en el tercio izquierdo al abrir la aplicación. El asteroide se hunde en Júpiter y deja una estela de gas caliente. En el Sistema Solar puedes hacer el mismo gesto al seguir a Júpiter, Saturno, Urano o Neptuno.
@@ -40,14 +50,14 @@ SPACETIME abre una simulación de disrupción estelar a pantalla completa. Puede
 
 Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos de la APK, a 540 × 960. [Capturas de Android 11, gestos y prueba del instalador](docs/tests/android.md) · [Galería y protocolo de captura](docs/validacion.md). No se han medido los objetivos de FPS ni la estabilidad térmica en un Samsung Galaxy S25 FE.
 
-## Primer recorrido
+## Atajos gestuales opcionales
 
 1. Deja transcurrir unos segundos para ver cómo se extiende la corriente de gas. Mantén dos dedos quietos algo más de medio segundo para ocultar o recuperar la cuadrícula.
 2. Desliza tres dedos hacia la izquierda para ir al Sistema Solar. Toca una vez con tres dedos para acercarte a la Tierra. Repite el toque para visitar la Luna. Arrastra un dedo para girar alrededor del objetivo.
 3. Otro deslizamiento de tres dedos hacia la izquierda abre la Vía Láctea. Un toque con tres dedos lleva a Sagitario A*. Los toques siguientes recorren otros objetos del atlas.
 4. Para volar libremente, toca dos veces un espacio sin objetos. Usa el pellizco, el giro y el desplazamiento con dos dedos.
 
-## Gestos
+## Referencia de gestos
 
 | Gesto | Acción |
 | --- | --- |
@@ -94,7 +104,7 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 | 20 | Enana roja | Acreción protoestelar y umbral ilustrativo de fusión |
 | 21 | Entrada atmosférica | Ablación, iluminación del gas, ocultación y estela térmica |
 
-La formación planetaria se reinicia cada 32 segundos simulados. Los modos 6, 8, 10, 11 y 12 continúan sin reinicio automático de la órbita. La agregación dura 23 segundos, los sistemas múltiples 30 y los experimentos de captura de gas 24. La entrada atmosférica dura 14 segundos. Los demás experimentos duran 18 segundos. Todos están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
+La formación planetaria se reinicia cada 32 segundos simulados. Los modos 6, 8, 10, 11 y 12 continúan sin reinicio automático de la órbita. La agregación dura 23 segundos, los sistemas múltiples 30 y los experimentos de captura de gas 24. La entrada atmosférica dura 14 segundos. Los demás experimentos duran 18 segundos. Los experimentos se pueden abrir desde el atlas y conservan el catálogo original. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. La Tierra, Marte y la Luna usan elevaciones medidas y detalle ilustrativo. Los demás relieves son simulados. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
 
 **Datos de uso no comercial.** La selección de Gaia está sujeta a CC BY-NC 3.0 IGO de ESA. Consulte [fuentes, atribuciones y licencias](docs/sources.md) antes de redistribuir el paquete. La [documentación del motor](docs/vulkan.md) identifica la licencia MIT de Vulkan Memory Allocator. No se incluyen credenciales ni claves de firma.
 

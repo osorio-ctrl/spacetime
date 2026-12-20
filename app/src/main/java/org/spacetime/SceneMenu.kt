@@ -1,0 +1,410 @@
+package org.spacetime
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.roundToInt
+
+private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+private val ink = Color.rgb(236, 245, 252)
+private val secondary = Color.rgb(160, 184, 205)
+private val cyan = Color.rgb(131, 225, 218)
+private val gold = Color.rgb(248, 205, 142)
+
+private enum class Mark { SUN, GALAXY, ORBIT, PLANET, CAMERA, WEATHER, BACK, CLOSE, NEXT }
+
+/** Small stroked astronomical symbols, normalized to a 32-unit square. */
+private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context) {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = tint
+        strokeWidth = 1.65f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    override fun onDraw(c: Canvas) {
+        val unit = minOf(width, height) / 32f
+        c.save()
+        c.translate(width / 2f, height / 2f)
+        c.scale(unit, unit)
+        fun dot(x: Float, y: Float, radius: Float) {
+            pen.style = Paint.Style.FILL
+            c.drawCircle(x, y, radius, pen)
+            pen.style = Paint.Style.STROKE
+        }
+        when (mark) {
+            Mark.SUN -> {
+                c.drawCircle(0f, 0f, 6.6f, pen)
+                repeat(8) {
+                    c.drawLine(0f, 10f, 0f, 12.5f, pen)
+                    c.rotate(45f)
+                }
+            }
+            Mark.GALAXY -> {
+                dot(0f, 0f, 2.3f)
+                repeat(3) {
+                    c.drawArc(-10f,-5f,6f,9f,185f,151f,false,pen)
+                    dot(10f, 5f, 1.35f)
+                    c.rotate(120f)
+                }
+            }
+            Mark.ORBIT -> {
+                c.rotate(-34f)
+                c.drawOval(-13f,-6f,13f,6f,pen)
+                c.rotate(86f)
+                c.drawOval(-13f,-6f,13f,6f,pen)
+                dot(0f, 0f, 2f)
+                dot(13f, 0f, 2f)
+            }
+            Mark.PLANET -> {
+                c.rotate(-25f)
+                c.drawCircle(0f, 0f, 9f, pen)
+                c.drawArc(-14f,-3.8f,14f,3.8f,-50f,280f,false,pen)
+            }
+            Mark.CAMERA -> {
+                c.drawCircle(0f,0f,10f,pen)
+                dot(0f,0f,2.4f)
+                repeat(4) {
+                    c.drawLine(0f,7f,0f,13f,pen)
+                    c.rotate(90f)
+                }
+            }
+            Mark.WEATHER -> {
+                c.drawLine(-12f,0f,7f,0f,pen)
+                c.drawArc(3f,-8f,11f,0f,90f,-235f,false,pen)
+                c.drawLine(-8f,5f,3f,5f,pen)
+                c.drawArc(0f,5f,6f,11f,-90f,235f,false,pen)
+                c.drawLine(-9f,-5f,-2f,-5f,pen)
+            }
+            Mark.BACK, Mark.NEXT -> {
+                if (mark == Mark.BACK) c.rotate(180f)
+                c.drawLine(-3f,-6f,3f,0f,pen)
+                c.drawLine(3f,0f,-3f,6f,pen)
+            }
+            Mark.CLOSE -> {
+                c.drawLine(-6f,-6f,6f,6f,pen)
+                c.drawLine(-6f,6f,6f,-6f,pen)
+            }
+        }
+        c.restore()
+    }
+}
+
+private data class Destination(val tag: String, val label: String, val command: Int,
+                               val x: Float = 0f, val y: Float = 0f)
+
+/** An in-window modal preserves the current immersive SurfaceView and its Vulkan swapchain. */
+internal class SceneMenu(
+    private val activity: Activity,
+    private val send: (Int, Float, Float) -> Unit,
+    private val close: () -> Unit
+) : FrameLayout(activity) {
+    private val density = resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density).roundToInt()
+    private val card = object : LinearLayout(activity) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = minOf(MeasureSpec.getSize(widthMeasureSpec), dp(480))
+            val h = minOf(MeasureSpec.getSize(heightMeasureSpec), dp(666))
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        }
+    }
+    private var removeBackCallback: (() -> Unit)? = null
+    private var dismissed = false
+    private lateinit var list: LinearLayout
+
+    init {
+        tag = "menu-overlay"
+        setBackgroundColor(0x83010812.toInt())
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setOnClickListener { dismiss() }
+        isMotionEventSplittingEnabled = false
+        setPadding(dp(16), dp(24), dp(16), dp(24))
+        setOnApplyWindowInsetsListener { _, insets ->
+            val cutout = insets.displayCutout
+            val bars = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsets
+            }
+            setPadding(dp(16) + maxOf(bars.left, cutout?.safeInsetLeft ?: 0),
+                dp(14) + maxOf(bars.top, cutout?.safeInsetTop ?: 0),
+                dp(16) + maxOf(bars.right, cutout?.safeInsetRight ?: 0),
+                dp(14) + maxOf(bars.bottom, cutout?.safeInsetBottom ?: 0))
+            insets
+        }
+        card.orientation = LinearLayout.VERTICAL
+        card.isClickable = true
+        card.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        card.elevation = dp(10).toFloat()
+        card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xfa12283d.toInt(),0xfc0b1929.toInt(),0xfc081321.toInt())).apply {
+            cornerRadius = dp(25).toFloat()
+            setStroke(dp(1),0x37577f99)
+        }
+        card.clipToOutline = true
+        addView(card, LayoutParams(MATCH,WRAP,Gravity.CENTER))
+        home()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (Build.VERSION.SDK_INT >= 33) {
+            val dispatcher = activity.onBackInvokedDispatcher
+            val callback = android.window.OnBackInvokedCallback { dismiss() }
+            dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            removeBackCallback = { dispatcher.unregisterOnBackInvokedCallback(callback) }
+        }
+        requestApplyInsets()
+    }
+    override fun onDetachedFromWindow() {
+        removeBackCallback?.invoke()
+        removeBackCallback = null
+        super.onDetachedFromWindow()
+    }
+    fun dismiss() {
+        if (!dismissed) {
+            dismissed = true
+            close()
+        }
+    }
+
+    private fun text(label: String, size: Float, color: Int, medium: Boolean = false) =
+        TextView(context).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            setTextColor(color)
+            if (medium) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            includeFontPadding = false
+        }
+
+    private fun pressable(view: View, key: String, fill: Int = Color.TRANSPARENT, action: () -> Unit) {
+        view.tag = key
+        view.isFocusable = true
+        view.background = RippleDrawable(ColorStateList.valueOf(0x3972e2e3),
+            GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(fill)
+                if (fill != Color.TRANSPARENT) setStroke(dp(1),0x194c92b4)
+            }, GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.WHITE)
+            })
+        view.setOnClickListener { if (!dismissed) action() }
+    }
+
+    private fun headerButton(mark: Mark, key: String, label: String, action: () -> Unit) =
+        FrameLayout(context).apply {
+            contentDescription = label
+            addView(Emblem(context,mark,ink),LayoutParams(dp(27),dp(27),Gravity.CENTER))
+            pressable(this,key,action = action)
+        }
+
+    private fun page(title: String, root: Boolean = false) {
+        card.removeAllViews()
+        card.accessibilityPaneTitle = title
+        val heading = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(if (root) 22 else 5),dp(13),dp(9),dp(13))
+        }
+        if (!root) heading.addView(headerButton(Mark.BACK,"menu-back","Categorías",::home),dp(48),dp(48))
+        val titles = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text("SPACETIME",10.5f,cyan,true).apply { letterSpacing = .23f })
+            addView(text(title,if (root) 26f else 21f,ink,true).apply {
+                setPadding(0,dp(4),0,0)
+                isAccessibilityHeading = true
+            })
+        }
+        heading.addView(titles,LinearLayout.LayoutParams(0,WRAP,1f))
+        heading.addView(headerButton(Mark.CLOSE,"menu-close","Cerrar",::dismiss),dp(48),dp(48))
+        card.addView(heading,MATCH,WRAP)
+        card.addView(View(context).apply { setBackgroundColor(0x253d718e) },MATCH,dp(1))
+        list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11),dp(6),dp(11),dp(12))
+        }
+        val scroll = ScrollView(context).apply {
+            tag = "menu-scroll"
+            addView(list,MATCH,WRAP)
+            isVerticalScrollBarEnabled = true
+            overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        card.addView(scroll,MATCH,WRAP)
+    }
+
+    private fun category(mark: Mark, key: String, title: String, detail: String, open: () -> Unit) {
+        val line = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10),dp(10),dp(7),dp(10))
+            minimumHeight = dp(65)
+            contentDescription = "$title. $detail"
+        }
+        val color = when (mark) {
+            Mark.SUN -> gold
+            Mark.GALAXY -> Color.rgb(160,197,250)
+            Mark.ORBIT -> Color.rgb(194,181,250)
+            else -> cyan
+        }
+        line.addView(Emblem(context,mark,color),dp(29),dp(29))
+        val copy = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14),0,dp(5),0)
+            addView(text(title,16f,ink,true))
+            addView(text(detail,12.5f,secondary).apply { setPadding(0,dp(3),0,0) })
+        }
+        line.addView(copy,LinearLayout.LayoutParams(0,WRAP,1f))
+        line.addView(Emblem(context,Mark.NEXT,secondary),dp(22),dp(22))
+        pressable(line,"menu-$key",action=open)
+        list.addView(line,MATCH,WRAP)
+    }
+
+    private fun home() {
+        page("Explorar",root=true)
+        category(Mark.SUN,"solar","Sistema Solar","Planetas, Luna y cuerpos menores",::solar)
+        category(Mark.GALAXY,"atlas","Atlas","Estrellas, galaxias y exoplanetas",::atlas)
+        category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
+        category(Mark.ORBIT,"lab","Laboratorio","Formación, impactos y fusiones",::laboratory)
+        category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
+        category(Mark.WEATHER,"weather","Clima y fondo","Atmósferas y mapa de WMAP",::weather)
+    }
+
+    private fun section(label: String) {
+        list.addView(text(label,13f,cyan,true).apply {
+            setPadding(dp(7),dp(13),dp(7),dp(6))
+            isAccessibilityHeading = true
+        },MATCH,WRAP)
+    }
+
+    private fun choices(vararg items: Destination) {
+        items.toList().chunked(2).forEach { pair ->
+            val line = LinearLayout(context)
+            for (item in pair) {
+                val button = text(item.label,14f,ink,true).apply {
+                    minimumHeight = dp(48)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(7),dp(9),dp(7),dp(9))
+                }
+                pressable(button,item.tag,0x711b354c) {
+                    send(item.command,item.x,item.y)
+                    dismiss()
+                }
+                line.addView(button,LinearLayout.LayoutParams(0,MATCH,1f).apply {
+                    setMargins(dp(3),dp(3),dp(3),dp(3))
+                })
+            }
+            list.addView(line,MATCH,WRAP)
+        }
+    }
+
+    private fun scene(id: Int, title: String) = Destination("scene-$id",title,14,id.toFloat())
+    private fun tour(prefix: String, command: Int, first: Int, vararg names: String) {
+        choices(*names.mapIndexed { i,name ->
+            Destination("$prefix-${first+i}",name,command,(first+i).toFloat())
+        }.toTypedArray())
+    }
+    private fun visit() {
+        section("Laboratorio en este lugar")
+        choices(Destination("visit","Visitar fenómeno",18),
+            Destination("return-atlas","Volver al atlas",19))
+    }
+    private fun solar() {
+        page("Sistema Solar")
+        choices(scene(1,"Vista del sistema"))
+        section("Seguir un cuerpo")
+        tour("solar",15,1,"Sol","Mercurio","Venus","Tierra","Marte","Júpiter","Saturno",
+            "Urano","Neptuno","Luna","Ceres","Vesta","Cometa Halley","Plutón")
+        section("Al seguir un gigante gaseoso")
+        choices(Destination("rings","Ver anillos",10,1f),Destination("entry","Entrada atmosférica",10,-1f))
+        visit()
+    }
+    private fun atlas() {
+        page("Atlas")
+        choices(scene(2,"Vía Láctea"))
+        section("Destinos del catálogo")
+        tour("atlas",16,0,"Sagitario A*","Nebulosa de Orión","Pléyades","Andrómeda",
+            "Triángulo","Gran Nube de Magallanes","Pequeña Nube de Magallanes","M87",
+            "Omega Centauri","Nebulosa del Cangrejo","Remolino","Cúmulo de Hércules",
+            "Próxima Centauri","TRAPPIST-1","TRAPPIST-1 e","Próxima b")
+        visit()
+    }
+    private fun worlds() {
+        page("Nuevos mundos")
+        section("Sistemas generados por el simulador")
+        choices(Destination("system-prev","Sistema anterior",17,-1f),
+            Destination("system-next","Sistema siguiente",17,1f),
+            Destination("planet-next","Siguiente planeta",17))
+        visit()
+    }
+    private fun laboratory() {
+        page("Laboratorio")
+        visit()
+        section("Gravedad y estrellas")
+        choices(scene(0,"Disrupción de marea"),scene(15,"Fusión de agujeros negros"),
+            scene(4,"Choque de estrellas"),scene(9,"Supernova"),
+            scene(16,"Púlsar"),scene(18,"Nova"),
+            scene(14,"Estrella binaria"),scene(17,"Sistema triple"))
+        section("Impactos y órbitas")
+        choices(scene(8,"Asteroide"),scene(6,"Colisión de planetas"),
+            scene(11,"Lluvia de meteoros"),scene(12,"Planeta resistente"),
+            scene(10,"Hielo y fuego"),scene(21,"Entrada atmosférica"))
+        section("Formación y evolución")
+        choices(scene(3,"Disco protoplanetario"),scene(5,"Colapso gravitacional"),
+            scene(13,"Agregación"),scene(19,"Gigante gaseoso"),
+            scene(20,"Enana roja"),scene(7,"Encuentro galáctico"))
+    }
+    private fun controls() {
+        page("Controles")
+        section("Tiempo")
+        choices(Destination("pause","Pausar o continuar",9))
+        choices(Destination("slower","Más lento",8,-.6931472f),Destination("faster","Más rápido",8,.6931472f))
+        section("Cámara")
+        choices(Destination("anchor","Anclar al centro",5,.5f,.5f),Destination("release","Soltar anclaje",22),
+            Destination("zoom-in","Acercar",3,.45f),Destination("zoom-out","Alejar",3,-.45f),
+            Destination("spin","Girar el cuerpo",11,.7853982f),Destination("roll","Girar la cámara",4,.35f))
+        choices(Destination("horizon","Horizonte u órbita",25))
+        choices(Destination("left","Izquierda",1,.25f),Destination("right","Derecha",1,-.25f),
+            Destination("up","Arriba",1,0f,.23f),Destination("down","Abajo",1,0f,-.23f))
+        section("Espacio-tiempo")
+        choices(Destination("grid","Mostrar u ocultar la cuadrícula",6))
+    }
+    private fun weather() {
+        page("Clima y fondo")
+        section("Atmósfera simulada")
+        choices(Destination("climate","Activar o desactivar el clima",20))
+        choices(Destination("weather-next","Siguiente fenómeno",21))
+        list.addView(text("Ciclón, lluvia, tornados y actividad volcánica.",13f,secondary).apply {
+            setPadding(dp(8),dp(5),dp(8),dp(10))
+        })
+        section("Tierra · mapas de 2024")
+        choices(Destination("cloud-days","Nubes MODIS · 20 al 23 de marzo",26))
+        list.addView(text("Cuatro días interpolados. Se detiene al final. Repite para salir.",13f,secondary).apply {
+            setPadding(dp(8),dp(5),dp(8),dp(10))
+        })
+        choices(Destination("vegetation","Vegetación MODIS",24,1f),
+            Destination("fauna","Registros de fauna",24,2f))
+        list.addView(text("Verde indica vegetación. Ámbar indica más registros en GBIF, sin estimar poblaciones. Repite para ocultar.",13f,secondary).apply {
+            setPadding(dp(8),dp(5),dp(8),dp(10))
+        })
+        section("Fondo cósmico de microondas")
+        choices(Destination("planck","Mapa de WMAP · NASA",23))
+    }
+}

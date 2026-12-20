@@ -92,7 +92,7 @@ void asteroid(uint id,vec3 ray,float seed,float pixel,inout float nearest,inout 
         color=(.08+.35*fbm(tex*13.))*vec3(.86,.72,.61)*
               (direct+f.eventData.w*vec3(.15,.55,.46))+red;
     }else if(!solar&&!growing){
-        color=thermalRock(n,ray,sun,direct,diffuse,tex,f.obj[id].info.w,id);
+        color=thermalRock(n,ray,sun,direct,diffuse,tex,f.obj[id].info.w,id,vec3(0.));
     }else{
         vec3 regolith=halley?vec3(.046,.039,.035):vec3(.26,.23,.21);
         if(growing)regolith=mix(vec3(.21,.24,.28),vec3(.19,.135,.086),hash(seed*2.13));
