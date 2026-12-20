@@ -155,6 +155,7 @@ Particle nursery(vec3 u,vec3 w,float time) {
 
 #include "ejecta.glsl"
 #include "ringdust.glsl"
+#include "gasmotion.glsl"
 
 // Passive tracers for the independent galaxy and collapse sandboxes.
 Particle experiment(uint id, vec3 u, vec3 w, float dt) {
@@ -203,6 +204,7 @@ void main() {
     } else if (f.state.x==1u) {
         float rank=.91*f.rings.w-w.z;
         if (rank>0. && f.rings.x>=0.) p[id]=ringIce(id,u,w,smoothstep(0.,.047,rank));
+        else if(f.rings.w>0. && w.z>.925) p[id]=giantWeather(u,w);
         else {
             Particle dust=solar(u,w,f.screen.z);
             if (f.rings.w>0.) dust.vL.w*=1.-smoothstep(-.047,0.,rank);
@@ -214,5 +216,6 @@ void main() {
     else if (f.state.x==6u || f.state.x==8u || f.state.x==11u || f.state.x==12u) p[id]=ejectRock(id,u,w);
     else if (f.state.x==4u || f.state.x==9u) p[id]=stellarDebris(id,u,w);
     else if (f.state.x==5u || f.state.x==7u) p[id]=experiment(id,u,w,dt);
+    else if (f.state.x==19u || f.state.x==21u) p[id]=gasCloud(id,u,w,dt);
     else p[id]=inactiveGrain();
 }

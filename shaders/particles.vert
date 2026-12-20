@@ -93,8 +93,17 @@ void main() {
     bool stellar=mode==4u || mode==9u;
     uint source=planetary?uint(f.eventData.z):0u;
     vec3 origin=(planetary||stellar||mode==0u)?f.obj[source].pos.xyz:-f.eye.xyz;
-    bool ice=mode==1u && a.xT.w<0.;
+    bool weather=mode==1u && a.xT.w==-20.;
+    bool ice=mode==1u && !weather && a.xT.w<0.;
     vec3 rel=a.xT.xyz+origin;
+    bool vapor=mode==21u || mode==19u || weather;
+    uint vaporHost=weather?uint(f.rings.x):0u;
+    if(vapor) {
+        vec4 giant=f.obj[vaporHost].pos;
+        rel=giant.xyz+giant.w*a.xT.xyz;
+        if(blocked(rel,vec4(giant.xyz,.98*giant.w)))return;
+        if(mode==21u && f.obj[1].pos.w>0. && blocked(rel,f.obj[1].pos))return;
+    }
     if (mode==1u && f.rings.w>0.) {
         vec4 host=f.obj[uint(f.rings.x)].pos;
         if(ice)rel=host.xyz+a.xT.xyz*host.w;
@@ -102,7 +111,7 @@ void main() {
     }
     vec4 clip=projectPoint(rel);
     if (clip.w<=0. || any(greaterThan(abs(clip.xy),vec2(clip.w*1.15)))) return;
-    float t=a.xT.w;
+    float t=weather?0.:a.xT.w;
     float grain=uniformSample(id+5231u);
     float sparkle=grain*grain*grain*grain;
     float countGain=32768./max(float(f.counts.x),1.);
@@ -110,6 +119,43 @@ void main() {
     float proj=focal/clip.w;
     vec3 color;
     vec2 trail=vec2(0.);
+    if(vapor) {
+        bool steam=mode==21u && (id&3u)==0u;
+        vec3 x=a.xT.xyz;
+        float altitude=length(x);
+        float visible=smoothstep(.98,1.002,altitude)*(1.-smoothstep(1.072,1.12,altitude));
+        if(mode==19u)visible*=smoothstep(.06,.65,f.damage.x);
+        if(steam)visible*=smoothstep(.0,.41,a.vL.w)*(1.-smoothstep(.82,1.,a.vL.w));
+        if(visible<.001)return;
+        if(weather)visible*=a.vL.w;
+        vec3 sun=f.primary[vaporHost].xyz;
+        float light=max(0.,dot(x/altitude,sun));
+        vec3 haze=f.obj[vaporHost].info.x>=8.?vec3(.42,.75,.96):vec3(1.,.82,.65);
+        vec3 hot=mix(vec3(1.,.51,.23),vec3(1.,.87,.66),t);
+        float glow=.2+.8*light;
+        float size=f.obj[vaporHost].pos.w*proj;
+        float visibility=visible*countGain;
+        if(steam) {
+            radius=clamp(size*(.017+.020*(1.-a.vL.w)+.013*grain),2.,18.);
+            color=(hot*(.0012+.0023*f.gas.y)*t+.00058*haze*glow)*visibility;
+        } else {
+            float stripes=.58+.42*sin(38.*x.y+4.*x.z+2.*x.x);
+            radius=clamp(size*(.036+.030*grain),2.,23.);
+            color=(haze*glow*stripes*.007+hot*t*.015)*visibility;
+        }
+        vec3 v=a.vL.xyz-rel*(dot(a.vL.xyz,f.forward.xyz)/clip.w);
+        trail=vec2(dot(v,f.right.xyz),-dot(v,f.up.xyz))*size*.41;
+        // Mask the projected rock even when a nearby wisp overlaps its limb.
+        if(mode==21u && f.obj[1].pos.w>0.) {
+            vec4 rock=projectPoint(f.obj[1].pos.xyz);
+            if(rock.w>0. && clip.w>rock.w-f.obj[1].pos.w) {
+                vec2 centre=(rock.xy/rock.w*.5+.5)*f.screen.xy;
+                fracture=vec4(-1.,centre,focal*f.obj[1].pos.w/rock.w);
+            }
+        }
+        sprite(clip,color,radius,trail);
+        return;
+    }
     if (mode==0u) {
         if (donor(id)) {
             float visible=.032+.968*smoothstep(.12,.74,f.params.x);

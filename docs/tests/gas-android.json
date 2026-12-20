@@ -1,0 +1,48 @@
+{
+  "ro.product.model": "Android SDK built for x86_64",
+  "ro.product.cpu.abi": "x86_64",
+  "ro.build.version.sdk": "30",
+  "ro.kernel.qemu": "1",
+  "display": "Physical size: 360x640",
+  "requested_s": 11.0,
+  "layers": {
+    "Background for -SurfaceView - org.spacetime/org.spacetime.MainActivity#0": {
+      "status": "insufficient presentation timestamps",
+      "count": 0
+    },
+    "SurfaceView - org.spacetime/org.spacetime.MainActivity#0": {
+      "count": 19,
+      "fps": 1.4797726354140097,
+      "interval_ms": {
+        "p50": 603.638176,
+        "p95": 911.254537,
+        "p99": 917.077728
+      },
+      "duration_s": 12.164030858,
+      "present_ns": [
+        346611278472,
+        347211684257,
+        347815322433,
+        348304095847,
+        348763798297,
+        349294761424,
+        349868472400,
+        350340285565,
+        350841118935,
+        351404283084,
+        352102631524,
+        352839610463,
+        353750865000,
+        354563181124,
+        355480258852,
+        356387692365,
+        357251333746,
+        357899456373,
+        358775309330
+      ]
+    }
+  },
+  "rss_kib": 162240,
+  "backend": "SwiftShader with TCG, Android 11 x86_64",
+  "build": "debug 0.1.15"
+}

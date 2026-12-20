@@ -39,7 +39,7 @@ int main(int argc,char** argv) try {
         if (bright-dark<10) throw std::runtime_error("Blank frame");
         return bytes;
     };
-    for (int scene=0;scene<21;++scene) {
+    for (int scene=0;scene<22;++scene) {
         world.scene(scene);
         for (int i=0;i<4;++i) render(2,1);
         auto before=pixels();

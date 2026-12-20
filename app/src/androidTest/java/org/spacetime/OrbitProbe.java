@@ -18,10 +18,11 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    private boolean update, formation, impact, evolution;
+    private boolean update, formation, impact, evolution, gas;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        gas = args != null && "yes".equals(args.getString("gas"));
         evolution = args != null && "yes".equals(args.getString("evolution"));
         formation = args != null && "yes".equals(args.getString("formation"));
         impact = args != null && "yes".equals(args.getString("impact"));
@@ -137,6 +138,20 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(gas) {
+                SystemClock.sleep(23000);
+                // Three fingers on the left side of the opening view.
+                runOnMainSync(() -> {
+                    event(1,MotionEvent.ACTION_DOWN,.10f,.11f);
+                    for(int i=1;i<3;i++)event(i+1,MotionEvent.ACTION_POINTER_DOWN|(i<<8),.10f,.11f);
+                    for(int i=2;i>0;i--)event(i+1,MotionEvent.ACTION_POINTER_UP|(i<<8),.10f,.11f);
+                    event(1,MotionEvent.ACTION_UP,.10f,.11f);
+                });
+                for(int i=0;i<12;i++)save("gas"+i,4100);
+                report.putString("stream","Gas sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(evolution) {
                 SystemClock.sleep(26000);

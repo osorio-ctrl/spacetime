@@ -12,7 +12,7 @@ int main(){
         std::ifstream stream(std::string("app/src/main/assets/")+name,std::ios::binary);
         return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream),{});
     });
-    int order[]={10,9,8,7,6,11,12,13,14,15,16,17,18,19,20,5,4,3,2,1,0};
+    int order[]={10,9,8,7,6,11,12,13,14,15,16,17,18,19,20,21,5,4,3,2,1,0};
     for(int n:order){
         w.gesture(7,-1);
         Frame f=w.step(.05,360,640);

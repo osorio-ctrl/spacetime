@@ -2,7 +2,17 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
-**Rocas, mundos y estrellas** · [Ver los 70 segundos del recorrido](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/evolucion.mp4) · [Gestos y pruebas de las 21 escenas](docs/evolucion.md)
+**Entrada atmosférica** · [Vídeo de Júpiter y Neptuno](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/gas.mp4) · [Gestos, modelo y pruebas](docs/gigantes.md)
+
+Toca con tres dedos en el tercio izquierdo al abrir la aplicación. El asteroide se hunde en Júpiter y deja una estela de gas caliente. En el Sistema Solar puedes hacer el mismo gesto al seguir a Júpiter, Saturno, Urano o Neptuno.
+
+| Aproximación | Destello | Estela | Dispersión |
+| --- | --- | --- | --- |
+| ![Roca](docs/capturas/gas/gas0.png) | ![Entrada](docs/capturas/gas/gas2.png) | ![Vapor](docs/capturas/gas/gas3.png) | ![Nubes](docs/capturas/gas/gas8.png) |
+
+Capturas de la aplicación en el emulador Android.
+
+**Rocas, mundos y estrellas** · [Ver los 70 segundos del recorrido](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/evolucion.mp4) · [Recorrido por los experimentos](docs/evolucion.md)
 
 | Anillos de Saturno | Lluvia de meteoros | Acreción | Dos agujeros negros |
 | --- | --- | --- | --- |
@@ -82,8 +92,9 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 | 18 | Nova | Ignición de la capa acretada por una enana blanca |
 | 19 | Gigante gaseoso | Núcleo rocoso y captura de gas |
 | 20 | Enana roja | Acreción protoestelar y umbral ilustrativo de fusión |
+| 21 | Entrada atmosférica | Ablación, iluminación del gas, ocultación y estela térmica |
 
-La formación planetaria se reinicia cada 32 segundos simulados. Los modos 6, 8, 10, 11 y 12 continúan sin reinicio automático de la órbita. La agregación dura 23 segundos, los sistemas múltiples 30 y los experimentos de captura de gas 24. Los demás experimentos duran 18 segundos. Todos están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
+La formación planetaria se reinicia cada 32 segundos simulados. Los modos 6, 8, 10, 11 y 12 continúan sin reinicio automático de la órbita. La agregación dura 23 segundos, los sistemas múltiples 30 y los experimentos de captura de gas 24. La entrada atmosférica dura 14 segundos. Los demás experimentos duran 18 segundos. Todos están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
 
 **Datos de uso no comercial.** La selección de Gaia está sujeta a CC BY-NC 3.0 IGO de ESA. Consulte [fuentes, atribuciones y licencias](docs/sources.md) antes de redistribuir el paquete. La [documentación del motor](docs/vulkan.md) identifica la licencia MIT de Vulkan Memory Allocator. No se incluyen credenciales ni claves de firma.
 

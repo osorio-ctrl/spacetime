@@ -15,3 +15,5 @@ compile illumination native/{physics,catalog,world}.cpp
 compile aggregate native/physics.cpp
 compile binaries
 compile evolution native/{physics,catalog,world}.cpp
+compile entry
+compile gas_world native/{physics,catalog,world}.cpp

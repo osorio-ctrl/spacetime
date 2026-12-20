@@ -11,7 +11,8 @@ void main(){
         vec4 p=f.obj[i].pos;
         if(f.obj[i].info.x>=20.) continue;
         float t=dot(p.xyz,v);
-        if(t>0.&&t<length(rel)+p.w&&length(p.xyz-t*v)<p.w*1.015) discard;
+        bool clouds=(f.state.x==21u||f.state.x==19u)&&i==0u;
+        if(t>0.&&(clouds||t<length(rel)+p.w)&&length(p.xyz-t*v)<p.w*(clouds?1.105:1.015)) discard;
     }
     color=vec4(light*exp(-3.6*across*across),0.);
 }

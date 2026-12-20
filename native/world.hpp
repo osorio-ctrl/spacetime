@@ -4,6 +4,7 @@
 #include "aggregate.hpp"
 #include "binaries.hpp"
 #include "envelope.hpp"
+#include "entry.hpp"
 #include <cmath>
 
 struct Rotation {
@@ -37,6 +38,9 @@ private:
     Binaries binaries;
     Aggregate aggregate;
     Envelope envelope;
+    Entry entry;
+    int giant=6;
+    double approach=1.;
     bool collisionMode() const {return current==6||current==8||current==11||current==12;}
     bool multiple() const {return current>=14&&current<=18;}
     double solarRate=.6, ringTurn=0;

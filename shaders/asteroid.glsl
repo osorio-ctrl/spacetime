@@ -11,6 +11,7 @@ void asteroid(uint id,vec3 ray,float seed,float pixel,inout float nearest,inout 
     vec4 body=f.obj[id].pos;
     bool solar=f.state.x==1u;
     bool growing=f.state.x==13u;
+    bool incoming=f.state.x==21u;
     bool vesta=solar&&id==12u&&f.obj[id].info.x==11.;
     bool halley=solar&&id==13u&&f.obj[id].info.x==11.;
     float roughness=growing?sat(f.obj[id].info.w):1.;
@@ -79,12 +80,18 @@ void asteroid(uint id,vec3 ray,float seed,float pixel,inout float nearest,inout 
     }
     vec3 n=normalize(transpose(local)*grad);
     vec3 hit=ray*nearest;
-    vec3 sun=growing?f.primary[id].xyz:normalize(f.obj[0].pos.xyz-hit);
+    vec3 sun=(growing||incoming)?f.primary[id].xyz:normalize(f.obj[0].pos.xyz-hit);
     vec4 bounce=f.bounce[id];
-    float flux=min(f.primary[id].w,350.)*(growing?1.:sunlight(id,hit));
+    float flux=min(f.primary[id].w,350.)*((growing||incoming)?1.:sunlight(id,hit));
     vec3 direct=vec3(1.,.957,.907)*sat(dot(n,sun))*flux;
     vec3 diffuse=vec3(.81,.87,1.)*bounce.w*sat(dot(n,bounce.xyz));
-    if(!solar&&!growing){
+    if(incoming){
+        float forward=sat(dot(n,normalize(f.obj[id].vel.xyz)));
+        float hot=f.gas.x*(.32+.93*forward)*(.45+fbm(tex*9.));
+        vec3 red=vec3(1.,.19,.032)*hot+vec3(1.,.62,.23)*sq(hot)*2.;
+        color=(.08+.35*fbm(tex*13.))*vec3(.86,.72,.61)*
+              (direct+f.eventData.w*vec3(.15,.55,.46))+red;
+    }else if(!solar&&!growing){
         color=thermalRock(n,ray,sun,direct,diffuse,tex,f.obj[id].info.w,id);
     }else{
         vec3 regolith=halley?vec3(.046,.039,.035):vec3(.26,.23,.21);

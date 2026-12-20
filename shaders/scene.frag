@@ -397,6 +397,7 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
     return albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
 }
 
+#include "atmosphere.glsl"
 #include "growth.glsl"
 #include "binary.glsl"
 
@@ -411,6 +412,17 @@ void main(){
     bool planetary=f.state.x==6u||f.state.x==8u||f.state.x==11u||f.state.x==12u;
     bool burst=f.state.x==4u||f.state.x==9u;
     float nearest=1e30;
+    if(f.state.x==21u){
+        // Draw the actual irregular projectile first, then integrate only
+        // up to its nearest facet. A submerged object fades by optical depth.
+        vec4 rock=f.obj[1].pos;
+        if(rock.w>0.&&length(cross(rock.xyz,ray))<rock.w*1.41)
+            asteroid(1u,ray,127.,pixel,nearest,color);
+        float obscuration;
+        color=gasColumn(0u,ray,color,nearest,obscuration);
+        radiant=vec4(max(color,vec3(0.)),1.);
+        return;
+    }
     for(uint i=0u;i<f.counts.w;i++){
         vec4 body=f.obj[i].pos;
         if(body.w<=0.) continue;
@@ -523,7 +535,13 @@ void main(){
         float hit=t-chord;
         vec3 sun=f.primary[i].xyz;
         vec3 pole=ringPole(kind);
-        if(impact<1. && hit>0. && hit*radius<nearest){
+        bool cloudWorld=kind>=6&&kind<=9&&(solar||f.state.x==3u||
+            (f.state.x==19u&&f.damage.x>.16));
+        if(cloudWorld&&radius>dx*6.){
+            float opacity;
+            color=gasColumn(i,ray,color,nearest,opacity);
+            if(opacity>.55)nearest=min(nearest,max(0.,t-sqrt(max(0.,1.-impact*impact)))*radius);
+        }else if(impact<1. && hit>0. && hit*radius<nearest){
             vec3 n=normalize(delta-rd*chord);
             if(star){
                 float kelvin=info.w;
@@ -570,9 +588,9 @@ void main(){
     }
     if(planetary)color=impactGlare(color,ray,nearest);
     if(f.state.x>=14u&&f.state.x<=18u)color=binaryEffects(color,ray,nearest);
-    if(f.state.x>=19u)color=feedingDisk(color,ray,nearest);
+    if(f.state.x==19u||f.state.x==20u)color=feedingDisk(color,ray,nearest);
     if(burst)color=nova(color,ray,nearest);
     // Collision particles use an explicit occlusion test to permit splashes
     // between the camera and the target. The grid performs its own test.
-    radiant=vec4(max(color,vec3(0.)),(planetary||burst||f.rings.w>0.||nearest>=1e30)?1.:0.);
+    radiant=vec4(max(color,vec3(0.)),(planetary||burst||f.state.x==19u||f.rings.w>0.||nearest>=1e30)?1.:0.);
 }

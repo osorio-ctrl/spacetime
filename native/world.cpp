@@ -54,6 +54,11 @@ void World::refresh(){
             bodies.push_back({Vec3{s.x,s.y,s.z}*scale,{},std::max(double(s.size),1e-9)*scale,
                               1,s.size>=.9?20:1,locked});
         }
+    }else if(current==21){
+        const Vec3 sun=normalized(Vec3{.86,.40,.21});
+        bodies.push_back({{}, {}, 1.,1.,giant,0,0,sun,.76});
+        // Reserve slot 1 even after ablation so the GPU can advect the trail.
+        bodies.push_back({entry.position,entry.velocity,entry.radius,2.e-9*entry.remaining,11,1,0,sun,1.5});
     }else if(current>=19){
         bodies.push_back({{}, {}, envelope.radius(),envelope.mass()/Envelope::solar,
                           current==20?1:6,0,envelope.kelvin(),normalized(Vec3{-.6,.55,.6}),1.6});
@@ -91,10 +96,11 @@ void World::refresh(){
     }
 }
 void World::scene(int id){
-    current=(id%21+21)%21;
+    current=(id%22+22)%22;
     climate=0;
     locked=-1; reset=true; particles=0; paused=false;rate=1;tour=-1;
-    if(current==13)aggregate.reset();
+    if(current==21)entry.reset(giant,approach);
+    else if(current==13)aggregate.reset();
     else if(multiple())binaries.reset(current);
     else if(current>=19)envelope.reset(current==20);
     else if(current!=1&&current!=2)sandbox.reset(current);
@@ -114,6 +120,7 @@ void World::scene(int id){
         if(current>=19)locked=0;
         orientation=Rotation::axis(X,current==15?-.32:current>=19?-.33:-.46);
     }
+    if(current==21){distance=goal=3.85;orientation={};}
     pivot=find(locked)?find(locked)->p:Vec3{};
     pan=drift=anchorOffset=anchorVelocity={};
     yaw=pitch=roll=spin=ringTurn=0;
@@ -149,6 +156,7 @@ void World::pick(double x,double y){
     int key=-1;
     double best=1e100;
     for(auto& b:bodies){
+        if(current==21&&b.key==1&&(entry.remaining<.001||length(entry.position)<.97))continue;
         if(current==0&&b.key==1&&sandbox.disruption>.86)continue;
         Vec3 q=b.p-eye;
         if(current==2&&b.type<20&&b.radius<length(q)*1.e-5&&b.key!=locked)continue;
@@ -186,18 +194,28 @@ void World::gesture(int kind,float x,float y){
     case 6:grid=!grid;break;
     case 7:{
         // Keep the original route to the first five experiments intact.
-        constexpr int order[]={0,1,2,3,4,5,20,19,18,17,16,15,14,13,12,11,6,7,8,9,10};
+        constexpr int order[]={0,1,2,3,4,5,21,20,19,18,17,16,15,14,13,12,11,6,7,8,9,10};
         int j=0;
         while(order[j]!=current)++j;
-        scene(order[(j+(x>0?1:20))%21]);
+        int next=order[(j+(x>0?1:21))%22];
+        if(next==21){giant=6;approach=1.;}
+        scene(next);
         break;
     }
     case 8:paused=false;rate=std::clamp(rate*std::exp(double(x)),.01,current==1||current==2?1024.:3.);break;
     case 9:paused=!paused;break;
     case 10:{
-        if(current==1){
+        if(current==21){
+            approach=std::clamp(1.+double(x)*.35,.8,1.3);
+            scene(21);
+        }else if((current==0||current==19)&&x<-.37){
+            giant=6;approach=1.;scene(21);
+        }else if(current==1){
             // A right-side three-finger tap descends just above the near ring.
             const auto* host=find(locked);
+            if(x<-.37&&host&&host->type>=6&&host->type<=9){
+                giant=host->type;approach=1.;scene(21);break;
+            }
             if(x>.37&&host&&host->type>=6&&host->type<=9){
                 constexpr Vec3 poles[]={{-.01460214,.99925182,.03581310},{.08547883,.88251972,-.46244168},
                     {.21199958,-.13436320,-.96798900},{.35588326,.88273130,.30681030}};
@@ -263,7 +281,15 @@ Frame World::step(double dt,int width,int height,int quality){
         days=std::clamp(days+sim*solarRate,-9497.,9130.);
     }else if(current==13)aggregate.advance(sim);
     else if(multiple())binaries.advance(sim);
-    else if(current>=19)envelope.advance(sim);
+    else if(current==21){
+        double old=entry.time;
+        entry.advance(sim);
+        if(old>entry.time)reset=true;
+    }else if(current>=19){
+        double old=envelope.time;
+        envelope.advance(sim);
+        if(old>envelope.time)reset=true;
+    }
     else {
         double before=sandbox.time;
         sandbox.advance(sim);
@@ -276,6 +302,8 @@ Frame World::step(double dt,int width,int height,int quality){
     orientation=orientation*Rotation::axis(Y,ease(yaw))*Rotation::axis(X,ease(pitch))*Rotation::axis(Z,ease(roll));
     if(ringTurn>1.e-8)orientation=Rotation::axis(ringAxis,ease(ringTurn))*orientation;
     Vec3 back=orientation.apply(Z);
+    if(current==21&&locked==1&&(entry.remaining<.001||entry.radius<.003||length(entry.position)<.97))
+        flyTo(0,3.85);
     auto* target=find(locked);
     if(!target&&locked>=0){
         // The followed projectile has become part of its remnant.
@@ -287,7 +315,7 @@ Frame World::step(double dt,int width,int height,int quality){
     if(target){
         anchorVelocity=target->v*((paused?0.:rate)*(current==1||current==2?solarRate:1.));
         if(dt>0.)anchorVelocity+=(back-oldBack)*(distance/dt);
-        bool stone=(collisionMode()&&target->key>1)||(current==13)||
+        bool stone=(current==21&&target->key==1)||(collisionMode()&&target->key>1)||(current==13)||
                    (current==1&&(target->key==12||target->key==13||(target->type>=15&&target->type<20)));
         goal=std::max(goal,target->radius*(stone?1.45:1.0001));
     }
@@ -309,11 +337,11 @@ Frame World::step(double dt,int width,int height,int quality){
     Frame f{};
     put(f.eye,eye,fov);put(f.right,orientation.apply(X));put(f.up,orientation.apply(Y));put(f.forward,-back);
     put(f.focus,pivot-eye,distance);
-    double clock=current==13?aggregate.time:multiple()?binaries.time:current>=19?envelope.time:sandbox.time;
+    double clock=current==21?entry.time:current==13?aggregate.time:multiple()?binaries.time:current>=19?envelope.time:sandbox.time;
     put(f.screen,{double(width),double(height),current==1?days:current==2?animation:clock},
         current==1?sim*solarRate:sim);
     if(!particles||reset||current==1||current==2)particles=quality==0?10000:quality==1?16384:32768;
-    f.counts[0]=(current==10||current>=13)?0:particles;
+    f.counts[0]=(current==10||(current>=13&&current<=18)||current==20)?0:particles;
     f.counts[1]=current==1?std::min<size_t>(catalog.gaiaCount,16000):current==2?
         (length(eye)>1.e5?catalog.stars.size():catalog.gaiaCount):0;
     f.counts[2]=grid;
@@ -334,7 +362,11 @@ Frame World::step(double dt,int width,int height,int quality){
         if(current==11&&age>=0&&age<sim+1.e-7)f.state[1]=1;
     }
     if(multiple())put(f.eventData,{binaries.eventTime<0?-1.:clock-binaries.eventTime,binaries.energy,0},night);
-    if(current>=19)put(f.damage,{envelope.gas/envelope.mass(),envelope.ignition,
+    if(current==21){
+        put(f.gas,{entry.heat,entry.power,entry.remaining},entry.trailCount);
+        for(int i=0;i<entry.trailCount;i++)put(f.wake[i],entry.trail[i],entry.heatTrail[i]);
+    }
+    if(current==19||current==20)put(f.damage,{envelope.gas/envelope.mass(),envelope.ignition,
         envelope.supply/envelope.initial},envelope.mass());
     // Each sandbox uses its own length unit and stellar luminosity.
     // The atlas uses host radius and effective temperature, with no arbitrary
@@ -393,6 +425,7 @@ Frame World::step(double dt,int width,int height,int quality){
             angle=std::remainder(6.2831853*days/(b.type<=10?period[b.type]:1.)+(b.type==4?1.754:0.),6.2831853);
         }
         if(current>=13)angle=clock*(.32+.075*b.key);
+        if(current==21)angle=clock*(b.key==0?.036:1.8);
         if(current==10)angle=sandbox.time*(6.28318530718/10.);
         if(collision&&b.key>1)angle=sandbox.time*(.36+.035*b.key);
         if(current==3)angle=std::remainder(sandbox.time*(b.key==0?.19:.67),6.2831853);
@@ -426,6 +459,6 @@ Frame World::step(double dt,int width,int height,int quality){
         for(auto& [size,b]:visible)append(*b);
     }
     expo+=(1.16/(1.+std::min(.75,apparent*1.3))-expo)*(1.-exp(-dt*2.2));
-    put(f.params,{current==1||current==2?0.:sandbox.disruption,distance*(current==3?.044:.066),expo},elapsed);
+    put(f.params,{current==1||current==2||current>=13?0.:sandbox.disruption,distance*(current==3?.044:.066),expo},elapsed);
     return f;
 }

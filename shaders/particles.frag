@@ -20,6 +20,10 @@ void main() {
     float rr=dot(local,local);
     float gaussian=max(0.,exp2(-7.*rr)-.0078125);
     float amplitude=gaussian;
+    if(fracture.x<0.) {
+        float gap=distance(gl_FragCoord.xy,fracture.yz)-fracture.w;
+        amplitude*=smoothstep(-.45,.75,gap);
+    }
     if(fracture.x>0.) {
         // Rotating irregular polyhedra, using clipped facets in the projected
         // plane. A softened edge avoids aliasing on the smallest fragments.
