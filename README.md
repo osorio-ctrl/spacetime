@@ -8,7 +8,7 @@ SPACETIME abre una simulación de disrupción estelar a pantalla completa. Puede
 <tr><td><img src="docs/capturas/encuentro.png" alt="Estrella en aproximación al agujero negro"></td><td><img src="docs/capturas/marea.png" alt="Corriente de gas desprendida de la estrella"></td><td><img src="docs/capturas/tierra.png" alt="Tierra con el mapa Blue Marble"></td><td><img src="docs/capturas/via-lactea.png" alt="Reconstrucción visual de la Vía Láctea"></td></tr>
 </table>
 
-Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos de la APK, a 540 × 960. [Captura de Android 11 en el emulador](docs/tests/android.md) · [Galería y protocolo de captura](docs/validacion.md). No se han medido los objetivos de FPS ni la estabilidad térmica en un Samsung Galaxy S25 FE.
+Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos de la APK, a 540 × 960. [Capturas de Android 11, gestos y prueba del instalador](docs/tests/android.md) · [Galería y protocolo de captura](docs/validacion.md). No se han medido los objetivos de FPS ni la estabilidad térmica en un Samsung Galaxy S25 FE.
 
 ## Primer recorrido
 

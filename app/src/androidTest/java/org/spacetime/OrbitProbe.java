@@ -16,7 +16,12 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private boolean update;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        update = args != null && "yes".equals(args.getString("update"));
+        start();
+    }
 
     private void event(int n, int action, float center, float span) {
         runOnMainSync(() -> {
@@ -60,10 +65,16 @@ public final class OrbitProbe extends Instrumentation {
     @Override public void onStart() {
         Bundle report = new Bundle();
         try {
+            if (update) ChannelFixture.enable(getTargetContext());
             Intent intent = new Intent(Intent.ACTION_MAIN);
             intent.setClassName(getTargetContext(),"org.spacetime.MainActivity");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);
+            if (update) {
+                // The test operator approves Android dialogs. Replacement stops this process.
+                SystemClock.sleep(240000);
+                throw new IllegalStateException("Package replacement timed out");
+            }
             save("initial",22000);
             gesture(2,0,.15f,850);
             save("no-grid",3800);

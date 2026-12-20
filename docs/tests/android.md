@@ -33,3 +33,25 @@ PSS y RSS son una lectura puntual de `dumpsys meminfo` dentro de Android. Excluy
 Se instaló la primera APK de depuración y se actualizaron sucesivamente las versiones 1 → 2 → 3 con `adb install -r`. El gestor de paquetes mantuvo identificador de usuario y fecha de primera instalación en los tres casos. La primera versión detectó un error al solicitar la pantalla inmersiva en Android 11. La segunda permitió aislar la espera de Vulkan en el emulador. La tercera presentó imágenes con la ruta para SwiftShader.
 
 El actualizador intentó consultar GitHub y registró una excepción de conexión desde el emulador. El contenido base siguió funcionando. El reemplazo por ADB usa la firma local de depuración y deja sin verificar la descarga automática desde GitHub, la aprobación del instalador Android y la ejecución de la distribución ARM64 en un teléfono.
+
+## Secuencia multitáctil
+
+En el mismo emulador se usó [OrbitProbe](../../app/src/androidTest/java/org/spacetime/OrbitProbe.java) con la aplicación de depuración de versión 3. El instrumento envió eventos táctiles a la ventana de la aplicación y capturó la pantalla mediante UiAutomation. La revisión visual confirmó los cambios de escena, visibilidad y distancia. Se puede repetir con `tools/test_gestures.sh` en un emulador de pruebas x86_64 desbloqueado y conectado por ADB.
+
+| Inicio | Dos dedos quietos | Deslizar tres dedos | Tocar con tres dedos | Separar dos dedos |
+| --- | --- | --- | --- | --- |
+| ![Malla](gestures/initial.png) | ![Sin malla](gestures/no-grid.png) | ![Sistema Solar](gestures/solar.png) | ![Tierra](gestures/earth.png) | ![Acercamiento](gestures/pinch.png) |
+
+El pellizco amplió el océano y la capa de nubes hasta llenar el encuadre. Las capturas muestran el resultado de eventos sintéticos. Quedan por medir la sensibilidad, la latencia táctil y la fluidez en un teléfono.
+
+## Actualización mediante el instalador del sistema
+
+En una prueba adicional se pasó de la versión de depuración 3 a la 4 en Android 11 x86_64. [ChannelFixture](../../app/src/androidTest/java/org/spacetime/ChannelFixture.java) suministró el índice y la APK desde archivos privados en lugar de la red. Solo está en el APK de instrumentación. El actualizador de la aplicación realizó la lectura, las verificaciones de integridad, paquete, versión y certificado, y la entrega a PackageInstaller. Para repetir la secuencia con un emulador de prueba limpio se puede usar [tools/test_installer.sh](../../tools/test_installer.sh) y aceptar los diálogos del sistema.
+
+| Permiso de la fuente | Confirmación de Android | Reapertura tras instalar |
+| --- | --- | --- |
+| ![Permiso](allow-source.png) | ![Confirmación](confirm.png) | ![Versión 4](reopened.png) |
+
+Al cambiar el permiso Android terminó el proceso por `REQUEST_INSTALL_PACKAGES changed`. Se relanzó la prueba. La sustitución de la aplicación también finalizó la instrumentación con `Process crashed` y el motivo `installPackageLI` en ActivityManager. El receptor del proceso nuevo registró `Install status 0` (éxito). Se verificó por separado el paquete [antes](before-update.log) y [después](after-update.log). El instalador registrado fue `org.spacetime`. Se conservaron el UID, la fecha de primera instalación y la captura privada de la Tierra con SHA-256 `3029c20e5b45b414fea122b8374fb1f929687eaef3c657f6e0c98f4e48610ec6`. Se reabrió la actividad y se restableció el permiso de la fuente a su valor predeterminado.
+
+El flujo de la APK pública ARM64 desde GitHub hasta el instalador de un teléfono sigue pendiente. Las versiones de depuración de esta prueba usan una firma distinta de la distribución.
