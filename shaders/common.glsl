@@ -11,7 +11,7 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 forward;
     vec4 screen; // render width,height, sim time seconds (days for solar), sim dt
     uvec4 counts; // particles, stars, grid enabled, visible object count
-    uvec4 state; // mode 0 TDE 1 Solar 2 atlas 3..10 physics, reset particles flag, frame index, quality 0..2
+    uvec4 state; // mode 0 TDE 1 Solar 2 atlas 3..20 physics, reset particles flag, frame index, quality 0..2
     vec4 params; // disruption [0,1], grid scale, exposure, real elapsed time
     vec4 focus; // camera-relative target xyz, orbit distance
     Object obj[32];
@@ -19,6 +19,10 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 impact;    // impact normal at contact in world coordinates, original radius
     vec4 primary[32]; // unit vector to primary, irradiance relative to reference flux
     vec4 bounce[32]; // direction and diffuse reflected flux of strongest neighbor
+    vec4 damage; // latest local heat, mean heat, crater radius, older impact count
+    vec4 scars[8], scarAge[8]; // unit normal + radius, age + local heat
+    vec4 rings; // planet slot, seconds, dt seconds, proximity
+    vec4 bound[8]; // flags for instantaneous bound-orbit candidates
 
 } f;
 // Complementary samples on opposite sides of the pixel centre. The ray

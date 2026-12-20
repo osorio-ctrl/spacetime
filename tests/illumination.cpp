@@ -59,13 +59,13 @@ int main(){
         world.scene(mode);
         f=step(world,400);
         int early=0;
-        for(unsigned j=2;j<f.counts[3];j++)early+=f.obj[j].vel[3]>.5f;
+        for(unsigned j=2;j<f.counts[3];j++)early+=f.bound[j/4][j%4]>.5f;
         check(early>0,"satellites after 20 seconds");
         std::cout<<"mode "<<mode<<" at 20 s: "<<early<<" candidate satellites\n";
         f=step(world,2000);
         check(f.screen[2]>119.9&&world.anchor()==1&&f.counts[3]>2,"continuous integration");
         int bound=0;
-        for(unsigned j=2;j<f.counts[3];j++)bound+=f.obj[j].vel[3]>.5f;
+        for(unsigned j=2;j<f.counts[3];j++)bound+=f.bound[j/4][j%4]>.5f;
         std::cout<<"mode "<<mode<<" at t="<<f.screen[2]<<" s: "<<f.counts[3]-2<<" fragments, "<<bound<<" candidate satellites\n";
         // A major impact can destabilize every satellite at periapsis.
         // Check the longer lived population in the lower-energy encounter.

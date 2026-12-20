@@ -12,3 +12,6 @@ compile physics native/physics.cpp
 compile catalog native/catalog.cpp
 compile camera native/{physics,catalog,world}.cpp
 compile illumination native/{physics,catalog,world}.cpp
+compile aggregate native/physics.cpp
+compile binaries
+compile evolution native/{physics,catalog,world}.cpp

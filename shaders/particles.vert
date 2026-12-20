@@ -8,6 +8,20 @@ struct Star { vec4 positionLum; vec4 rgbSize; };
 layout(std430,set=0,binding=5) readonly buffer Stars { Star stars[]; };
 layout(location=0) out vec2 local;
 layout(location=1) flat out vec3 energy;
+layout(location=2) flat out vec4 fracture;
+layout(location=3) flat out vec3 sunlight;
+
+bool blocked(vec3 rel,vec4 host) {
+    float k=clamp(dot(host.xyz,rel)/max(1.e-28,dot(rel,rel)),0.,1.);
+    vec3 d=host.xyz-k*rel;
+    return dot(d,d)<host.w*host.w;
+}
+void faceted(uint id,float weight,vec3 sun,float angle) {
+    if(weight<=0.)return;
+    fracture=vec4(weight,uniformSample(id+4883u),cos(angle),sin(angle));
+    sunlight=vec3(dot(sun,f.right.xyz),-dot(sun,f.up.xyz),-dot(sun,f.forward.xyz));
+}
+
 
 const vec2 corners[6]=vec2[6](vec2(-1,-1),vec2(1,-1),vec2(-1,1),
                               vec2(-1,1),vec2(1,-1),vec2(1,1));
@@ -36,6 +50,7 @@ void catalog(uint i, float focal, float px) {
     vec3 rel=s.positionLum.xyz-f.eye.xyz/(solar?auPerPc:1.);
     vec4 clip=projectPoint(rel);
     if (clip.w<=0. || any(greaterThan(abs(clip.xy),vec2(clip.w*1.1)))) return;
+    if(solar && f.rings.w>0. && blocked(rel*auPerPc,f.obj[uint(f.rings.x)].pos))return;
     float d2=max(dot(rel,rel),1.e-28);
     vec3 rgb=s.rgbSize.rgb;
     if (s.rgbSize.w>=1.) {
@@ -60,6 +75,8 @@ void catalog(uint i, float focal, float px) {
 void main() {
     gl_Position=vec4(2.,2.,.5,1.);
     energy=vec3(0.);
+    fracture=vec4(0.);
+    sunlight=vec3(0.);
     local=vec2(0.);
     uint id=gl_InstanceIndex;
     float focal=.5*f.screen.y/f.eye.w;
@@ -71,11 +88,18 @@ void main() {
     Particle a=p[id];
     if (a.vL.w<=0.) return;
     uint mode=f.state.x;
-    bool planetary=mode==6u || mode==8u;
+    bool localHit=mode==11u || mode==12u;
+    bool planetary=mode==6u || mode==8u || localHit;
     bool stellar=mode==4u || mode==9u;
     uint source=planetary?uint(f.eventData.z):0u;
     vec3 origin=(planetary||stellar||mode==0u)?f.obj[source].pos.xyz:-f.eye.xyz;
+    bool ice=mode==1u && a.xT.w<0.;
     vec3 rel=a.xT.xyz+origin;
+    if (mode==1u && f.rings.w>0.) {
+        vec4 host=f.obj[uint(f.rings.x)].pos;
+        if(ice)rel=host.xyz+a.xT.xyz*host.w;
+        if(blocked(rel,host))return;
+    }
     vec4 clip=projectPoint(rel);
     if (clip.w<=0. || any(greaterThan(abs(clip.xy),vec2(clip.w*1.15)))) return;
     float t=a.xT.w;
@@ -103,6 +127,23 @@ void main() {
         v-=rel*(dot(v,f.forward.xyz)/clip.w);
         trail=vec2(dot(v,f.right.xyz),-dot(v,f.up.xyz))*proj*.0055;
         color*=smoothstep(.7,3.5,clip.w)*(1.-smoothstep(65.,180.,clip.w));
+    } else if (ice) {
+        uint host=uint(f.rings.x);
+        vec3 x=a.xT.xyz;
+        vec3 sun=f.primary[host].xyz;
+        float lit=dot(x,sun)<0.?smoothstep(.96,1.033,length(cross(x,sun))):1.;
+        float flux=clamp(pow(max(f.primary[host].w,.0001),.22),.20,1.);
+        float scale=proj*f.obj[host].pos.w;
+        float pebble=.0012+.0058*sparkle;
+        float size=pebble*scale;
+        float solid=smoothstep(1.05,2.75,size);
+        radius=clamp(max(1.41*px,size),1.18,65.);
+        float albedo=(.095+.56*sparkle)*mix(sqrt(countGain),1.,solid);
+        vec3 iceColor=mix(vec3(.64,.74,.86),vec3(1.,.85,.64),grain);
+        float daylight=flux*(lit+.15)+.23*f.eventData.w;
+        color=iceColor*albedo*daylight*a.vL.w*mix(.92,2.05,solid);
+        float spin=grain*6.2831853+f.rings.y*(.0002+.0009*grain);
+        faceted(id,solid,sun,spin);
     } else if (mode==1u) {
         float fade=1.-smoothstep(27.,95.,clip.w/t);
         vec3 grains=mix(vec3(1.,.79,.59),cool,smoothstep(2.,4.5,t));
@@ -137,12 +178,18 @@ void main() {
             float power=clamp(sqrt(max(0.,f.eventData.y)*3.5),.24,1.3);
             vec3 hot=mix(vec3(1.,.124,.018),vec3(1.,.73,.39),t*t);
             float gain=(.38+.62*power)*sqrt(countGain);
+            if(localHit)gain*=clamp(f.damage.x,0.,1.);
             if (family<8u) {
                 // Cooling ballistic fragments lose their glow before fallback.
                 float reflectance=.015*max(0.,dot(normalize(a.xT.xyz),f.primary[source].xyz));
                 color=hot*(t*(.035+1.15*sparkle)+reflectance);
                 radius=clamp((1.12+1.86*sparkle)*px,.98,3.8);
-                trail=flow*.014;
+                float chunk=proj*f.obj[source].pos.w*(.002+.012*sparkle);
+                if(localHit) chunk*=clamp(f.damage.z*3.,.25,1.);
+                radius=max(radius,min(48.,chunk));
+                float solid=smoothstep(1.27,3.1,radius);
+                faceted(id,solid,f.primary[source].xyz,grain*6.2831853+age*(2.+grain*4.));
+                trail=flow*mix(.014,.004,solid);
                 color*=1.-smoothstep(6.,10.,age);
             } else if (family<13u) {
                 color=hot*t*(.055+2.35*sparkle)*(1.-smoothstep(1.6,2.8,age));

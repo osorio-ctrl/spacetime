@@ -7,6 +7,26 @@
 namespace physics {
 namespace {
 constexpr double goldenAngle = 2.399963229728653;
+// Specific strength in energy/mass, relative heat capacity, cooling time.
+struct Material { double strength, capacity, cooling; };
+Material rock(int mode) {
+    return mode==12 ? Material{.40,1.8,16.} : Material{.08,1.,11.};
+}
+
+void balance(std::vector<Body>& bodies) {
+    Vec3 momentum{};
+    double mass=0;
+    for (const auto& b:bodies) {
+        momentum+=b.v*b.mass;
+        mass+=b.mass;
+    }
+    int id=0;
+    for (auto& b:bodies) {
+        b.v-=momentum/mass;
+        b.id=id++;
+    }
+}
+
 int octant(Vec3 p, Vec3 c) {
     return (p.x >= c.x) + 2 * (p.y >= c.y) + 4 * (p.z >= c.z);
 }
@@ -159,6 +179,9 @@ void Sandbox::reset(int scene) {
     eventTime = -1;
     eventEnergy = eventCost = 0;
     eventNormal = {};
+    localHeat=globalHeat=craterSize=heatReservoir=0;
+    history={};
+    historyCount=0;
     bodies.clear();
     bodies.reserve(32);
     if (mode == 0) {
@@ -209,12 +232,15 @@ void Sandbox::reset(int scene) {
         for (double sign : {-1., 1.}) {
             bodies.push_back({Vec3{5,0,.38}*sign, Vec3{-1.12,0,.072}*sign, 7, 1.15, 1});
         }
-    } else if (mode == 6 || mode == 8) {
+    } else if (mode==6 || mode==8 || mode==11 || mode==12) {
         const Vec3 light{-20,0,16};
-        const Vec3 orbit = normalized(tangent(-light))*std::sqrt(37/length(light));
+        const double mass = mode==12 ? 1.65 : 1.;
+        const Vec3 orbit = normalized(tangent(-light))*std::sqrt((36+mass)/length(light));
         bodies.push_back({light, {}, 36, 1.8, 1});
-        bodies.push_back({{}, orbit, 1, 1, 2});
-        if (mode==6) {
+        bodies.push_back({{}, orbit, mass, mode==12 ? 1.07 : 1., 2});
+        if (mode==11) {
+            seedMeteors();
+        } else if (mode==6) {
             bodies.push_back({{-6,.22,.90}, orbit+Vec3{1.55,-.025,.060}, .23, .61, 2});
         } else {
             bodies.push_back({{-7,.18,.62}, orbit+Vec3{2.2,-.017,.040}, .012, .23, 2});
@@ -256,23 +282,56 @@ void Sandbox::reset(int scene) {
             }
         }
     }
-    // Set the total momentum to zero while keeping relative velocities.
-    Vec3 momentum{};
-    double mass = 0;
-    for (const auto& b : bodies) {
-        momentum += b.v * b.mass;
-        mass += b.mass;
-    }
-    int id = 0;
-    for (auto& b : bodies) {
-        b.v -= momentum / mass;
-        b.id = id++;
+    balance(bodies);
+}
+
+void Sandbox::seedMeteors() {
+    // Shoot backwards from nominal contact in the star-planet potential.
+    // This only sets initial conditions. The forward N-body solution chooses
+    // whether, where and when each projectile actually makes contact.
+    struct Shot { Vec3 radial; double arrival, radius, speed; };
+    constexpr Shot shots[] = {
+        {{-.36,.43,.83}, 1.00,.047,2.35}, {{.40,.12,.91}, 2.25,.060,2.56},
+        {{-.57,-.28,.77},3.85,.041,2.83}, {{.03,.53,.85}, 5.05,.052,2.52},
+        {{.14,-.27,.96}, 6.61,.043,2.45}, {{-.45,.02,.89},8.25,.063,2.32},
+        {{.54,.52,.66},  9.77,.048,2.68}, {{.66,-.21,.72},11.5,.057,2.57},
+        {{-.03,.11,.99},13.55,.050,2.72}
+    };
+    bodies.resize(2);
+    Solver aiming;
+    for (const auto& shot:shots) {
+        std::vector<Body> path{bodies[0],bodies[1]};
+        const double flight=shot.arrival/std::sqrt(speedFactor);
+        auto integrate=[&]() {
+            double dt=flight;
+            while (dt>0) dt-=aiming.step(path,dt);
+        };
+        integrate();
+        const Vec3 n=normalized(shot.radial);
+        const Vec3 approach=normalized(-n*.72 + Vec3{n.x<0 ? .72 : -.72,-.55,0});
+        path.push_back({path[1].p+n*(path[1].radius+shot.radius),
+                        path[1].v+approach*(shot.speed*speedFactor), 0, shot.radius, 2});
+        for (auto& b:path) b.v=-b.v;
+        integrate();
+        Body stone=path.back();
+        stone.v=-stone.v;
+        stone.mass=shot.radius*shot.radius*shot.radius;
+        bodies.push_back(stone);
     }
 }
 
 void Sandbox::setImpactSpeed(double factor) {
-    if ((mode!=6 && mode!=8) || time!=0 || bodies.size()!=3 || !std::isfinite(factor)) return;
+    if (time!=0 || !std::isfinite(factor)) return;
     factor=std::clamp(factor,.8,1.35);
+    if (mode==11) {
+        if (speedFactor!=factor) {
+            speedFactor=factor;
+            seedMeteors();
+            balance(bodies);
+        }
+        return;
+    }
+    if ((mode!=6 && mode!=8 && mode!=12) || bodies.size()!=3) return;
     const Vec3 impulse=(bodies[2].v-bodies[1].v)*(factor/speedFactor-1.);
     const double total=bodies[0].mass+bodies[1].mass+bodies[2].mass;
     bodies[2].v+=impulse;
@@ -281,7 +340,7 @@ void Sandbox::setImpactSpeed(double factor) {
 }
 
 bool Sandbox::candidateMoon(size_t index) const {
-    if ((mode!=6 && mode!=8) || eventTime<0 || index<2 || index>=bodies.size()) return false;
+    if ((mode!=6 && mode!=8 && mode!=12) || eventTime<0 || index<2 || index>=bodies.size()) return false;
     const auto& star=bodies[0];
     const auto& planet=bodies[1];
     const auto& fragment=bodies[index];
@@ -325,7 +384,8 @@ void Sandbox::planetaryEjecta(const Body& parent) {
     eventTime=time;
     disruption=1;
     constexpr int n=18;
-    const double mass=std::min(.08*parent.mass, .135*eventEnergy*parent.radius/parent.mass);
+    const double yield=.135*rock(8).strength/rock(mode).strength;
+    const double mass=std::min(.08*parent.mass, yield*eventEnergy*parent.radius/parent.mass);
     const double dm=mass/n;
     const Vec3 normal=eventNormal;
     const Vec3 pole=normalized(parent.spin);
@@ -364,6 +424,47 @@ void Sandbox::planetaryEjecta(const Body& parent) {
     bodies[1]=remnant;
 }
 
+void Sandbox::cool(double dt) {
+    if (heatReservoir<=0) return;
+    heatReservoir*=std::exp(-dt/rock(mode).cooling);
+    // Below the emission threshold the planet only shows local flashes.
+    globalHeat=-std::expm1(-12.*std::max(0.,heatReservoir-.095));
+}
+
+void Sandbox::registerImpact(const Body& target, const Body& projectile, const Body& merged) {
+    if (eventTime>=0) {
+        historyCount=std::min(historyCount+1,int(history.size()));
+        for (int k=historyCount-1; k>0; --k) history[k]=history[k-1];
+        history[0]={eventNormal,eventTime,eventEnergy,localHeat,craterSize};
+    }
+    eventNormal=normalized(projectile.p-target.p);
+    const Vec3 dv=projectile.v-target.v;
+    eventEnergy=.5*(target.mass*projectile.mass/merged.mass)*dot(dv,dv);
+    eventCost=0;
+    eventTime=time;
+    if (mode==11) {
+        // These small impacts stick. Account for the additional spin energy.
+        auto rotation=[](const Body& b) {
+            return dot(b.spin,b.spin)/(.8*b.mass*b.radius*b.radius);
+        };
+        eventCost=std::max(0.,rotation(merged)-rotation(target));
+    } else {
+        planetaryEjecta(merged);
+    }
+    const Material material=rock(mode);
+    const double binding=.6*target.mass*target.mass/target.radius;
+    const double resistance=binding+material.strength*target.mass;
+    const double incidence=dot(eventNormal,normalized(dv));
+    const double deposited=std::max(0.,eventEnergy-eventCost)*(.45+.55*incidence*incidence);
+    const double severity=deposited/resistance;
+    const double dose=severity/material.capacity;
+    localHeat=-std::expm1(-2.2*std::pow(dose,.23));
+    craterSize=std::min(.70,.58*std::pow(dose,.27));
+    heatReservoir+=dose;
+    cool(0);
+    if (mode==11) disruption=localHeat;
+}
+
 void Sandbox::resolveContacts() {
     // Only the local CPU set (<=32) can merge; render tracers carry no mass.
     for (size_t i = 0; i < bodies.size(); ++i) {
@@ -385,12 +486,15 @@ void Sandbox::resolveContacts() {
             } else {
                 merged.radius = std::cbrt(a.radius*a.radius*a.radius + b.radius*b.radius*b.radius);
             }
-            if (eventTime<0 && (mode==4 || mode==6 || mode==8)) {
+            if (eventTime<0 && mode==4) {
                 eventNormal=normalized(b.p-a.p);
                 eventEnergy=.5*(a.mass*b.mass/merged.mass)*dot(a.v-b.v,a.v-b.v);
-                if (mode==4) stellarEjecta(merged);
-                else planetaryEjecta(merged);
+                stellarEjecta(merged);
                 return;
+            }
+            if (a.id==1 && (mode==11 || (eventTime<0 && (mode==6 || mode==8 || mode==12)))) {
+                registerImpact(a,b,merged);
+                if (mode!=11) return;
             }
             bodies[i] = merged;
             bodies.erase(bodies.begin()+j);
@@ -401,7 +505,7 @@ void Sandbox::resolveContacts() {
 
 void Sandbox::advance(double dt) {
     if (!(dt > 0) || !std::isfinite(dt) || bodies.empty()) return;
-    const double cycle = continueAfterImpact&&(mode==6||mode==8) ?
+    const double cycle = continueAfterImpact&&(mode==6||mode==8||mode==11||mode==12) ?
                          std::numeric_limits<double>::infinity() : mode==3 ? 32. : mode==10 ? 30. : 18.;
     if (dt >= cycle && mode!=10) dt = std::fmod(dt, cycle);
     while (dt > 0) {
@@ -422,6 +526,7 @@ void Sandbox::advance(double dt) {
             disruption += (1-disruption) * -std::expm1(-h*rate);
         } else {
             disruption *= std::exp(-.5*h);
+            cool(h);
             if (mode==9 && eventTime<0 && time>=3.-1e-10) {
                 const Body star=bodies.front();
                 eventNormal={0,0,1};

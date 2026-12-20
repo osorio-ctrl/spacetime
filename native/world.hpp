@@ -1,6 +1,9 @@
 #pragma once
 #include "catalog.hpp"
 #include "physics.hpp"
+#include "aggregate.hpp"
+#include "binaries.hpp"
+#include "envelope.hpp"
 #include <cmath>
 
 struct Rotation {
@@ -31,6 +34,13 @@ private:
     struct Entity {Vec3 p,v; double radius,mass; int type,key; double kelvin=0; Vec3 light{}; double flux=0;};
     std::vector<Entity> bodies;
     physics::Sandbox sandbox;
+    Binaries binaries;
+    Aggregate aggregate;
+    Envelope envelope;
+    bool collisionMode() const {return current==6||current==8||current==11||current==12;}
+    bool multiple() const {return current>=14&&current<=18;}
+    double solarRate=.6, ringTurn=0;
+    Vec3 ringAxis{};
     Vec3 eye, pivot, drift, pan, anchorOffset, anchorVelocity;
     Rotation orientation;
     double animation=0,distance=1,goal=1,days=0,elapsed=0,rate=1,expo=1,aspect=.55,fov=.6;

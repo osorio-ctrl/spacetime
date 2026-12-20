@@ -43,6 +43,11 @@ private:
               double& fastest) const;
 };
 
+struct Impact {
+    Vec3 normal{};
+    double time=-1, energy=0, localHeat=0, craterSize=0;
+};
+
 // Event-driven sandbox. The compact set of renderable bodies fits Frame::obj.
 class Sandbox {
 public:
@@ -55,6 +60,10 @@ public:
     bool candidateMoon(size_t index) const;
     double eventTime = -1, eventEnergy = 0, eventCost = 0;
     Vec3 eventNormal{};
+    // Local intensity is the peak at eventTime. Global heat decays during integration.
+    double localHeat=0, globalHeat=0, craterSize=0;
+    std::array<Impact,8> history{};  // Previous impacts, newest first. Excludes current event.
+    int historyCount=0;
     std::vector<Body> bodies;
     double time = 0, disruption = 0;
     int mode = 0;
@@ -63,6 +72,10 @@ public:
 private:
     Solver gravity;
     double speedFactor = 1;
+    double heatReservoir=0;
+    void seedMeteors();
+    void registerImpact(const Body& target, const Body& projectile, const Body& merged);
+    void cool(double dt);
     void resolveContacts();
     void stellarEjecta(const Body& parent);
     void planetaryEjecta(const Body& parent);

@@ -163,7 +163,7 @@ double semimajorAxis(const std::vector<Body>& b) {
 
 void impacts() {
     Solver solver;
-    for (int mode : {6,8}) {
+    for (int mode : {6,8,12}) {
         double priorEnergy=0;
         for (double k : {.8,1.,1.35}) {
             Sandbox s(mode);
@@ -227,7 +227,7 @@ void impacts() {
 }
 
 void impactSweep() {
-    for (int mode : {6,8}) {
+    for (int mode : {6,8,12}) {
         double maxRatio=0;
         for (int factor=80; factor<=135; ++factor) {
             Sandbox s(mode);
@@ -242,6 +242,73 @@ void impactSweep() {
             maxRatio=std::max(maxRatio,s.eventCost/s.eventEnergy);
         }
         std::cout<<"impact sweep "<<mode<<" maximum cost/K="<<maxRatio<<'\n';
+    }
+}
+
+void thermalResponse() {
+    for (double k : {.8,1.,1.35}) {
+        double previous=1;
+        for (int mode : {6,8,12}) {
+            Sandbox s(mode);
+            s.continueAfterImpact=true;
+            s.setImpactSpeed(k);
+            for (int i=0; i<600 && s.eventTime<0; ++i) s.advance(1./120);
+            check(s.eventTime>0 && s.localHeat>0 && s.localHeat<previous &&
+                  s.craterSize>0 && s.craterSize<1, "thermal response to target strength");
+            previous=s.localHeat;
+            const double peak=s.globalHeat;
+            check(mode==6 ? peak>.4 && peak<1 : peak==0, "global heat threshold");
+            std::cout<<"heat "<<mode<<" k="<<k<<" local="<<s.localHeat
+                     <<" global="<<peak<<" crater="<<s.craterSize<<'\n';
+            s.advance(3);
+            check(mode==6 ? s.globalHeat<peak : s.globalHeat==0, "cooling");
+            s.advance(16);
+            check(s.globalHeat==0 && s.localHeat==previous && s.time>18,
+                  "continuous impact evolution");
+        }
+    }
+}
+
+void meteorShower() {
+    for (double k : {.8,1.,1.35}) {
+        Sandbox s(11);
+        s.setImpactSpeed(k);
+        s.continueAfterImpact=true;
+        const Totals start(s.bodies);
+        std::array<Impact,9> hits{};
+        double last=-1;
+        int n=0;
+        for (int i=0; i<2400; ++i) {
+            s.advance(1./120);
+            const Totals now(s.bodies);
+            check(std::abs(now.mass-start.mass)<1.e-10 &&
+                  length(now.p-start.p)<1.e-10 && length(now.l-start.l)<1.e-9, "meteor invariants");
+            check(s.globalHeat==0 && s.bodies[0].id==0 && s.bodies[1].id==1, "local heating only");
+            if (s.eventTime!=last) {
+                check(n<9 && s.historyCount==n && s.eventTime-last>.5, "staggered events");
+                check(s.localHeat>.2 && s.localHeat<.45 && s.craterSize<.11 &&
+                      s.eventEnergy<.002 && s.eventEnergy>s.eventCost, "meteor energy");
+                check(s.eventNormal.z>.5 && std::abs(length(s.eventNormal)-1)<1.e-9, "site");
+                hits[n++]={s.eventNormal,s.eventTime,s.eventEnergy,s.localHeat,s.craterSize};
+                last=s.eventTime;
+                for(int j=0;j<s.historyCount;++j) {
+                    const auto& a=s.history[j];
+                    const auto& b=hits[n-2-j];
+                    check(a.time==b.time && a.energy==b.energy && a.localHeat==b.localHeat &&
+                          a.craterSize==b.craterSize && length(a.normal-b.normal)==0, "history");
+                }
+            }
+            check(s.bodies.size()==size_t(11-n), "projectile captured exactly once");
+            for(size_t j=2;j<s.bodies.size();++j) check(s.bodies[j].id==int(j)+n, "stone id");
+        }
+        check(n==9 && s.time>18 && s.bodies.size()==2, "meteor shower completion");
+        std::cout<<"meteors k="<<k<<" n="<<n<<" first="<<hits.front().time
+                 <<" last="<<hits.back().time<<'\n';
+        s.reset(11);
+        check(s.historyCount==0 && s.eventTime<0 && s.localHeat==0 && s.craterSize==0, "fresh history");
+        for (size_t i=2; i<s.bodies.size(); ++i) s.bodies[i].v+=Vec3{0,20,0};
+        s.advance(4);
+        check(s.eventTime<0, "deflected stones miss the planet");
     }
 }
 
@@ -272,7 +339,7 @@ void stellarExperiments() {
 }
 
 void scenes() {
-    for (int scene : {0,3,4,5,6,7,8,9}) {
+    for (int scene : {0,3,4,5,6,7,8,9,11,12}) {
         Sandbox s(scene);
         const Totals start(s.bodies);
         const auto count = s.bodies.size();
@@ -315,6 +382,8 @@ int main() {
     disk();
     impacts();
     impactSweep();
+    thermalResponse();
+    meteorShower();
     stellarExperiments();
     scenes();
 }

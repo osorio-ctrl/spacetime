@@ -273,9 +273,10 @@ vec3 airColor(int kind){
     if(kind>=6&&kind<=9) return vec3(.15,.26,.46);
     return vec3(0.);
 }
-const vec3 saturnPole=vec3(.42,.90,.11);
+#include "rings.glsl"
 #include "nursery.glsl"
 #include "rock.glsl"
+#include "asteroid.glsl"
 
 vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,float range){
     vec3 p=n;
@@ -286,7 +287,8 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
         localRay.yz=eclipticToEquator*localRay.yz;
         localRay.xz=rotate2(spin)*localRay.xz;
     }
-    if(kind==7){
+    if(kind>=6&&kind<=9){
+        vec3 saturnPole=ringPole(kind);
         vec3 east=normalize(cross(saturnPole,vec3(0.,0.,1.)));
         p=vec3(dot(east,n),dot(saturnPole,n),dot(cross(east,saturnPole),n));
     }
@@ -366,10 +368,28 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
     vec4 primary=f.primary[id], bounce=f.bounce[id];
     float visibility=sunlight(id,f.obj[id].pos.xyz+f.obj[id].pos.w*n);
     float flux=min(primary.w,350.)*visibility;
+    if(f.state.x==1u&&f.rings.w>0.&&(id==uint(f.rings.x)||kind>=15))
+        flux=mix(flux,pow(max(.0001,primary.w),.22)*visibility,f.rings.w);
     if(f.state.x==3u)flux*=.1+.9*ignition();
     vec3 direct=vec3(1.,.957,.907)*day*flux;
+    if(f.state.x==14u||f.state.x==17u){
+        direct=vec3(0.);
+        vec3 point=f.obj[id].pos.xyz+n*f.obj[id].pos.w;
+        for(uint star=0u;star<min(3u,f.counts.w);++star){
+            if(f.obj[star].info.x!=1.)continue;
+            vec3 d=f.obj[star].pos.xyz-point;
+            float temp=f.obj[star].info.w;
+            float lum=sq(f.obj[star].pos.w)*pow(temp/5772.,4.);
+            vec3 tint=mix(vec3(1.,.45,.22),vec3(.55,.72,1.),smoothstep(3000.,9600.,temp));
+            direct+=tint*sat(dot(n,normalize(d)))*min(15.,95.*lum/max(dot(d,d),.01));
+        }
+    }
+    if(f.state.x==19u){
+        float depth=smoothstep(.06,.65,f.damage.x);
+        albedo=mix(rock,albedo,depth);
+    }
     vec3 diffuse=vec3(.81,.87,1.)*bounce.w*sat(dot(n,bounce.xyz));
-    if(f.state.x==6u || f.state.x==8u || f.state.x==10u)
+    if(f.state.x==6u || f.state.x==8u || f.state.x==10u || f.state.x==11u || f.state.x==12u)
         return thermalRock(n,ray,light,direct,diffuse,p,f.obj[id].info.w,id);
     // Night vision adds an artificial camera-aligned response so that even
     // a hemisphere receiving no light preserves its surface texture.
@@ -377,12 +397,8 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,floa
     return albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
 }
 
-// Saturn's ring transmittance in the local equatorial plane.
-float saturnRing(float radius){
-    float bounds=smoothstep(1.14,1.31,radius)*(1.-smoothstep(2.21,2.31,radius));
-    float cassini=smoothstep(.012,.051,abs(radius-2.02));
-    return bounds*cassini*(.42+.32*noise3(vec3(radius*55.))+.09*sin(radius*280.));
-}
+#include "growth.glsl"
+#include "binary.glsl"
 
 #include "nova.glsl"
 
@@ -392,7 +408,7 @@ void main(){
     // TDE integrates the background along the bent ray from body zero.
     vec3 color=f.state.x==0u&&f.counts.w>0u?vec3(0.):background(ray,pixel);
     if(f.state.x==3u)color=youngDisk(color*.42,ray);
-    bool planetary=f.state.x==6u||f.state.x==8u;
+    bool planetary=f.state.x==6u||f.state.x==8u||f.state.x==11u||f.state.x==12u;
     bool burst=f.state.x==4u||f.state.x==9u;
     float nearest=1e30;
     for(uint i=0u;i<f.counts.w;i++){
@@ -402,11 +418,23 @@ void main(){
         int kind=int(info.x+.5);
         float depth=dot(ray,body.xyz);
         float radius=body.w;
-        if(depth < -radius && !(kind==0&&f.state.x==0u)) continue;
+        if(depth < -1.41*radius && !(kind==0&&f.state.x==0u)) continue;
         vec3 offset=ray*depth-body.xyz;
         float miss=length(offset);
         float dx=max(1.e-18,pixel*abs(depth));
         if(kind==0){
+            if(f.state.x==15u){
+                if(depth<=0.||depth>nearest)continue;
+                float b=miss/radius;
+                if(b<1.){color=vec3(0.); nearest=depth-radius*sqrt(max(0.,1.-b*b));}
+                else if(b<6.){
+                    float weight=1.-smoothstep(3.,6.,b);
+                    vec3 warped=normalize(ray+offset*(.63/(miss*b)));
+                    color+=weight*(background(warped,pixel)-background(ray,pixel));
+                    color+=vec3(1.,.83,.61)*exp(-sq((b-1.061)/max(.023,dx/radius)))*1.8;
+                }
+                continue;
+            }
             if(f.state.x==2u){
                 // Atlas radius is Schwarzschild Rs. A distant observer sees
                 // the larger critical lensing silhouette (sqrt(27)/2 Rs).
@@ -419,10 +447,10 @@ void main(){
             }
             continue;
         }
-        if(depth-radius>nearest) continue;
+        if(depth-1.41*radius>nearest) continue;
         // Most bodies occupy a tiny solid angle. Cull fragments outside
         // the largest halo before entering the per-material branches.
-        if(kind!=1 && kind!=3 && miss>max(2.31*radius,2.5*dx)) continue;
+        if(kind!=1 && kind!=3 && miss>max(2.60*radius,2.5*dx)) continue;
         if(kind==1 && f.state.x!=1u && miss>7.*max(radius,dx)) continue;
         if(kind>=20){
             if(miss<radius){
@@ -435,8 +463,8 @@ void main(){
             continue;
         }
         bool solar=f.state.x==1u;
-        bool star=kind==1 || (!solar&&kind==3);
-        bool saturn=(solar||f.state.x==3u)&&kind==7;
+        bool star=kind==1 || (!solar&&kind==3) || (f.state.x==18u&&kind==4);
+        bool saturn=(solar&&kind>=6&&kind<=9)||(f.state.x==3u&&kind==7);
         float stretch=0.;
         vec3 axis=vec3(0.,1.,0.);
         if(star&&f.state.x==0u){
@@ -452,6 +480,9 @@ void main(){
             if(f.state.x==3u){
                 float glow=.02+.18*ignition()+.70*flashStrength();
                 color+=vec3(1.,.65,.34)*glow*(halo+.16*exp(-.56*miss/width));
+            }else if(f.state.x>=14u){
+                vec3 tint=mix(vec3(1.,.36,.13),vec3(.49,.69,1.),smoothstep(3200.,9600.,info.w));
+                color+=tint*halo*(f.state.x==20u?.06+.52*f.damage.y:.18);
             }else color+=vec3(1.,.60,.31)*halo*min(1.,radius/dx+.36)*.34;
             if(solar){
                 // Camera glare preserves an unresolved solar disk. It does
@@ -466,17 +497,17 @@ void main(){
         }
         if(f.state.x==10u&&!star&&miss>=radius&&miss<1.49*radius&&depth<nearest)
             color+=ablatingLimb(offset/radius,f.primary[i].xyz,info.w);
-        if(miss>radius*(saturn?2.31:star?max(1.,stretch):1.13)) continue;
-        if(planetary&&i>=2u){
-            // A low-frequency silhouette perturbation preserves the spherical
-            // collision envelope but breaks the outline of the smaller rocks.
-            vec3 limb=offset/max(miss,1.e-9);
-            limb.xz=rotate2(info.z)*limb.xz;
-            float rough=.72+.38*fbm(limb*2.4+float(i));
-            radius*=mix(1.,rough,smoothstep(.60,.84,miss/radius));
-            if(miss>radius)continue;
+        // The accretion sandbox and small shepherd moons share the same
+        // local-space intersection as macroscopic impact fragments.
+        float rockSeed=planetary?f.obj[i].vel.w:0.;
+        if(f.state.x==13u&&!star)rockSeed=f.obj[i].vel.w>0.?f.obj[i].vel.w:float(i+1u);
+        if(solar&&kind==11&&(i==12u||i==13u))rockSeed=float(i);
+        if(solar&&kind>=15&&kind<=19)rockSeed=37.*float(kind)+float(i);
+        if(rockSeed>0.){
+            if(miss<=1.41*radius)asteroid(i,ray,rockSeed,pixel,nearest,color);
+            continue;
         }
-
+        if(miss>radius*(saturn?ringExtent(kind):star?max(1.,stretch):1.13)) continue;
         // Ray vs stretched donor in a volume-preserving tidal basis.
         vec3 ro=-body.xyz/radius;
         vec3 rd=ray;
@@ -491,7 +522,7 @@ void main(){
         float chord=sqrt(max(0.,(1.-impact*impact)/dot(rd,rd)));
         float hit=t-chord;
         vec3 sun=f.primary[i].xyz;
-        vec3 pole=saturnPole;
+        vec3 pole=ringPole(kind);
         if(impact<1. && hit>0. && hit*radius<nearest){
             vec3 n=normalize(delta-rd*chord);
             if(star){
@@ -503,13 +534,18 @@ void main(){
                     vec3 cold=vec3(.123,.048,.021);
                     color*=mix(cold,vec3(1.14,.93,.68),ignition())*(1.+2.5*flashStrength());
                 }
+                if(f.state.x==17u||f.state.x==14u){
+                    vec3 tint=mix(vec3(1.,.21,.073),vec3(1.,.83,.46),smoothstep(3450.,5950.,kelvin));
+                    color*=mix(tint,vec3(.33,.56,1.),smoothstep(5900.,10400.,kelvin));
+                }
                 if(kind==3)color=color.bgr*2.;
+                if(f.state.x==20u)color*=.065+.94*f.damage.y;
             } else {
                 if(f.state.x!=2u&&i>0u) sun=normalize(f.obj[0].pos.xyz-body.xyz-n*radius);
                 color=planet(i,n,ray,sun,kind,info.z,dx/radius,hit);
                 if(saturn && abs(dot(sun,pole))>1e-5){
                     float shadow=-dot(n,pole)/dot(sun,pole);
-                    if(shadow>0.)color*=1.-saturnRing(length(n+sun*shadow));
+                    if(shadow>0.)color*=1.-ringOpacity(kind,length(n+sun*shadow));
                 }
             }
             nearest=hit*radius;
@@ -522,13 +558,21 @@ void main(){
             if(plane>0.&&plane*radius<nearest){
                 vec3 p=ro+ray*plane;
                 float light=dot(p,sun)<0. ? smoothstep(.92,1.05,length(cross(p,sun))) : 1.;
-                color=mix(color,vec3(.45,.344,.235)*(.22*f.eventData.w+light*min(f.primary[i].w,4.)),saturnRing(length(p)));
+                float activeRing=f.rings.x==float(i)?f.rings.w:0.;
+                float opacity=ringOpacity(kind,length(p))*(1.-.55*activeRing);
+                opacity*=mix(.12,1.,smoothstep(.14,1.5,plane));
+                float power=min(f.primary[i].w,4.);
+                power=mix(power,pow(max(.0001,power),.22),activeRing);
+                vec3 ice=kind==7?vec3(.51,.418,.32):vec3(.35,.38,.41);
+                color=mix(color,ice*(.22*f.eventData.w+light*power),opacity);
             }
         }
     }
     if(planetary)color=impactGlare(color,ray,nearest);
+    if(f.state.x>=14u&&f.state.x<=18u)color=binaryEffects(color,ray,nearest);
+    if(f.state.x>=19u)color=feedingDisk(color,ray,nearest);
     if(burst)color=nova(color,ray,nearest);
     // Collision particles use an explicit occlusion test to permit splashes
     // between the camera and the target. The grid performs its own test.
-    radiant=vec4(max(color,vec3(0.)),(planetary||burst||nearest>=1e30)?1.:0.);
+    radiant=vec4(max(color,vec3(0.)),(planetary||burst||f.rings.w>0.||nearest>=1e30)?1.:0.);
 }

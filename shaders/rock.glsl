@@ -18,6 +18,39 @@ float sunlight(uint body,vec3 point){
     }
     return power;
 }
+// A surface scar survives after the luminous phase. Distances are chord
+// lengths on the unit sphere, so the same mask also works across UV seams.
+void impactScar(vec3 n, vec3 sun, vec4 scar, float age, float peak,
+                float hill, float grit, float fracture, float flow,
+                inout vec3 albedo, inout vec3 radiant) {
+    if (age<0. || scar.w<=0.) return;
+    vec3 delta=n-scar.xyz;
+    float d2=dot(delta,delta);
+    if (d2>sq(1.85*scar.w)) return;
+    float r=sqrt(d2)/scar.w;
+    float edge=r*(1.+.30*(hill-.5)+.14*(grit-.5));
+    float bowl=1.-smoothstep(.57,.97,edge);
+    float rim=exp(-sq((edge-.99)*10.));
+    float ejecta=smoothstep(1.,1.14,edge)*(1.-smoothstep(1.15,1.62,edge));
+    float slope=dot(delta,sun)/max(scar.w,.0001);
+    // Dark glass floor, raised sun-facing lip and a dust apron. These affect
+    // reflectance only: the unlit side can become truly dark after cooling.
+    albedo*=clamp(1.-.72*bowl+rim*(1.08-.68*slope)+ejecta*(grit-.32),.18,3.);
+    float heat=sat(peak);
+    float tau=.42+4.9*scar.w+1.6*heat;
+    float glow=heat*exp(-age/tau);
+    if (glow<.0003) return;
+    // The moving melt front retreats towards the centre, leaving irregular
+    // hot fissures under the cooled surface. Limit every local contribution.
+    float reach=1.-smoothstep(1.03,1.75,r);
+    float crust=edge+.48*(flow-.5)+.31*(grit-.5)+.4*age/tau;
+    float pool=1.-smoothstep(.26,.96,crust);
+    float veins=fracture*(1.-smoothstep(.52,1.62,edge))*(.28+1.21*flow);
+    float lava=reach*glow*(pool*(.53+1.1*flow)+veins);
+    float ring=exp(-sq((r-age*2.8)*10.))*exp(-age*3.)*reach;
+    radiant+=vec3(1.,.10,.012)*lava*1.68+vec3(1.,.69,.23)*sq(lava)*1.52;
+    radiant+=vec3(1.,.42,.094)*heat*ring*.76;
+}
 vec3 thermalRock(vec3 n,vec3 ray,vec3 sun,vec3 direct,vec3 diffuse,
                  vec3 tex, float temp, uint id) {
     float side=max(0.,dot(sun,n));
@@ -33,6 +66,12 @@ vec3 thermalRock(vec3 n,vec3 ray,vec3 sun,vec3 direct,vec3 diffuse,
                   +.24*(1.-smoothstep(.001,.036,ridge));
     float detail=(.22+1.4*grit)*(.33+.76*hill);
     vec3 basalt=mix(vec3(.072,.048,.037),vec3(.24,.21,.18),hill);
+    // Procedural material studies in the collision experiments.
+    if(id==1u){
+        if(f.state.x==6u) basalt=mix(vec3(.042,.035,.03),vec3(.245,.162,.108),hill);
+        if(f.state.x==11u) basalt=mix(vec3(.126,.101,.080),vec3(.45,.375,.281),hill);
+        if(f.state.x==12u) basalt=mix(vec3(.051,.066,.077),vec3(.235,.26,.283),hill);
+    }
     vec3 albedo=basalt*detail;
     vec3 radiant=vec3(0.);
     if(f.state.x==10u){
@@ -49,43 +88,45 @@ vec3 thermalRock(vec3 n,vec3 ray,vec3 sun,vec3 direct,vec3 diffuse,
         float veins=hot*(.12+fracture*2.7*flare+smoothstep(.51,.74,flare)*.56);
         radiant+=vec3(1.,.084,.009)*veins+vec3(1.,.47,.038)*sq(veins);
         radiant+=rim*(ice*vec3(.025,.13,.26)+hot*vec3(.72,.095,.017))*(.2+.8*side);
-    }else if(age>=0.){
-        float heat=smoothstep(480.,1750.,temp);
-        if(id==1u){
-            float blast=clamp(sqrt(f.eventData.y*3.6),.24,1.3);
-            float d=length(n-f.impact.xyz);
-            float size=.29+.57*blast;
-            float edge=d/size+.44*(hill-.5)+.13*(grit-.5);
-            float basin=1.-smoothstep(.23,.69,edge);
-            float crater=exp(-sq((edge-.59)*13.));
-            albedo*=1.-.63*basin+.6*crater;
-            float flow=fbm(tex*8.+vec3(age*.16,-age*.32,hill*2.));
-            float cooled=edge+.6*flow+.38*grit+age/(5.+8.*blast);
-            float melt=1.-smoothstep(.65,1.23,cooled);
-            float crack=fracture*exp(-.64*edge*edge)*exp(-age/(3.+7.*blast));
-            float shock=exp(-15.*abs(d-1.32*age))*exp(-age*1.45);
-            float ember=melt*(.51+flow)+crack*(.35+grit+heat)+.3*shock;
-            radiant+=vec3(1.,.144,.012)*ember*2.2+vec3(1.,.61,.13)*ember*ember*1.68;
-            radiant+=vec3(1.,.68,.34)*blast*exp(-d*d*5.-age*4.)*8.;
-            radiant+=vec3(.69,.15,.044)*heat*fracture;
-        }else{
-            radiant+=vec3(1.,.23,.041)*heat*(.23+.9*fracture+grit*.28);
+    }else if(id==1u){
+        // Heat averaged over the planet was cooled by the CPU already.
+        // Only severe disruption makes distant cracks incandescent.
+        float bulk=smoothstep(.34,.88,f.damage.y);
+        radiant+=bulk*vec3(.82,.129,.024)*fracture*(.37+.86*grit);
+        if(age>=0. || f.damage.w>0.){
+            float flow=fbm(tex*8.+vec3(f.screen.z*.16,-f.screen.z*.32,hill*2.));
+            int count=clamp(int(f.damage.w),0,8);
+            for(int j=0;j<count;j++) {
+                impactScar(n,sun,f.scars[j],f.scarAge[j].x,f.scarAge[j].y,
+                           hill,grit,fracture,flow,albedo,radiant);
+            }
+            impactScar(n,sun,vec4(f.impact.xyz,f.damage.z),age,f.damage.x,
+                       hill,grit,fracture,flow,albedo,radiant);
         }
+    }else if(age>=0.){
+        // Fragment temperatures come from the individual bodies.
+        float heat=smoothstep(640.,1900.,temp);
+        radiant+=vec3(1.,.165,.019)*heat*(.19+1.1*fracture+grit*.28)
+                +vec3(.6,.39,.13)*sq(heat)*fracture;
     }
     vec3 sensing=night*vec3(.31,.94,.85)*(.22+.78*max(0.,-dot(n,ray)));
     return albedo*(direct+diffuse+sensing)+radiant;
 }
 vec3 impactGlare(vec3 color,vec3 ray,float nearest){
     float age=f.eventData.x;
-    if(age<0.||age>5.)return color;
-    vec3 origin=f.obj[1].pos.xyz+f.impact.xyz*f.obj[1].pos.w*1.015;
+    if(age<0. || age>3. || f.damage.z<=0. || f.damage.x<=0.)return color;
+    float radius=f.obj[1].pos.w;
+    float size=max(radius*f.damage.z,.0001);
+    vec3 origin=f.obj[1].pos.xyz+f.impact.xyz*(radius+.035*size);
     float depth=dot(origin,ray);
-    if(depth<=0.||nearest<depth-.2)return color;
-    float d=length(origin-ray*depth);
-    float blast=clamp(sqrt(f.eventData.y*3.6),.24,1.3);
-    float flash=exp(-age*5.)*8.*blast;
-    float plume=exp(-1.2*age-2.2*d)*blast;
-    return color+vec3(1.,.64,.29)*flash/(1.+sq(d*4.))+vec3(1.,.21,.038)*plume;
+    if(depth<=0. || nearest<depth-.36*size)return color;
+    float front=smoothstep(-.11,.16,dot(f.impact.xyz,-ray));
+    float d=length(origin-ray*depth)/size;
+    float peak=sat(f.damage.x);
+    float flash=exp(-age*(7.-2.8*peak))*7.5*peak/(1.+sq(d*3.4));
+    float plume=exp(-age*(3.2-1.6*peak)-2.4*d)*peak;
+    float bound=front*(1.-smoothstep(.84,1.82,d));
+    return color+bound*(vec3(1.,.73,.40)*flash+vec3(1.,.25,.042)*plume);
 }
 
 // Tangential lines through a thin incandescent vapor layer are longer.

@@ -2,6 +2,14 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Rocas, mundos y estrellas** · [Ver los 70 segundos del recorrido](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/evolucion.mp4) · [Gestos y pruebas de las 21 escenas](docs/evolucion.md)
+
+| Anillos de Saturno | Lluvia de meteoros | Acreción | Dos agujeros negros |
+| --- | --- | --- | --- |
+| ![Anillos](docs/capturas/evolucion/saturn-50.png) | ![Cráteres](docs/capturas/evolucion/rain-135.png) | ![Formación](docs/capturas/evolucion/collapse-3.png) | ![Binaria](docs/capturas/evolucion/inspiral-26.png) |
+
+Fotogramas del motor Vulkan en Linux. Desde el inicio, desliza tres dedos seis veces a la derecha para la lluvia, ocho para la agregación y diez para la fusión de agujeros negros. Para descender a los anillos, ve al Sistema Solar, toca cinco veces con tres dedos en el centro y vuelve a tocar con tres dedos a la derecha.
+
 **Impactos y luz** — [Vídeo de cuatro experimentos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/impactos.mp4) · [Resultados y capturas de Android](docs/impactos.md)
 
 Desde el agujero negro, desliza tres dedos a la derecha una vez para ver la órbita de hielo y fuego, dos para ver la supernova, tres para el asteroide y cinco para el choque entre planetas. Cada deslizamiento cambia una escena. Toca el ojo de la esquina inferior derecha para explorar el lado oscuro.
@@ -51,7 +59,7 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 
 ## Escenas y procedencia
 
-| Orden | Escena | Modelo |
+| Identificador interno | Escena | Modelo |
 | --- | --- | --- |
 | 0 | Disrupción de marea | Encuentro físico local, gas en GPU y lente gravitacional aproximada |
 | 1 | Sistema Solar | DE440s y Horizons, mosaicos de la Tierra y la Luna, polvo ilustrativo |
@@ -64,8 +72,18 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 | 8 | Impacto de asteroide | Retroceso y fragmentos ligados o libres |
 | 9 | Supernova | Explosión a los 3 segundos, remanente compacto y nebulosa |
 | 10 | Hielo y fuego | Órbita excéntrica con irradiación y temperatura variables |
+| 11 | Lluvia de meteoros | Calentamiento localizado y memoria de cráteres |
+| 12 | Planeta resistente | Respuesta del material a la energía depositada |
+| 13 | Agregación | Fusión por contacto y redondeo por presión |
+| 14 | Binaria | Trasvase de masa con dos planetas exteriores |
+| 15 | Agujeros negros | Inspiral y fusión aproximadas con plasma y chorros |
+| 16 | Púlsar | Haz giratorio de una estrella de neutrones |
+| 17 | Sistema triple | Estrellas roja, amarilla y azul, dos planetas |
+| 18 | Nova | Ignición de la capa acretada por una enana blanca |
+| 19 | Gigante gaseoso | Núcleo rocoso y captura de gas |
+| 20 | Enana roja | Acreción protoestelar y umbral ilustrativo de fusión |
 
-La formación planetaria se reinicia cada 32 segundos simulados. Los modos 6, 8 y 10 continúan sin reinicio automático de la órbita. Los demás experimentos se reinician cada 18 segundos. Todos están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
+La formación planetaria se reinicia cada 32 segundos simulados. Los modos 6, 8, 10, 11 y 12 continúan sin reinicio automático de la órbita. La agregación dura 23 segundos, los sistemas múltiples 30 y los experimentos de captura de gas 24. Los demás experimentos duran 18 segundos. Todos están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
 
 **Datos de uso no comercial.** La selección de Gaia está sujeta a CC BY-NC 3.0 IGO de ESA. Consulte [fuentes, atribuciones y licencias](docs/sources.md) antes de redistribuir el paquete. La [documentación del motor](docs/vulkan.md) identifica la licencia MIT de Vulkan Memory Allocator. No se incluyen credenciales ni claves de firma.
 

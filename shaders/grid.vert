@@ -17,7 +17,7 @@ vec3 warp(int line, int at, out vec3 tint){
     bool atlas=f.state.x==2u;
     bool solar=f.state.x==1u;
     bool nursery=f.state.x==3u;
-    bool blast=f.state.x==4u||f.state.x==6u||f.state.x==8u||f.state.x==9u;
+    bool blast=f.state.x==4u||f.state.x==6u||f.state.x==8u||f.state.x==9u||f.state.x==11u||f.state.x==12u;
     for (uint i=0u;i<min(f.counts.w,16u);i++) {
         Object o=f.obj[i];
         vec3 diff=(base-o.pos.xyz)/scale;

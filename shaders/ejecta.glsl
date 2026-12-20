@@ -8,13 +8,19 @@ Particle ejectRock(uint id,vec3 u,vec3 w) {
     float r=body.pos.w;
     float mu=body.info.y;
     float blast=clamp(sqrt(max(0.,f.eventData.y)*3.5),.24,1.3);
+    bool localHit=f.state.x==11u || f.state.x==12u;
+    float severity=localHit ? clamp(f.damage.x,0.,1.):1.;
+    if (localHit) blast=.16+.84*severity;
     // Interleaved cohorts: slow rock, short-lived incandescent sparks, mist.
     uint family=id%16u;
     bool rock=family<8u, spark=family>=8u && family<13u;
     float delay=(rock?2.15:(spark?4.5:2.85))*w.y*w.y*w.y;
+    if (localHit) delay*=.27+.73*clamp(f.damage.z,0.,1.);
     float t=age-delay;
     if (t<=0. || t>(rock?10.:spark?2.8:4.7)) return inactiveGrain();
     Particle a=p[id];
+    if (a.vL.w<0. && f.state.y==0u && !localHit) return a;
+    if (localHit && age<=f.screen.w+.0001) a=inactiveGrain();
     if (a.vL.w<0. && f.state.y==0u) return a;
 
     // Fixed-step kick/drift/kick. The saved tick follows the physical clock
@@ -36,11 +42,13 @@ Particle ejectRock(uint id,vec3 u,vec3 w) {
         float cone=rock?(.32+.98*u.y):spark?(.18+1.24*u.y):(.14+.76*u.y);
         cone=clamp(cone+.14*warp,.09,1.51);
         vec3 radialDir=e*cos(theta)+b*sin(theta);
-        vec3 normal=normalize(n+radialDir*((.07+.21*blast)*w.x));
+        float extent=localHit?clamp(f.damage.z,.012,.82):(.07+.21*blast);
+        vec3 normal=normalize(n+radialDir*(extent*w.x));
         x=normal*r*1.012;
         float escape=sqrt(2.*mu/r);
         float speed=rock?(.29+.86*u.z):spark?(.57+1.88*u.z):(.61+.89*u.z);
         speed*=escape*(.74+.34*blast)*(.91+.12*warp)/(1.+.18*delay);
+        if (localHit) speed*=.36+.64*sqrt(severity);
         v=(cos(cone)*n+sin(cone)*radialDir)*speed;
     }
     vec3 acc=field(-x,mu,.005);

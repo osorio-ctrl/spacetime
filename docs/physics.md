@@ -1,6 +1,6 @@
 # Dinámica de los experimentos
 
-`native/physics.cpp` mantiene los experimentos en memoria independiente del catálogo. Los números de escena corresponden a `Frame::state[0]`. Las magnitudes de cada experimento son adimensionales, con *G* = 1. La unidad de longitud en la escena 0 es el radio visual de la sombra del agujero negro. El tiempo que aparece aquí es el de simulación. El disco de formación planetaria se reinicia a los 32 segundos simulados. El reloj de la órbita excéntrica completa ciclos de 30 segundos y conserva la trayectoria. La aplicación mantiene los impactos 6 y 8 en evolución continua hasta que el usuario los reinicie. Los demás experimentos se reinician a los 18 segundos.
+`native/physics.cpp` mantiene los experimentos en memoria independiente del catálogo. Los números de escena corresponden a `Frame::state[0]`. Las magnitudes de cada experimento son adimensionales, con *G* = 1. La unidad de longitud en la escena 0 es el radio visual de la sombra del agujero negro. El tiempo que aparece aquí es el de simulación. El disco de formación planetaria se reinicia a los 32 segundos simulados. El reloj de la órbita excéntrica completa ciclos de 30 segundos y conserva la trayectoria. Los impactos 6, 8, 11 y 12 admiten integración continua hasta el reinicio manual. El experimento de agregación dura 23 segundos. Los demás experimentos se reinician a los 18 segundos.
 
 | Escena | Condiciones iniciales y evolución |
 | --- | --- |
@@ -13,6 +13,9 @@
 | 8 | Un asteroide de masa 0,012 incide sobre el planeta de masa 1. Se mide el cambio de órbita alrededor de la estrella. |
 | 9 | Una estrella aislada de masa 14 expulsa 2 unidades de masa en 30 fragmentos tras 3 segundos simulados. |
 | 10 | Planeta de radio 0,65 en órbita excéntrica con distancias extremas de 2 y 13 unidades a una estrella de radio 0,8. |
+| 11 | Lluvia de nueve meteoros sobre el mismo planeta. Las colisiones son inelásticas y locales. |
+| 12 | El mismo proyectil que en 8 impacta en un planeta de masa 1,65 y radio 1,07 con mayor resistencia del material. |
+| 13 | [Agregación de cuatro enjambres de asteroides y relajación de la forma](aggregate.md). |
 
 ## Integración
 
@@ -43,7 +46,30 @@ El semieje mayor osculante con respecto a la estrella se estima como *a* = 1 / (
 
 Las seis pruebas usan intervalos de 1/120 s. En cada caso seis fragmentos terminaron fuera del radio de Hill con energía positiva respecto al planeta y el remanente recuperó masa por acreción. La tabla usa la configuración de ensayo de 18 segundos. El [ensayo de 120 s](impactos.md) usa la integración continua de la aplicación.
 
-La función `Sandbox::candidateMoon(index)` aplica el criterio instantáneo por índice de cuerpo. La prueba sigue los identificadores de cada fragmento para verificar la duración de la captura. Un segundo barrido ensaya 56 factores por escena, desde 0,80 hasta 1,35 en incrementos de 0,01, con intervalos variables de 10 a 49 ms. En las 112 ejecuciones hubo fragmentos ligados al superar los 17,8 s. El máximo cociente entre el coste estimado y la energía cinética de impacto fue 0,46161 en la escena 6 y 0,12163 en la escena 8.
+La función `Sandbox::candidateMoon(index)` aplica el criterio instantáneo por índice de cuerpo. La prueba sigue los identificadores de cada fragmento para verificar la duración de la captura. Un segundo barrido ensaya 56 factores por escena, desde 0,80 hasta 1,35 en incrementos de 0,01, con intervalos variables de 10 a 49 ms. En las 112 ejecuciones de 6 y 8 hubo fragmentos ligados al superar los 17,8 s. La escena 12 superó el mismo barrido en otras 56 ejecuciones, con coste máximo de 0,02947 veces la energía cinética relativa. El máximo cociente entre el coste estimado y la energía cinética de impacto fue 0,46161 en la escena 6 y 0,12163 en la escena 8.
+
+## Meteoros, resistencia y calor
+
+En la escena 11 se calculan las condiciones iniciales mediante integración hacia atrás desde nueve puntos de encuentro propuestos en el campo del planeta y la estrella. Al aumentar el factor de velocidad se recalculan las trayectorias de salida para acortar el vuelo nominal y cambiar la rapidez de entrada. A partir del inicio se integran todas las masas. Un impacto solo ocurre si hay contacto. Al desviar las velocidades en la prueba de control desaparecen los primeros eventos. Cada meteoro aporta masa, momento y espín al planeta. Los nueve cuerpos no generan nuevos fragmentos masivos. La CPU registra el impacto actual y conserva la posición angular, hora, energía, intensidad y radio de cráter de los ocho anteriores.
+
+Las escenas 6, 8 y 11 adoptan resistencia específica *Y* = 0,08, capacidad térmica relativa *C* = 1 y tiempo de enfriamiento *τ* = 11. En 12 estos parámetros son 0,40, 1,8 y 16. La masa expulsada también se reduce multiplicando el rendimiento por 0,08 / *Y*. A igual proyectil, el resultado refleja diferencias de gravedad, tamaño y material.
+
+Para cada impacto primario se estima la energía disponible al restar de *K* el coste de eyección o el aumento de energía de giro si el proyectil queda adherido. Se multiplica por 0,45 + 0,55 cos² θ, donde θ es el ángulo de incidencia respecto a la normal. La respuesta térmica adimensional *D* se obtiene dividiendo esta energía por *C* (0,6 *M*² / *R* + *Y M*), con la masa y el radio del blanco antes del impacto. La suma acumulada *H* de esas contribuciones se enfría de forma exponencial con tiempo característico *τ*.
+
+- La intensidad de destello local es 1 − exp(−2,2 *D*^(0,23)).
+- El radio relativo del cráter es el menor de 0,70 y 0,58 *D*^(0,27).
+- La emisión global es 1 − exp(−12 max(0, *H* − 0,095)). Por debajo del umbral no se aplica brillo térmico a todo el planeta.
+
+Estas relaciones visuales son aproximaciones adimensionales. No predicen temperaturas en kelvin ni profundidades de excavación. La reacreción de grumos secundarios contribuye a la masa y el espín, sin sobrescribir el registro del impacto primario.
+
+| Escena, velocidad nominal | Impacto (s) | Intensidad local | Emisión global inicial | Radio relativo de cráter |
+| --- | --- | --- | --- | --- |
+| 6 | 2,942 | 0,783 | 0,729 | 0,378 |
+| 8 | 2,683 | 0,643 | 0 | 0,238 |
+| 11 | 9 impactos entre 1,000 y 13,558 | 0,273–0,349 | 0 | 0,060–0,085 |
+| 12 | 2,592 | 0,519 | 0 | 0,159 |
+
+Las pruebas usan pasos de 1/120 s y factores 0,8, 1 y 1,35. En las tres lluvias se registraron nueve impactos en orden, con conservación de masa, momento lineal y momento angular dentro de 10⁻⁹ unidades. No hubo emisión global en 8, 11 ni 12. En 6 disminuyó tras el choque y se extinguió en menos de 19 segundos simulados.
 
 ## Supernova y órbita excéntrica
 
@@ -88,7 +114,7 @@ Se ejecutó también con `-O1 -g -fno-omit-frame-pointer -fsanitize=address,unde
 | Barnes–Hut frente a suma directa con 1024 cuerpos | Norma L2 relativa del error de aceleración de 0,004252. |
 | Disrupción de marea | Periastro medido 1,900084 a los 2,616667 s. A los 5 s, *D* = 0,983784. Al invertir la velocidad inicial de la estrella, *D* permanece en cero durante esos 5 s. |
 | Formación planetaria con intervalos de entrada de 1/30, 1/60, 1/90 y 1/120 s | En las cuatro ejecuciones se produjeron 22 fusiones entre los 2,67 y los 23,07 s. Los ocho núcleos crecieron y mantuvieron su órbita prograda hasta el reinicio. |
-| Ocho experimentos con reinicio, pasos externos de 1/60 s | Error absoluto de masa menor de 5,7 × 10⁻¹⁴ y de momento lineal menor de 4,5 × 10⁻¹⁴. El mayor cambio absoluto de momento angular fue 0,002802 en la escena 5. |
+| Diez experimentos con reinicio, pasos externos de 1/60 s | Error absoluto de masa menor de 5,7 × 10⁻¹⁴ y de momento lineal menor de 4,5 × 10⁻¹⁴. El mayor cambio absoluto de momento angular fue 0,002802 en la escena 5. |
 | Casos degenerados | Se comprobaron el conjunto vacío, un cuerpo aislado y 128 masas coincidentes. |
 
 Los resultados de energía orbital excluyen choques y explosiones. La prueba de Barnes–Hut evalúa el campo gravitatorio. Las 1024 masas de esa prueba no corresponden a los trazadores del sistema de partículas de la GPU.
