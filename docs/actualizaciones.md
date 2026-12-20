@@ -35,3 +35,20 @@ ST_TEST_APK="$PWD/build/pair/v2.apk" ./gradlew :app:testReleaseUnitTest --rerun-
 Se ensayó una pareja de compilaciones ARM64 con el mismo certificado y versiones 1 y 2. La versión 2 se generó con el mismo código para comprobar el cambio de versión. Se publicó manualmente en la rama `updates`. Se verificó por HTTPS que tanto el índice como la APK coincidían byte a byte con los originales. Se verificaron firmas con `apksigner`, versión, arquitectura y compatibilidad de paquete. La prueba de Kotlin recibió el APK 2 en un flujo local y rechazó contenido corrupto, longitud incorrecta, índice inválido y versiones repetidas o anteriores. [Registro de compatibilidad](tests/upgrade.txt). El rechazo indicado bajo `Reverse order` corresponde a la prueba inversa. No demuestra una descarga por Internet ni una instalación mediante el actualizador.
 
 En una segunda comprobación se ejecutaron dos publicaciones consecutivas de la rama `updates` contra un repositorio Git local de pruebas. Se leyó el índice de cada revisión desde el receptor y se compararon byte a byte ambas APK con los originales. La prueba de instalación independiente en Android 11 x86_64 utilizó `adb install -r` entre dos variantes de depuración con el mismo certificado. Se conservaron el identificador de usuario y la fecha de instalación inicial según [versión 1](tests/version-1.log) y [versión 2](tests/version-2.log). Este procedimiento deja sin verificar la descarga remota, la comprobación de firmas mediante la API de Android dentro de la actividad y la confirmación de PackageInstaller.
+
+## Prueba de descarga publicada
+
+El ensayo de integración de Kotlin lee por HTTPS el índice de GitHub sin credenciales, abre el flujo de la APK y ejecuta el verificador de integridad de la aplicación. Se ejecutó en la JVM de desarrollo con el canal publicado en la versión 2. Se descargaron 23 179 409 bytes y el SHA-256 coincidió con el original. A continuación se verificó el certificado con las herramientas del SDK. La prueba de red es opcional y se ejecuta expresamente para que los ensayos habituales puedan trabajar sin conexión.
+
+```bash
+mkdir -p build/download
+ST_CHANNEL_DIR="$PWD/build/download" ./gradlew :app:testReleaseUnitTest \
+  --tests org.spacetime.ChannelDownloadTest --rerun-tasks
+python3 tools/check_upgrade.py dist/Spacetime.apk build/download/Spacetime.apk
+```
+
+## Configuración de firma por el propietario
+
+El propietario del repositorio puede ejecutar `tools/configure_signing.sh /ruta/privada` en una máquina con GitHub CLI autenticado, JDK y los archivos originales `spacetime.p12` y `store.pass`. Antes de transferir datos, la herramienta comprueba el propietario, el acceso al almacenamiento de secretos y la huella del certificado de distribución. Usa la API de secretos cifrados de GitHub Actions. No se debe subir el directorio privado al repositorio ni convertir la contraseña en una variable pública. Conviene proteger la rama de distribución y revisar los cambios en el flujo antes de permitir su ejecución con claves de firma.
+
+La [ejecución de GitHub Actions del primer flujo corregido](https://github.com/osorio-ctrl/spacetime/actions/runs/50683610724) se activó mediante push. Superó las pruebas de CPU, compilación y pruebas locales de Kotlin. El paso de publicación se omitió al faltar los dos secretos. La integración de GitHub devolvió HTTP 403 al consultar la clave pública de cifrado de secretos, por lo que las credenciales de firma quedaron únicamente bajo control local.
