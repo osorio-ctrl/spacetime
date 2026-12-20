@@ -1,0 +1,8 @@
+scene=0 size=360x640 scale=1 quality=2 particles=10000 stars=0 frames=20 warmup=4 mean_ms=27.9426 median_ms=27.767 p95_ms=30.313 fps=35.7877 peak_rss_kib=166624 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=16384 stars=0 frames=20 warmup=4 mean_ms=37.8042 median_ms=34.7847 p95_ms=67.3096 fps=26.4521 peak_rss_kib=169752 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=32768 stars=0 frames=20 warmup=4 mean_ms=41.743 median_ms=41.4119 p95_ms=45.502 fps=23.9561 peak_rss_kib=175976 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=65536 stars=0 frames=20 warmup=4 mean_ms=58.6873 median_ms=56.5203 p95_ms=70.6323 fps=17.0395 peak_rss_kib=185632 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=100000 stars=0 frames=20 warmup=4 mean_ms=72.3376 median_ms=70.3361 p95_ms=80.0293 fps=13.8241 peak_rss_kib=193824 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=250000 stars=0 frames=20 warmup=4 mean_ms=169.975 median_ms=158.057 p95_ms=244.321 fps=5.88321 peak_rss_kib=221236 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=500000 stars=0 frames=20 warmup=4 mean_ms=333.92 median_ms=340.021 p95_ms=390.364 fps=2.99473 peak_rss_kib=263480 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=1000000 stars=0 frames=20 warmup=4 mean_ms=333.803 median_ms=310.165 p95_ms=420.402 fps=2.99578 peak_rss_kib=271184 vma_bytes=58485856 t=0.4 disruption=0 output=-

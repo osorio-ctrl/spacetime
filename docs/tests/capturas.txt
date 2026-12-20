@@ -1,0 +1,16 @@
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=0 size=540x960 scale=1 quality=2 particles=32768 stars=0 frames=4 warmup=0 mean_ms=76.2801 median_ms=68.7262 p95_ms=109.361 fps=13.1096 peak_rss_kib=200264 vma_bytes=78162272 t=0.2 disruption=0 output=docs/capturas/encuentro.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=0 size=540x960 scale=1 quality=2 particles=32768 stars=0 frames=132 warmup=0 mean_ms=58.4385 median_ms=50.4704 p95_ms=100.881 fps=17.112 peak_rss_kib=200352 vma_bytes=78162272 t=6.6 disruption=0.983784 output=docs/capturas/marea.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=540x960 scale=1 quality=2 particles=32768 stars=16000 frames=4 warmup=0 mean_ms=93.9437 median_ms=95.6006 p95_ms=120.023 fps=10.6447 peak_rss_kib=194196 vma_bytes=78162272 t=0.12 disruption=0 output=docs/capturas/sistema.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=540x960 scale=1 quality=2 particles=32768 stars=16000 frames=45 warmup=0 mean_ms=67.9776 median_ms=62.0886 p95_ms=123.415 fps=14.7107 peak_rss_kib=193508 vma_bytes=78162272 t=1.35 disruption=0 output=docs/capturas/tierra.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=540x960 scale=1 quality=2 particles=32768 stars=16000 frames=45 warmup=0 mean_ms=41.1216 median_ms=39.0431 p95_ms=53.1548 fps=24.3181 peak_rss_kib=186772 vma_bytes=78162272 t=1.35 disruption=0 output=docs/capturas/luna.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=2 size=540x960 scale=1 quality=2 particles=32768 stars=48578 frames=4 warmup=0 mean_ms=84.9996 median_ms=94.1951 p95_ms=103.134 fps=11.7648 peak_rss_kib=204312 vma_bytes=78162272 t=0.2 disruption=0 output=docs/capturas/via-lactea.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=2 size=540x960 scale=1 quality=2 particles=32768 stars=48578 frames=66 warmup=0 mean_ms=71.9465 median_ms=73.8772 p95_ms=108.977 fps=13.8992 peak_rss_kib=203436 vma_bytes=78162272 t=3.3 disruption=0 output=docs/capturas/sagitario.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=2 size=540x960 scale=1 quality=2 particles=32768 stars=132582 frames=36 warmup=0 mean_ms=41.2441 median_ms=38.4112 p95_ms=63.2975 fps=24.2459 peak_rss_kib=183676 vma_bytes=78162272 t=1.8 disruption=0 output=docs/capturas/andromeda.png

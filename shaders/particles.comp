@@ -1,0 +1,186 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#define PARTICLE_ACCESS
+#include "particle.glsl"
+#define GRID_ACCESS readonly
+#include "pressure.glsl"
+layout(local_size_x=128) in;
+
+const float tau = 6.28318530718;
+vec3 radial(float theta) { return vec3(cos(theta),0.,-sin(theta)); }
+vec3 tangent(vec3 r) { return vec3(r.z,0.,-r.x); }
+vec3 shell(float angle, float height) {
+    float y=2.*height-1.;
+    return radial(tau*angle)*sqrt(max(0.,1.-y*y))+vec3(0.,y,0.);
+}
+vec3 field(vec3 delta, float mu, float eps2) {
+    float inv=inversesqrt(dot(delta,delta)+eps2);
+    return mu*inv*inv*inv*delta;
+}
+
+// Particle-in-cell approximation to an isothermal pressure force and momentum
+// diffusion. The pressure gradient is the derivative of the same interpolation
+// used to scatter density. A small floor regularizes the free surface.
+vec3 gasForce(vec3 x, vec3 v, out float heating) {
+    heating=0.;
+    vec3 g=cellCoord(x);
+    if (outsideGrid(g)) return vec3(0.);
+    vec3 t=fract(g);
+    vec4 flow=vec4(0.);
+    vec3 grad=vec3(0.);
+    for (int i=0;i<8;++i) {
+        ivec3 c=corner(i);
+        vec4 node=vec4(cells[gridIndex(ivec3(g)+c)])/fixedScale;
+        vec3 w=mix(1.-t,t,vec3(c));
+        flow+=w.x*w.y*w.z*node;
+        grad+=node.w*(2.*vec3(c)-1.)*w.yzx*w.zxy;
+    }
+    float norm=1./(flow.w+1.);
+    vec3 shear=(flow.xyz-flow.w*v)*norm;
+    heating=dot(shear,shear);
+    return 1.8*shear-.032*grad*norm/cellWidth;
+}
+
+vec3 tidalForce(vec3 x, vec3 core) {
+    // Accelerating hole frame. Soften the donor's own potential over its interior.
+    float mu=f.obj[1].info.y;
+    return field(-x,f.obj[0].info.y,.0225)-field(core,mu,.0225)
+         + field(core-x,mu*(1.-f.params.x),.36);
+}
+Particle tidal(uint id, vec3 u, vec3 w, float dt) {
+    vec3 core=donorCentre(), bulk=f.obj[1].vel.xyz-f.obj[0].vel.xyz;
+    Particle a=p[id];
+    if (f.state.y!=0u || a.vL.w==0.) {
+        vec3 d=shell(u.x,u.y)*pow(u.z,.48)*f.obj[1].pos.w;
+        vec3 v=bulk+.13*tangent(d)+.047*shell(w.x,w.y);
+        return Particle(vec4(core+d,.31+.13*w.z),vec4(v,1.));
+    }
+    if (a.vL.w<0. || dt<=0.) return a;
+    vec3 x=a.xT.xyz, v=a.vL.xyz;
+    float shock;
+    vec3 pressure=gasForce(x,v,shock);
+    // Velocity Verlet in the tidal field. PIC contributions are held over the
+    // frame. Subcycle near periapsis when accelerated playback requests long dt.
+    int n=clamp(int(ceil(dt*55.)),1,24);
+    float h=dt/float(n);
+    vec3 c=core-bulk*dt;
+    vec3 acc=tidalForce(x,c)+pressure;
+    for (int k=0;k<n;k++) {
+        v+=.5*h*acc;
+        x+=h*v;
+        c+=h*bulk;
+        if (dot(x,x)<1.) return Particle(vec4(0.),vec4(0.,0.,0.,-1.));
+        acc=tidalForce(x,c)+pressure;
+        v+=.5*h*acc;
+    }
+    // Orbit circularization and heat from dissipating relative kinetic energy.
+    float r=length(x);
+    vec3 local=tangent(x)*sqrt(f.obj[0].info.y/(r*r*r));
+    float drag=(1.-smoothstep(1.40,4.05,r))*exp(-abs(x.y)*1.3);
+    vec3 dv=local*.86-v;
+    v+=dv*(1.-exp(-.66*dt*drag));
+    float heat=drag*(.48+.032*dot(dv,dv))+.47*shock;
+    float T=a.xT.w+dt*(heat-.43*(a.xT.w-.18));
+    return Particle(vec4(x,clamp(T,.15,1.)),vec4(v,1.));
+}
+
+// Equilibrium grains in the thin accretion disk, distinct from advected gas.
+Particle accretion(vec3 u,vec3 w,float time) {
+    float r=1.24+3.86*u.z*u.z;
+    float a=tau*u.x+time*sqrt(f.obj[0].info.y/(r*r*r));
+    float y=.054*(u.y+w.x+w.y-1.5)+.024*sin(4.*a+8.*r-time);
+    vec3 x=radial(a)*r+vec3(0.,r*y,0.);
+    return Particle(vec4(x,1.-u.z),vec4(tangent(x)*sqrt(32./(r*r*r)),1.));
+}
+
+Particle solar(vec3 u,vec3 w,float time) {
+    // Procedural dust only, in AU. These are not individual catalogued asteroids.
+    float r=u.z<.25 ? 32.+17.*w.x : (u.z<.88 ? 2.08+1.24*w.x : .32+1.23*w.x);
+    float theta=tau*u.x+.0172021*time/sqrt(r*r*r);
+    // Vary thickness with inclination; reduce density around the principal
+    // Jupiter resonances (Kirkwood gaps). No resonant dynamics are implied.
+    float y=(u.y+w.y+w.z-1.5)*(.047+.058*w.y);
+    float gap=min(abs(r-2.50),min(abs(r-2.82),abs(r-2.96)));
+    float weight=.14+.86*smoothstep(.007,.052,gap);
+    vec3 x=(radial(theta)+vec3(0.,y,0.))*r;
+    return Particle(vec4(x,r),vec4(0.,0.,0.,weight));
+}
+
+Particle galaxy(vec3 u,vec3 w) {
+    // Four logarithmic density ridges in the Galactic midplane. A visual prior,
+    // kept separate from the measured stellar sample in binding 5.
+    vec3 centre=vec3(-.05465714,-.09771613,.99371231);
+    vec3 pole=vec3(-.86766615,.49714719,.0003516);
+    vec3 side=normalize(cross(pole,centre));
+    float r=380.+14800.*u.z;
+    float theta=4.18*log(r/8000.)+1.57079633*floor(4.*u.x)+.54*(w.x+w.y-1.);
+    float h=(u.y+w.z-1.)*580.;
+    vec3 x=centre*8277.+r*(centre*cos(theta)+side*sin(theta))+h*pole;
+    return Particle(vec4(x,u.z),vec4(0.,0.,0.,1.));
+}
+
+// Passive tracers for the independent collision, disk and collapse sandboxes.
+Particle experiment(uint id, vec3 u, vec3 w, float dt) {
+    uint scene=f.state.x;
+    bool collision=scene==4u || scene==6u;
+    bool impact=collision && f.counts.w>2u;
+    bool binary=(scene==7u || (collision && !impact)) && f.counts.w>=2u;
+    if (scene==7u && f.obj[1].info.x!=0.) binary=false;
+    uint source=binary ? id%2u : 0u;
+    Object body=f.obj[source];
+    vec3 centre=body.pos.xyz+f.eye.xyz;
+    Particle a=p[id];
+    if (f.state.y!=0u || a.vL.w==0. || (impact && a.vL.w==1.)) {
+        vec3 x,v;
+        if (collision) {
+            vec3 d=shell(u.x,u.y);
+            float r=body.pos.w*(1.+.34*u.z);
+            x=centre+d*r;
+            vec3 axis=abs(d.y)<.99 ? vec3(0.,1.,0.) : vec3(1.,0.,0.);
+            v=body.vel.xyz+normalize(cross(axis,d))*sqrt(body.info.y/r);
+            if (impact) {
+                uint j=1u+(id%(f.counts.w-1u));
+                x=f.eye.xyz+f.obj[j].pos.xyz+d*.12;
+                v=f.obj[j].vel.xyz*(.7+.63*w.x)+d*.64;
+            }
+        } else {
+            float r=scene==7u ? .65+3.6*u.z : 1.2+7.*u.z;
+            vec3 d=radial(tau*u.x);
+            x=centre+r*(d+vec3(0.,.087*(u.y+w.y+w.z-1.5),0.));
+            v=body.vel.xyz+tangent(d)*sqrt(body.info.y/r);
+            if (scene==7u && source==0u) v=body.vel.xyz-tangent(d)*sqrt(body.info.y/r);
+            if (scene==5u) {
+                x=centre+r*shell(u.x,u.y);
+                v=body.vel.xyz+.1*tangent(x-centre);
+            }
+        }
+        return Particle(vec4(x,u.z),vec4(v,impact?2.:1.));
+    }
+    vec3 x=a.xT.xyz, v=a.vL.xyz;
+    uint n=binary?2u:1u;
+    vec3 acc=vec3(0.);
+    for (uint j=0u;j<n;j++) {
+        Object o=f.obj[j];
+        acc+=field(o.pos.xyz+f.eye.xyz-x,o.info.y,.1225);
+    }
+    if (scene==5u) acc-=.19*v;
+    v+=dt*acc;
+    x+=dt*v;
+    return Particle(vec4(x,a.xT.w),vec4(v,a.vL.w));
+}
+
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if (id>=f.counts.x) return;
+    uint seed=id*6u+13u;
+    vec3 u=vec3(uniformSample(seed),uniformSample(seed+1u),uniformSample(seed+2u));
+    vec3 w=vec3(uniformSample(seed+3u),uniformSample(seed+4u),uniformSample(seed+5u));
+    float dt=max(f.screen.w,0.);
+    if (f.state.x==0u) {
+        if (donor(id)) p[id]=tidal(id,u,w,dt);
+        else p[id]=accretion(u,w,f.screen.z);
+    } else if (f.state.x==1u) p[id]=solar(u,w,f.screen.z);
+    else if (f.state.x==2u) p[id]=galaxy(u,w);
+    else p[id]=experiment(id,u,w,dt);
+}

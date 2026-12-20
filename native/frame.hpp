@@ -1,0 +1,11 @@
+#pragma once
+#include <cstdint>
+struct Star {float x,y,z,lum;float r,g,b,size;};
+struct Object {float pos[4], info[4], vel[4];};
+struct alignas(16) Frame {
+    float eye[4], right[4], up[4], forward[4], screen[4];
+    uint32_t counts[4], state[4];
+    float params[4], focus[4];
+    Object obj[32];
+};
+static_assert(sizeof(Frame)==144+32*48);

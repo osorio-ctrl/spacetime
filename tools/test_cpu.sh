@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/tests
+compile() {
+    suite=$1
+    shift
+    "${CXX:-g++}" -O2 -std=c++20 -Wall -Wextra -Werror -Inative "tests/$suite.cpp" "$@" -lz -o "build/tests/$suite"
+    "build/tests/$suite"
+}
+compile physics native/physics.cpp
+compile catalog native/catalog.cpp
+compile camera native/{physics,catalog,world}.cpp

@@ -1,0 +1,3 @@
+scene=0 size=360x640 scale=1 quality=2 particles=10000 stars=0 frames=20 warmup=4 mean_ms=36.6777 median_ms=26.8122 p95_ms=79.6254 fps=27.2645 peak_rss_kib=164544 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=16384 stars=0 frames=20 warmup=4 mean_ms=22.895 median_ms=22.7031 p95_ms=23.7452 fps=43.6776 peak_rss_kib=168116 vma_bytes=58485856 t=0.4 disruption=0 output=-
+scene=0 size=360x640 scale=1 quality=2 particles=32768 stars=0 frames=20 warmup=4 mean_ms=27.9361 median_ms=28.3046 p95_ms=29.4921 fps=35.7959 peak_rss_kib=173664 vma_bytes=58485856 t=0.4 disruption=0 output=-

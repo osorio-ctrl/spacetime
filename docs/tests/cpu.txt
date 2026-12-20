@@ -1,0 +1,19 @@
+100 orbits steps=52358 max |dE/E|=5.178903e-09 max |dr/r|=7.196269e-05 |dP|=3.48895e-16 |dL|=5.377643e-16
+Barnes-Hut n=1024 relative L2=0.004252048 force residual=1.732385e-16
+TDE peri=1.900084 at t=2.616667 D(t=5)=0.9837843
+scene 0 n=2->2 max |dM|=0 |dP|=4.424294e-15 |dL|=1.576517e-14
+scene 3 n=32->22 max |dM|=1.065814e-14 |dP|=1.091565e-15 |dL|=2.937588e-05
+scene 4 n=2->31 max |dM|=7.105427e-15 |dP|=4.848884e-15 |dL|=1.346224e-06
+scene 5 n=32->1 max |dM|=0 |dP|=3.421805e-15 |dL|=0.002801333
+scene 6 n=2->31 max |dM|=2.664535e-15 |dP|=4.286738e-16 |dL|=5.121014e-08
+scene 7 n=32->11 max |dM|=0 |dP|=4.411806e-14 |dL|=0.001615855
+Load, decompress and index 132582 points in 59.526 ms
+Exoplanets 320
+Maximum DE440s position difference 6.03894e-08 km
+Ceres interpolation difference 0.0291687 km
+Catalog tests passed
+rotation 10,000 frames max basis error=9.37250889e-08
+Earth tracked for 401.710738 days, max |dr|=1.11329671e-16 AU
+surface approach r/R=1.0001
+scale transitions=2 max distance=2.10552779e+09 pc, max adjacent ratio=1.22140276
+atlas target Sgr A* d/R=24.0000006

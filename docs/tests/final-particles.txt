@@ -1,0 +1,10 @@
+llvmpipe (LLVM 19.1.7, 256 bits) n=32768
+1s rms=0.588724 T=0.306605 captured=0
+2s rms=0.607896 T=0.295314 captured=0
+3s rms=1.04613 T=0.589108 captured=10
+4s rms=1.69874 T=0.618835 captured=10
+5s rms=2.65301 T=0.523493 captured=10
+6s rms=3.53051 T=0.490323 captured=10
+7s rms=4.03276 T=0.514794 captured=12
+8s rms=4.26906 T=0.564505 captured=223
+PASS

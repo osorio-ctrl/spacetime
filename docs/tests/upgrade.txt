@@ -1,0 +1,7 @@
+org.spacetime 1 'arm64-v8a' ff7a15b160cea500829624b62cba3592ba757102d54499d1739c6a0ca85b8a2f af6c61d6314aaaa50f3a87f677b03341e012d1c9cf02d604b4f5e672ddb0a5a2
+org.spacetime 2 'arm64-v8a' ff7a15b160cea500829624b62cba3592ba757102d54499d1739c6a0ca85b8a2f 554bcd64e3cd0ec4124983cc4d88db759937d9bd35005a154c4abea4018fc324
+Compatible package, architecture, certificate, increasing version
+Reverse order
+REJECTED
+<testsuite name="org.spacetime.UpdateTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-20T21:37:45" time="0.419">
+  <testcase name="acceptCompleteArtifactOnly" classname="org.spacetime.UpdateTest" time="0.419"/>

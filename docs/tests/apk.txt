@@ -1,0 +1,21 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=SPACETIME
+Signer #1 certificate SHA-256 digest: ff7a15b160cea500829624b62cba3592ba757102d54499d1739c6a0ca85b8a2f
+Signer #1 certificate SHA-1 digest: 905fe7074e10faf30a0b2f6624c6a56adf3b7410
+Signer #1 certificate MD5 digest: 0e42127ab0c0540ba7ebd7daea0fb6d5
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 36ad4472e7254300692cd85380863e3bc9011c32251e81d650e56a8a5b791ac1
+Signer #1 public key SHA-1 digest: 23da8a734e45afceb5a293ef4a2ad1c6a57e2ae5
+Signer #1 public key MD5 digest: 5c427f68c0867c7f6ccff9f078342c07
+package: name='org.spacetime' versionCode='1' versionName='0.1.1' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+ELF AArch64, PT_LOAD alignment: [16384, 16384, 16384]
+SPIR-V headers: density.comp, fullscreen.vert, grid.frag, grid.vert, particles.comp, particles.frag, particles.vert, post.frag, scene.frag
+APK SHA-256: af6c61d6314aaaa50f3a87f677b03341e012d1c9cf02d604b4f5e672ddb0a5a2

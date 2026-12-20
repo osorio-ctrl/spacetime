@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#define PARTICLE_ACCESS readonly
+#include "particle.glsl"
+#define GRID_ACCESS
+#include "pressure.glsl"
+
+layout(local_size_x=128) in;
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if (id>=f.counts.x || f.state.x!=0u || f.state.y!=0u ||
+        f.screen.w<=0. || !donor(id)) return;
+    Particle a=p[id];
+    if (a.vL.w<=0.) return;
+    vec3 g=cellCoord(a.xT.xyz);
+    if (outsideGrid(g)) return;
+    vec4 massFlux=vec4(clamp(a.vL.xyz,-16.,16.),1.)*fixedScale;
+    vec3 t=fract(g);
+    for (int i=0;i<8;++i) {
+        ivec3 c=corner(i);
+        int k=gridIndex(ivec3(g)+c);
+        vec3 w=mix(1.-t,t,vec3(c));
+        ivec4 q=ivec4(round(massFlux*(w.x*w.y*w.z)));
+        atomicAdd(cells[k].x,q.x);
+        atomicAdd(cells[k].y,q.y);
+        atomicAdd(cells[k].z,q.z);
+        atomicAdd(cells[k].w,q.w);
+    }
+}

@@ -1,0 +1,111 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def keyPath = providers.environmentVariable('ST_KEYSTORE').orNull
+def keyPass = providers.environmentVariable('ST_STORE_PASSWORD').orNull
+if (keyPath && !keyPass) throw new GradleException("Missing ST_STORE_PASSWORD")
+
+def compiledShaders = layout.buildDirectory.dir("generated/spirv")
+android {
+    namespace 'org.spacetime'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'org.spacetime'
+        minSdk 29
+        targetSdk 35
+        versionCode providers.environmentVariable('ST_VERSION_CODE').orElse('1').get().toInteger()
+        versionName "0.1.${versionCode}"
+        ndk { abiFilters providers.gradleProperty('emulatorTest').isPresent() ? 'x86_64' : 'arm64-v8a' }
+        externalNativeBuild.cmake {
+            // TCG emulation is prohibitively slow for an unoptimized catalog load.
+            if (providers.gradleProperty('emulatorTest').isPresent()) {
+                arguments '-DCMAKE_CXX_FLAGS_DEBUG=-O2 -g'
+            }
+            arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+        }
+    }
+    externalNativeBuild.cmake {
+        path rootProject.file('CMakeLists.txt')
+        version '3.22.1'
+    }
+    signingConfigs {
+        if (keyPath) {
+            release {
+                storeFile file(keyPath)
+                storePassword keyPass
+                keyAlias 'spacetime'
+                keyPassword keyPass
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (keyPath) signingConfig signingConfigs.release
+        }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(compiledShaders)
+    androidResources { noCompress += ['spv'] }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+abstract class CompileSpirv extends DefaultTask {
+    @Inject abstract ExecOperations getProcesses()
+    @Inject abstract FileSystemOperations getFileOps()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getShaders()
+    @Input abstract Property<String> getNdkRevision()
+    @Internal abstract DirectoryProperty getToolchain()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void compile() {
+        def os = System.getProperty('os.name').toLowerCase()
+        def tag = os.contains('windows') ? 'windows-x86_64' :
+                (os.contains('mac') ? 'darwin-x86_64' : 'linux-x86_64')
+        def tool = { String name ->
+            toolchain.get().file("shader-tools/${tag}/${name}" +
+                    (os.contains('windows') ? '.exe' : '')).asFile
+        }
+        def output = outputDir.get().asFile
+        fileOps.delete { delete output }
+        output.mkdirs()
+        def sources = shaders.get().asFile
+        shaders.asFileTree.matching { include '*.vert', '*.frag', '*.comp' }.each { src ->
+            def binary = new File(output, src.name + '.spv')
+            processes.exec {
+                commandLine tool('glslc'), '-O', '--target-env=vulkan1.1', '-I', sources,
+                        src, '-o', binary
+            }
+            processes.exec {
+                commandLine tool('spirv-val'), '--target-env', 'vulkan1.1', binary
+            }
+        }
+    }
+}
+
+def compileSpirv = tasks.register('compileSpirv', CompileSpirv) {
+    shaders.set(rootProject.layout.projectDirectory.dir('shaders'))
+    ndkRevision.set(android.ndkVersion)
+    toolchain.set(androidComponents.sdkComponents.ndkDirectory)
+    outputDir.set(compiledShaders)
+}
+tasks.named('preBuild').configure { dependsOn compileSpirv }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

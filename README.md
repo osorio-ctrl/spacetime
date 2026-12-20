@@ -1,1 +1,71 @@
-# spacetime
+# [Descargar SPACETIME para Android · APK ARM64](dist/Spacetime.apk?raw=1)
+
+**Versión 0.1.1 experimental** · Android 10 o posterior · Vulkan 1.1 · [SHA-256](dist/SHA256SUMS) · [Pruebas y límites](docs/validacion.md)
+
+SPACETIME abre una simulación de disrupción estelar a pantalla completa. Puedes seguir la estrella hasta que el campo de marea la disperse, alejarte con la cámara o cambiar de escena. La navegación y el catálogo base funcionan sin conexión. El icono es una interpretación artística de Sagitario A*.
+
+<table>
+<tr><td><img src="docs/capturas/encuentro.png" alt="Estrella en aproximación al agujero negro"></td><td><img src="docs/capturas/marea.png" alt="Corriente de gas desprendida de la estrella"></td><td><img src="docs/capturas/tierra.png" alt="Tierra con el mapa Blue Marble"></td><td><img src="docs/capturas/via-lactea.png" alt="Reconstrucción visual de la Vía Láctea"></td></tr>
+</table>
+
+Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos de la APK, a 540 × 960. [Captura de Android 11 en el emulador](docs/tests/android.md) · [Galería y protocolo de captura](docs/validacion.md). No se han medido los objetivos de FPS ni la estabilidad térmica en un Samsung Galaxy S25 FE.
+
+## Primer recorrido
+
+1. Deja transcurrir unos segundos para ver cómo se extiende la corriente de gas. Mantén dos dedos quietos algo más de medio segundo para ocultar o recuperar la cuadrícula.
+2. Desliza tres dedos hacia la izquierda para ir al Sistema Solar. Toca una vez con tres dedos para acercarte a la Tierra. Repite el toque para visitar la Luna. Arrastra un dedo para girar alrededor del objetivo.
+3. Otro deslizamiento de tres dedos hacia la izquierda abre la Vía Láctea. Un toque con tres dedos lleva a Sagitario A*. Los toques siguientes recorren otros objetos del atlas.
+4. Para volar libremente, toca dos veces un espacio sin objetos. Usa el pellizco, el giro y el desplazamiento con dos dedos.
+
+## Gestos
+
+| Gesto | Acción |
+| --- | --- |
+| Arrastrar un dedo | Mirar alrededor en vuelo libre o rotar en torno al anclaje |
+| Desplazar dos dedos en paralelo | Trasladarse en el plano de la cámara y liberar el anclaje |
+| Separar o juntar dos dedos | Acercarse o alejarse |
+| Girar dos dedos | Girar la cámara sobre el eje de visión |
+| Doble toque sobre un cuerpo | Seleccionarlo por rayo, seguirlo y acercarse |
+| Doble toque en el vacío | Soltar el objetivo |
+| Mantener dos dedos quietos 560 ms | Mostrar u ocultar la malla |
+| Deslizar tres dedos a izquierda o derecha | Ir a la escena siguiente o anterior |
+| Deslizar tres dedos arriba o abajo | Acelerar o ralentizar el tiempo |
+| Tocar con tres dedos | Visitar el siguiente destino del sistema o del atlas. En los experimentos, reiniciar |
+| Tocar con cuatro dedos | Pausar o continuar |
+| Deslizar cuatro dedos en horizontal | Girar visualmente la superficie del objeto anclado |
+
+## Escenas y procedencia
+
+| Orden | Escena | Modelo |
+| --- | --- | --- |
+| 0 | Disrupción de marea | Encuentro físico local, gas en GPU y lente gravitacional aproximada |
+| 1 | Sistema Solar | DE440s y Horizons, mosaicos de la Tierra y la Luna, polvo ilustrativo |
+| 2 | Atlas | Gaia DR3, SDSS DR18, NASA Exoplanet Archive y objetos de referencia. Estructuras de gas y morfología galáctica ilustrativas |
+| 3 | Disco protoplanetario | Acreción de cuerpos en órbita |
+| 4 | Choque de estrellas | Colisión, remanente y eyección experimental |
+| 5 | Colapso gravitacional | Agregados con atracción y acreción |
+| 6 | Impacto planetario | Fragmentación aproximada a partir del contacto |
+| 7 | Encuentro galáctico | Dos sistemas ligados y trazadores en movimiento |
+
+Los experimentos se reinician cada 18 segundos simulados y están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
+
+**Datos de uso no comercial.** La selección de Gaia está sujeta a CC BY-NC 3.0 IGO de ESA. Consulte [fuentes, atribuciones y licencias](docs/sources.md) antes de redistribuir el paquete. La [documentación del motor](docs/vulkan.md) identifica la licencia MIT de Vulkan Memory Allocator. No se incluyen credenciales ni claves de firma.
+
+## Compilar y verificar
+
+Con JDK 17, SDK 35, NDK 27.2.12479018 y CMake 3.22.1, desde el directorio del repositorio se puede ejecutar lo siguiente.
+
+```bash
+tools/build_android.sh debug
+tools/test_cpu.sh
+./gradlew :app:testDebugUnitTest
+```
+
+La APK firmada está en `dist/Spacetime.apk`. Para instalarla, Android puede solicitar permiso para la fuente del archivo. La instalación y las actualizaciones usan el instalador del sistema. El flujo para cada push a `main` está incluido. **Para publicar las siguientes versiones automáticamente falta configurar la firma en GitHub Actions.**
+
+- [Compilación, firma y medición en Android](docs/compilacion.md)
+- [Distribución continua y controles del actualizador](docs/actualizaciones.md)
+- [Arquitectura, navegación y herramientas evaluadas](docs/diseno.md)
+- [Pipeline científico y licencias](docs/sources.md) · [Referencias del atlas](docs/atlas-references.md)
+- [Renderizador y mediciones Vulkan](docs/vulkan.md) · [Gravitación y cámara](docs/physics.md) · [Gas y partículas](docs/particles.md)
+- [Ensayos, capturas y trabajo pendiente](docs/validacion.md)

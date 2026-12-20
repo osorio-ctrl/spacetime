@@ -1,0 +1,515 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+layout(set=0,binding=4) uniform sampler2D earth;
+layout(location=0) in vec2 screenUV;
+layout(location=0) out vec4 radiant;
+
+const float TAU=6.28318530718;
+float sat(float a){return clamp(a,0.,1.);}
+float sq(float x){return x*x;}
+mat2 rotate2(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+
+// Local value noise. No textures are required for the gas or plasma.
+float hash(float p){
+    p=fract(p*.1031); p*=p+33.33;
+    return fract(p*(p+p));
+}
+float noise3(vec3 p){
+    vec3 i=floor(p),t=fract(p);
+    t=t*t*(3.-2.*t);
+    float n=i.x+i.y*157.+i.z*389.;
+    return mix(mix(mix(hash(n),hash(n+1.),t.x),mix(hash(n+157.),hash(n+158.),t.x),t.y),
+               mix(mix(hash(n+389.),hash(n+390.),t.x),mix(hash(n+546.),hash(n+547.),t.x),t.y),t.z);
+}
+float fbm(vec3 p){
+    return noise3(p)*.56+noise3(p*2.11+15.)*.27+noise3(p.yzx*4.23)*.13+noise3(p*8.43)*.04;
+}
+
+// Fine distant grains within the stellar fog, independent of catalogued stars.
+vec3 grains(vec3 d,float frequency,float pixel){
+    vec3 p=d*frequency;
+    vec3 r=floor(p);
+    vec3 v=fract(p)-.5;
+    vec3 q=fract(r*vec3(.1031,.1030,.0973));
+    q+=dot(q,q.yxz+33.33);
+    float a=fract((q.x+q.y)*q.z);
+    float size=clamp(pixel*frequency*.68,.09,.30);
+    float l=exp(-dot(v,v)/sq(size))*smoothstep(.963,1.,a);
+    return mix(vec3(.56,.73,1.),vec3(1.,.83,.67),hash(a*113.))*l*(.18+.85*sq(l));
+}
+
+// Bounded ray integral over visual dust in the same planes and radial bands
+// as the GPU tracers. Distances are normalised by the outer dust radius.
+vec3 dustVolume(vec3 ray,bool solar){
+    const vec3 centre=vec3(-.05465714,-.09771613,.99371231);
+    const vec3 pole=vec3(-.86766615,.49714719,.0003516);
+    vec3 eye=f.eye.xyz;
+    if(solar){
+        eye/=3.56;
+    }else{
+        mat3 basis=transpose(mat3(centre,pole,cross(pole,centre)));
+        eye=basis*(eye-centre*8277.)/15800.;
+        ray=basis*ray;
+    }
+    float focus=-dot(ray,eye);
+    vec3 offset=eye+ray*focus;
+    float chord2=1.-dot(offset,offset);
+    if(chord2<=0.||length(eye)>26.) return vec3(0.);
+    float halfChord=sqrt(chord2);
+    float start=max(0.,focus-halfChord);
+    float end=focus+halfChord;
+    if(abs(ray.y)>.0001){
+        float at=-eye.y/ray.y;
+        float along=.116/abs(ray.y);
+        start=max(start,at-along);
+        end=min(end,at+along);
+    }
+    if(start>=end)return vec3(0.);
+    vec3 c=vec3(0.);
+    int samples=3+2*int(f.state.w);
+    float stepSize=(end-start)/float(samples);
+    float jitter=hash(dot(gl_FragCoord.xy,vec2(.027,.157)));
+    for(int j=0;j<samples;++j){
+        vec3 p=eye+ray*(start+(float(j)+jitter)*stepSize);
+        float r=length(p.xz);
+        float field=noise3(p*21.)+noise3(p*64.)*.46;
+        if(solar){
+            float belt=smoothstep(.54,.66,r)*(1.-smoothstep(.86,.98,r));
+            float inner=exp(-sq((r-.24)*6.5));
+            float mist=exp(-sq(p.y/(.035*r+.008)));
+            c+=vec3(.136,.118,.09)*mist*field*stepSize*(belt+.67*inner);
+        }else{
+            vec2 q=rotate2(-4.18*log(max(r*1.975,.001)))*p.xz;
+            float arm=exp(-sq(min(abs(q.x),abs(q.y))*6.));
+            float mist=exp(-sq(p.y/.029));
+            float taper=1.-smoothstep(.71,.98,r);
+            c+=vec3(.31,.40,.6)*mist*stepSize*field*arm*taper;
+            c+=vec3(1.,.75,.47)*exp(-sq(r*7.)-sq(p.y*12.))*field*stepSize;
+        }
+    }
+    // In the central cavity avoid brightening the entire incident hemisphere.
+    return solar?c:c*mix(.08,1.,smoothstep(0.,.55,length(eye)));
+}
+vec3 background(vec3 d,float pixel){
+    // In the atlas align the distant gas lane with the Galactic midplane.
+    bool realSky=f.state.x==1u||f.state.x==2u;
+    float lat=dot(d,realSky?vec3(-.86766615,.49714719,.0003516):vec3(.364,.871,.33));
+    float band=exp(-sq(lat*4.6));
+    float haze=fbm(d*5.+vec3(7.,2.,3.));
+    vec3 sky=vec3(.0033,.0074,.015)*(haze+.65);
+    if(band>.002){
+        float lane=fbm(d*19.+haze*2.);
+        sky+=vec3(.025,.032,.047)*band*sq(haze+.16)*(.3+lane*1.5);
+    }
+    sky+=(grains(d,145.,pixel)+grains(d,270.,pixel)*(.29+.74*band))*(realSky?.18:1.);
+    if(realSky)sky+=dustVolume(d,f.state.x==1u);
+    return sky;
+}
+
+// Wind a turbulent density field through a Keplerian angular velocity profile.
+// Sampling a rotating vector instead of longitude avoids a seam in the plasma.
+vec4 diskSample(vec3 dir,float r,float opticalDepth,float angularMomentum,float drag){
+    if (r<=1.13 || r>=5.6) return vec4(0.);
+    float omega=5.657*inversesqrt(r*r*r);
+    float t=f.screen.z;
+    vec2 p=rotate2(t*omega*.28+drag)*dir.xz;
+    float shear=noise3(vec3(p*4.,r*7.-t*.35))-.5;
+    float plasma=fbm(vec3(p*11.,r*15.+shear*1.3-t*.46));
+    float filaments=.18+2.8*sq(plasma)*(.8+shear);
+    float ring=smoothstep(1.13,1.42,r)*(1.-smoothstep(2.1,5.6,r));
+    float alpha=1.-exp(-opticalDepth*ring*filaments);
+    float blue=clamp(-angularMomentum/r,-1.,1.);
+    float shift=sqrt(1.-.385/r)/(1.-.37*blue*inversesqrt(r));
+    float warmth=sat((shift-.64)*1.3+.24*plasma);
+    vec3 temp=mix(vec3(1.,.48,.19),vec3(1.,.95,.84),warmth);
+    float heat=pow(1.42/r,4.1);
+    return vec4(temp*heat*filaments*shift*shift*shift*2.0,alpha);
+}
+
+// Null orbit in Schwarzschild geometry: u'' = 3 GM u² - u where u = 1/r.
+// The visual radius is the critical impact parameter sqrt(27) GM/c².
+// Integrate only rays approaching the disk. Outside use weak-field bending.
+vec3 blackHole(vec3 ray,vec4 body,float pixel){
+    vec3 center=body.xyz/body.w;
+    float distanceBH=length(center);
+    vec3 outward=-center/max(distanceBH,1e-7);
+    float ca=dot(-outward,ray);
+    vec3 tangent=ray+outward*ca;
+    float sa=length(tangent);
+    float b=distanceBH*sa;
+    if(distanceBH>6. && (ca<0. || b>6.)){
+        vec3 offset=center-ray*dot(ray,center);
+        ray=normalize(ray+offset*(.3849*(1.+ca)/max(.01,b*b)));
+        return background(ray,pixel);
+    }
+    if(distanceBH<.385) return vec3(0.);
+    tangent/=max(sa,1e-7);
+    float u=1./distanceBH;
+    float critical=sqrt(1.-.3849*u);
+    float du=ca*critical/max(b,.0001);
+    float h=f.state.w==0u?.18:.117;
+    int steps=f.state.w==0u?34:55;
+    mat2 turn=rotate2(h);
+    vec2 orbit=vec2(1.,0.);
+    vec3 glow=vec3(0.);
+    float trans=1.;
+    float spin=dot(cross(outward,tangent),vec3(0.,1.,0.));
+    float lastY=outward.y;
+    float momentum=b*spin/critical;
+    vec3 exitRay=ray;
+    float drag=0.;
+    for(int i=0;i<steps;i++){
+        float a=u*(.577350269*u-1.);
+        float un=u+h*(du+.5*h*a);
+        du+=.5*h*(a+un*(.577350269*un-1.));
+        vec2 next=turn*orbit;
+        float nextY=outward.y*next.x+tangent.y*next.y;
+        float seg=nextY-lastY;
+        // Weak spin perturbation about +Y. Approximate 2J/r³ integrated
+        // over ds ~ r dphi, for dimensionless spin 0.6. Not a Kerr solve.
+        drag+=.04444*h*u*u;
+        if(max(un,u)>.178 && min(un,u)<.89 && abs(lastY+.5*seg)<.125+.5*abs(seg)){
+            // Integrate a Gaussian across the entire ray segment, including
+            // sub-step disk crossings when observed almost face-on.
+            float w=.031+.012*abs(seg)/h;
+            float z=abs(seg)/w;
+            float sigma=sqrt(1.+z*z*.11);
+            float tau=13.*h*exp(-.5*sq((lastY+.5*seg)/(w*sigma)))/sigma;
+            if(tau>.002){
+                float k=mix(.5,sat(-lastY*seg/(seg*seg+1e-7)),sat(z*.31));
+                float r=1./max(mix(u,un,k),.001);
+                vec2 uv=mix(orbit,next,k);
+                vec3 dir=outward*uv.x+tangent*uv.y;
+                vec4 emission=diskSample(dir,r,tau,momentum,drag);
+                glow+=trans*emission.rgb*emission.a;
+                trans*=1.-emission.a;
+            }
+        }
+        if(un>=2.598 || trans<.002){trans=0.;break;}
+        if(un<=0.){
+            vec2 uv=mix(orbit,next,sat(u/(u-un)));
+            exitRay=normalize(outward*uv.x+tangent*uv.y);
+            exitRay.xz=rotate2(drag)*exitRay.xz;
+            break;
+        }
+        u=un; orbit=next; lastY=nextY;
+    }
+    float width=max(.006,pixel*distanceBH*.51);
+    float photon=exp(-sq((b-critical)/width))*smoothstep(0.,.1,ca);
+    glow+=vec3(1.2,.94,.73)*photon*min(1.,.028/width);
+    return glow+(trans>0.?trans*background(exitRay,pixel):vec3(0.));
+}
+
+// Synthetic ionised gas for unresolved atlas objects. Only the volume inside
+// the catalogue bounding sphere is marched. Morphology is illustrative.
+vec3 deepSky(vec3 offset,vec3 ray,float halfChord,float depth,int kind,vec2 rotation,vec3 center){
+    if(kind==20){
+        // Catalogue position angle east of ICRS north, then disk inclination.
+        vec3 los=normalize(center);
+        vec3 east=normalize(cross(vec3(0.,.917482,-.397777),los));
+        vec3 north=cross(los,east);
+        vec3 major=north*cos(rotation.x)+east*sin(rotation.x);
+        vec3 minor=cross(major,los);
+        vec3 axis=los*cos(rotation.y)+minor*sin(rotation.y);
+        mat3 worldToDisk=transpose(mat3(major,axis,cross(major,axis)));
+        ray=worldToDisk*ray;
+        offset=worldToDisk*offset;
+    }
+    float near=max(-depth,-halfChord);
+    int samples=5+3*int(f.state.w);
+    float ds=(halfChord-near)/float(samples);
+    float jitter=hash(dot(gl_FragCoord.xy,vec2(.027,.157)));
+    vec3 c=vec3(0.);
+    float trans=1.;
+    for(int i=0;i<samples;i++){
+        vec3 p=offset+ray*(near+(float(i)+jitter)*ds);
+        float r=dot(p,p);
+        float envelope=sq(sat(1.-r));
+        if(kind==20){
+            float radius=length(p.xz);
+            p.xz=rotate2(-5.*log(.14+radius))*p.xz;
+            float knots=fbm(p*17.);
+            float arm=exp(-sq(p.z*6.));
+            float disk=exp(-abs(p.y)*14.)*(.25+arm)*knots;
+            vec3 bulge=vec3(1.,.69,.39)*3.*exp(-sqrt(r)*12.);
+            c+=trans*(bulge+vec3(.22,.44,.83)*disk)*ds*envelope;
+            trans*=exp(-ds*envelope*disk*5.);
+        } else if(kind==21){
+            float filament=fbm(p*4.+fbm(p*3.));
+            float gas=2.*smoothstep(.33,.78,filament)*envelope;
+            vec3 ion=mix(vec3(.06,.28,.37),vec3(.86,.21,.12),smoothstep(.37,.84,filament));
+            c+=trans*gas*ion*ds;
+            trans*=exp(-ds*gas*1.5);
+        } else {
+            c+=vec3(.78,.69,.57)*ds*envelope*exp(-9.*sqrt(r))*(.3+noise3(p*140.));
+        }
+    }
+    return c;
+}
+
+vec3 photosphere(vec3 n,float facing,float spin,float kelvin){
+    n.xz=rotate2(spin)*n.xz;
+    float t=mod(f.screen.z*.19,90.);
+    vec3 cell=n*13.+vec3(0.,t,3.);
+    float plume=fbm(cell+fbm(cell*.54+t));
+    float hot=fbm(n*35.+vec3(0.,plume*4.,-t));
+    vec3 tint=mix(vec3(1.,.20,.052),vec3(1.,.80,.48),hot);
+    if(kelvin>0.){
+        // Relative black-body spectral radiance near 620, 530, 460 nm.
+        vec3 nm=vec3(620.,530.,460.);
+        vec3 emission=pow(530./nm,vec3(5.))/(exp(1.43878e7/(nm*max(1000.,kelvin)))-1.);
+        tint=mix(tint,emission/max(max(emission.r,emission.g),emission.b),.8);
+    }
+    float limb=.27+.73*sqrt(facing);
+    return tint*limb*(.25+6.*sq(.52*hot+.48*plume));
+}
+
+vec3 airColor(int kind){
+    if(kind==4) return vec3(.048,.18,.43);
+    if(kind==3) return vec3(.65,.42,.19);
+    if(kind==5) return vec3(.40,.16,.07);
+    if(kind>=6&&kind<=9) return vec3(.15,.26,.46);
+    return vec3(0.);
+}
+const vec3 saturnPole=vec3(.42,.90,.11);
+vec3 planet(vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,float range){
+    vec3 p=n;
+    vec3 localRay=ray;
+    if(kind==4){
+        const mat2 eclipticToEquator=mat2(.917482,.397777,-.397777,.917482);
+        p.yz=eclipticToEquator*p.yz;
+        localRay.yz=eclipticToEquator*localRay.yz;
+        localRay.xz=rotate2(spin)*localRay.xz;
+    }
+    if(kind==7){
+        vec3 east=normalize(cross(saturnPole,vec3(0.,0.,1.)));
+        p=vec3(dot(east,n),dot(saturnPole,n),dot(cross(east,saturnPole),n));
+    }
+    p.xz=rotate2(spin)*p.xz;
+    float facing=sat(-dot(ray,n));
+    float incidence=dot(light,n);
+    float day=sat(incidence);
+    float rim=pow(1.-facing,3.);
+    float hills=fbm(p*19.);
+    float grain=fbm(p*113.);
+    vec3 rock=vec3(.12,.111,.098)*(.12+grain+hills);
+    vec3 albedo=rock;
+    vec3 specular=vec3(0.);
+    if(kind==4){
+        vec2 uv=vec2(.5-atan(p.z,p.x)/TAU,.5-asin(clamp(p.y,-1.,1.))*(2./TAU));
+        float lod=clamp(log2(max(dx*326.,1.)),0.,7.);
+        float edge=exp2(lod)/2048.;
+        albedo=textureLod(earth,vec2(uv.x,.5*clamp(uv.y,edge,1.-edge)),lod).rgb;
+        float water=smoothstep(.001,.035,albedo.b-albedo.r)*sat(1.-albedo.r*4.);
+        float glint=pow(sat(dot(reflect(ray,n),light)),136.);
+        mat2 wind=rotate2(mod(f.screen.z*.12,TAU));
+        float cloud=0.;
+        int layers=(dx<.003&&f.state.w>0u)?3:1;
+        // March a thin shell 1.5 to 12 km above the mapped spherical globe.
+        for(int layer=0;layer<layers;layer++){
+            float h=.00024+.00165*(float(layer)+.5)/float(layers);
+            float path=sqrt(facing*facing+2.*h)-facing;
+            if(path>range) continue;
+            vec3 cloudPos=p-path*localRay;
+            cloudPos.xz=wind*cloudPos.xz;
+            float vapor=fbm(cloudPos*8.+hills);
+            cloud+=smoothstep(.526,.74,vapor+.15*(grain-.5))/float(layers);
+        }
+        albedo=mix(albedo*(.94+.37*hills),vec3(.83),cloud*.59);
+        specular+=vec3(.74,.85,.96)*glint*water*(1.-cloud);
+    } else if(kind==10){
+        float lod=clamp(log2(max(dx*326.,1.)),0.,6.);
+        float texel=exp2(lod)/2048.;
+        vec2 uv=vec2(.5-atan(p.z,p.x)/TAU,.75-asin(clamp(p.y,-1.,1.))/TAU);
+        uv.y=clamp(uv.y,.5+2.*texel,1.-2.*texel);
+        vec2 du=vec2(texel,0.);
+        float dhdx=textureLod(earth,uv+du,lod).a-textureLod(earth,uv-du,lod).a;
+        float dhdy=textureLod(earth,uv+du.yx,lod).a-textureLod(earth,uv-du.yx,lod).a;
+        vec3 east=normalize(vec3(n.z,0.,-n.x)+vec3(1.e-8,0.,0.));
+        vec3 south=cross(n,east);
+        float slope=22.95/(2.*texel*TAU*1737.4);
+        vec3 normal=normalize(n-slope*(east*dhdx/max(.16,length(n.xz))+south*dhdy));
+        day=sat(dot(normal,light));
+        albedo=textureLod(earth,uv,lod).rgb*.56;
+    } else if(kind==3) {
+        albedo=vec3(.8,.59,.34)*(.5+hills*.45+grain*.3);
+    } else if(kind==5) {
+        albedo=mix(vec3(.13,.046,.024),vec3(.56,.24,.105),hills)*(.52+grain);
+        albedo=mix(albedo,vec3(.61),smoothstep(.92,.99,abs(p.y)+grain*.05));
+    } else if(kind>=6&&kind<=9){
+        float lat=p.y+.031*(hills-.5)+.006*(grain-.5);
+        float stripes=.58+.28*sin(lat*37.)+.14*sin(lat*91.);
+        vec3 base=kind==6?vec3(.57,.32,.17):kind==7?vec3(.68,.52,.29):
+                  kind==8?vec3(.22,.57,.61):vec3(.065,.16,.55);
+        albedo=mix(base*.56,base+.13,stripes);
+        if(kind==6){
+            float eye=length((p.xy-vec2(.27,-.35))*vec2(6.,12.));
+            albedo=mix(albedo,vec3(.63,.206,.102),float(p.z>.0)*(1.-smoothstep(.57,1.23,eye)));
+        }
+    }
+    if(kind==2||kind>10){
+        // Height perturbation, attenuated beyond the sampling limit.
+        vec3 grad=vec3(noise3(p*113.+vec3(.11,0,0)),noise3(p*113.+vec3(0,.11,0)),noise3(p*113.+vec3(0,0,.11)))-noise3(p*113.);
+        grad.xz=rotate2(-spin)*grad.xz;
+        vec3 normal=normalize(n-grad*.85*(1.-smoothstep(.005,.08,dx)));
+        day=sat(dot(light,normal));
+    }
+    // Approximate single scattering at the terminator and forward Mie lobe.
+    float mu=dot(ray,light);
+    float mie=.006/pow(1.64-1.6*mu,1.5);
+    vec3 air=airColor(kind)*smoothstep(-.31,.22,incidence)*(rim+.09)*(1.+mu*mu+mie);
+    return albedo*(.013+.96*day)+air+specular*day;
+}
+
+// Saturn's ring transmittance in the local equatorial plane.
+float saturnRing(float radius){
+    float bounds=smoothstep(1.14,1.31,radius)*(1.-smoothstep(2.21,2.31,radius));
+    float cassini=smoothstep(.012,.051,abs(radius-2.02));
+    return bounds*cassini*(.42+.32*noise3(vec3(radius*55.))+.09*sin(radius*280.));
+}
+
+void main(){
+    vec3 ray=viewRay(screenUV);
+    float pixel=2.*f.eye.w/f.screen.y;
+    // TDE integrates the background along the bent ray from body zero.
+    vec3 color=f.state.x==0u&&f.counts.w>0u?vec3(0.):background(ray,pixel);
+    float nearest=1e30;
+    for(uint i=0u;i<f.counts.w;i++){
+        vec4 body=f.obj[i].pos;
+        if(body.w<=0.) continue;
+        vec4 info=f.obj[i].info;
+        int kind=int(info.x+.5);
+        float depth=dot(ray,body.xyz);
+        float radius=body.w;
+        if(depth < -radius && !(kind==0&&f.state.x==0u)) continue;
+        vec3 offset=ray*depth-body.xyz;
+        float miss=length(offset);
+        float dx=max(1.e-18,pixel*abs(depth));
+        if(kind==0){
+            if(f.state.x==2u){
+                // Atlas radius is Schwarzschild Rs. A distant observer sees
+                // the larger critical lensing silhouette (sqrt(27)/2 Rs).
+                body.w*=2.598076;
+                radius=body.w;
+            }
+            if(depth<nearest && (f.state.x==0u || miss<6.*radius)){
+                color=blackHole(ray,body,pixel);
+                if(miss<radius && depth>0.) nearest=depth;
+            }
+            continue;
+        }
+        if(depth-radius>nearest) continue;
+        // Most bodies occupy a tiny solid angle. Cull fragments outside
+        // the largest halo before entering the per-material branches.
+        if(kind!=1 && kind!=3 && miss>max(2.31*radius,2.5*dx)) continue;
+        if(kind==1 && f.state.x!=1u && miss>7.*max(radius,dx)) continue;
+        if(kind>=20){
+            if(miss<radius){
+                float chord=sqrt(max(0.,1.-sq(miss/radius)));
+                vec2 tilt=vec2(info.z,info.w==0.?.74:acos(clamp(info.w,-1.,1.)));
+                color+=deepSky(offset/radius,ray,chord,depth/radius,kind,tilt,body.xyz+f.eye.xyz);
+            } else if(radius<dx && miss<dx){
+                color+=vec3(.23,.24,.29)*exp(-sq(miss/dx)*3.);
+            }
+            continue;
+        }
+        bool solar=f.state.x==1u;
+        bool star=kind==1 || (!solar&&kind==3);
+        bool saturn=solar&&kind==7;
+        float stretch=0.;
+        vec3 axis=vec3(0.,1.,0.);
+        if(star&&f.state.x==0u){
+            float disruption=sat(f.params.x);
+            axis=normalize(body.xyz-f.obj[0].pos.xyz);
+            stretch=1.+2.*disruption;
+            radius*=1.-smoothstep(.28,.86,disruption);
+            if(radius<1.e-6) continue;
+        }
+        if(star){
+            float width=max(radius,1.01*dx);
+            float halo=exp(-2.*max(0.,miss/width-1.));
+            color+=vec3(1.,.60,.31)*halo*min(1.,radius/dx+.36)*.34;
+            if(solar){
+                // Camera glare preserves an unresolved solar disk. It does
+                // not change the physical radius used by intersection tests.
+                float x=miss/max(dx,.5*radius);
+                float gain=sat(1.94*radius/dx)*(1.-smoothstep(1.,16.,radius/dx));
+                color+=vec3(1.,.76,.42)*gain*(9./(1.+x*x)+.34*exp(-.09*x));
+            }
+        } else if(radius<dx && miss<2.5*dx && depth>0.){
+            color+=vec3(.55,.51,.46)*exp(-sq(miss/dx)*1.7);
+        }
+        if(miss>radius*(saturn?2.31:star?max(1.,stretch):1.13)) continue;
+
+        // Ray vs stretched donor in a volume-preserving tidal basis.
+        vec3 ro=-body.xyz/radius;
+        vec3 rd=ray;
+        if(stretch>1.){
+            float transverse=sqrt(stretch);
+            ro=ro*transverse+axis*dot(ro,axis)*(1./stretch-transverse);
+            rd=rd*transverse+axis*dot(rd,axis)*(1./stretch-transverse);
+        }
+        float t=-dot(ro,rd)/dot(rd,rd);
+        vec3 delta=ro+t*rd;
+        float impact=length(delta);
+        float chord=sqrt(max(0.,(1.-impact*impact)/dot(rd,rd)));
+        float hit=t-chord;
+        bool localSun=solar||f.state.x==3u||f.state.x==5u;
+        vec3 sun=localSun&&!star&&i>0u?normalize(f.obj[0].pos.xyz-body.xyz):normalize(vec3(.58,.45,.76));
+        if(kind==12&&f.obj[i].vel.w>0.) sun=f.obj[i].vel.xyz;
+        vec3 pole=saturnPole;
+        if(impact<1. && hit>0. && hit*radius<nearest){
+            vec3 n=normalize(delta-rd*chord);
+            if(star){
+                float kelvin=info.w;
+                if(f.state.x==4u) kelvin=i==0u?4100.:9200.;
+                color=photosphere(n,sat(-dot(n,ray)),info.z,kelvin);
+                if(solar)color*=1.+6.*(1.-smoothstep(1.,16.,radius/dx));
+                if(kind==3)color=color.bgr*2.;
+            } else {
+                color=planet(n,ray,sun,kind,info.z,dx/radius,hit);
+                if(f.state.x==6u || f.state.x==4u){
+                    // Collision ejecta radiate and cool with expansion.
+                    if(f.params.x>.0){
+                        float separation=length(body.xyz-f.obj[0].pos.xyz);
+                        float cooling=1./(1.+.08*separation*separation);
+                        float fissures=1.-smoothstep(.008,.12,abs(fbm(n*8.)-.47));
+                        color+=vec3(1.,.28,.047)*cooling*(.26+fissures);
+                    }else{
+                        color*=i==0u?vec3(1.7,.85,.50):vec3(.82,1.25,1.62);
+                    }
+                }
+                if(solar && (kind==4||kind==10) && f.counts.w>9u) {
+                    // Approximate Earth–Moon eclipse cone using angular radii.
+                    vec4 other=f.obj[kind==4?9:3].pos;
+                    vec3 delta=other.xyz-body.xyz-n*radius;
+                    float along=dot(delta,sun);
+                    float penumbra=max(1.e-10,along*f.obj[0].pos.w/length(f.obj[0].pos.xyz-body.xyz));
+                    float coverage=clamp(other.w/penumbra,0.,1.);
+                    if(along>0.)color*=1.-.94*coverage*coverage*(1.-smoothstep(
+                        other.w-penumbra,other.w+penumbra,length(cross(delta,sun))));
+                }
+                if(saturn && abs(dot(sun,pole))>1e-5){
+                    float shadow=-dot(n,pole)/dot(sun,pole);
+                    if(shadow>0.)color*=1.-saturnRing(length(n+sun*shadow));
+                }
+            }
+            nearest=hit*radius;
+        } else if(!star&&t>0.&&impact>=1.){
+            float a=exp(-58.*(impact-1.))*smoothstep(-.24,.47,dot(delta,sun));
+            color+=a*airColor(kind);
+        }
+        if(saturn && abs(dot(ray,pole))>1e-5){
+            float plane=-dot(ro,pole)/dot(ray,pole);
+            if(plane>0.&&plane*radius<nearest){
+                vec3 p=ro+ray*plane;
+                float light=dot(p,sun)<0. ? smoothstep(.92,1.05,length(cross(p,sun))) : 1.;
+                color=mix(color,vec3(.45,.344,.235)*(.03+.97*light),saturnRing(length(p)));
+            }
+        }
+    }
+    // Subsequent additive passes use DST_ALPHA to mask opaque silhouettes.
+    radiant=vec4(max(color,vec3(0.)),nearest>=1e30?1.:0.);
+}

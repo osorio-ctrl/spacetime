@@ -1,0 +1,47 @@
+#pragma once
+#include "catalog.hpp"
+#include "physics.hpp"
+#include <cmath>
+
+struct Rotation {
+    double w=1;
+    Vec3 v{};
+    static Rotation axis(Vec3 a,double r){return {cos(r*.5),a*sin(r*.5)};}
+    Rotation operator*(Rotation q) const {
+        Rotation r{w*q.w-dot(v,q.v),v*q.w+q.v*w+cross(v,q.v)};
+        double k=1./std::sqrt(r.w*r.w+dot(r.v,r.v));
+        return {r.w*k,r.v*k};
+    }
+    Vec3 apply(Vec3 a) const {return a+cross(v,cross(v,a)+a*w)*2.;}
+};
+
+class World {
+public:
+    Catalog catalog;
+    void load(Catalog::Reader readAsset);
+    void scene(int id);
+    void resetParticles(){reset=true;}
+    void gesture(int kind,float x=0,float y=0);
+    Frame step(double dtSeconds,int width,int height,int quality=2);
+    Vec3 position() const {return eye;}
+    int anchor() const {return locked;}
+    int mode() const {return current;}
+    double epoch() const {return days;}
+private:
+    struct Entity {Vec3 p,v; double radius,mass; int type,key; double kelvin=0; Vec3 light{};};
+    std::vector<Entity> bodies;
+    physics::Sandbox sandbox;
+    Vec3 eye, pivot, drift, pan, anchorOffset, anchorVelocity;
+    Rotation orientation;
+    double animation=0,distance=1,goal=1,days=0,elapsed=0,rate=1,expo=1,aspect=.55,fov=.6;
+    double yaw=0,pitch=0,roll=0, spin=0;
+    bool grid=true, paused=false, reset=true;
+    int current=0,locked=-1,tour=-1;
+    uint32_t frameNumber=0, particles=0;
+    void refresh();
+    void flyTo(int key,double d);
+    void pick(double x,double y);
+    void release();
+    void convert(int mode);
+    const Entity* find(int key) const;
+};

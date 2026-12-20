@@ -1,0 +1,50 @@
+{
+  "earthfull.jpg": {
+    "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/august/world.topo.bathy.200408.3x5400x2700.jpg",
+    "sha256": "f76d7b94445e8975a755c849ddaa93ed07b7e01118fb0b7e6bc5546a68c18d5c"
+  },
+  "lroc_color_poles_2k.tif": {
+    "url": "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_poles_2k.tif",
+    "sha256": "13b797422e8c4b8607ff2b2623ac3a046a6da0132d567c2d272d92fad7052c4a"
+  },
+  "ldem_16_uint.tif": {
+    "url": "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_16_uint.tif",
+    "sha256": "45a2b32d56e81ed30db07fead8abc842b249b6511219d9ca2c53f81bc2dc5d62"
+  },
+  "de440s.bsp": {
+    "url": "https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp",
+    "sha256": "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2"
+  },
+  "1.txt": {
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%271%3B%27&EPHEM_TYPE=%27VECTORS%27&CENTER=%27500%4010%27&START_TIME=%271999-12-30%27&STOP_TIME=%272051-01-05%27&STEP_SIZE=%275d%27&VEC_TABLE=%272%27&CSV_FORMAT=%27YES%27&OUT_UNITS=%27AU-D%27",
+    "sha256": "e4f1ff97b8d4d56d82a5cd864830543e4d1e83bbf56024e2e729f01d58ed859d"
+  },
+  "4.txt": {
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%274%3B%27&EPHEM_TYPE=%27VECTORS%27&CENTER=%27500%4010%27&START_TIME=%271999-12-30%27&STOP_TIME=%272051-01-05%27&STEP_SIZE=%275d%27&VEC_TABLE=%272%27&CSV_FORMAT=%27YES%27&OUT_UNITS=%27AU-D%27",
+    "sha256": "7522e5dd744e73f3786d48a4f1f509e09b40874b0297d5d56bbf7fd845b7c9af"
+  },
+  "90000030.txt": {
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%2790000030%27&EPHEM_TYPE=%27VECTORS%27&CENTER=%27500%4010%27&START_TIME=%271999-12-30%27&STOP_TIME=%272051-01-05%27&STEP_SIZE=%275d%27&VEC_TABLE=%272%27&CSV_FORMAT=%27YES%27&OUT_UNITS=%27AU-D%27",
+    "sha256": "bb9a68ac75be55efd1fdd45c89f706b2a319db80c279658f14a5bda7b19cab38"
+  },
+  "exo2.csv": {
+    "url": "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?format=csv&query=select%20pl_name%2Chostname%2Cra%2Cdec%2Csy_dist%2Cpl_rade%2Cpl_bmasse%2Cpl_orbsmax%2Cpl_orbper%2Cst_mass%2Cst_rad%2Cst_teff%2Cpl_orbeccen%2Cpl_orblper%2Cpl_orbtper%2Cpl_orbincl%2Cpl_tranmid%20from%20pscomppars%20where%20sy_dist%20%3C%2020",
+    "sha256": "8efe70418f8eb0e348009de85caa81ec52258206a6c4e9debaf87bf640564be1"
+  },
+  "gaia.csv": {
+    "url": "https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=SELECT%20TOP%20160000%20source_id%2Cra%2Cdec%2Cparallax%2Cphot_g_mean_mag%2Cbp_rp%2Cpmra%2Cpmdec%2Cradial_velocity%20FROM%20gaiadr3.gaia_source%20WHERE%20parallax%20%3E%2020%20AND%20parallax_over_error%20%3E%2010%20AND%20ruwe%20%3C%201.4",
+    "sha256": "556eaf9dd9cc755f45d1721d6b7ead34121ca396806b998fd731f649217ca8a0"
+  },
+  "bright.csv": {
+    "url": "https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=SELECT%20TOP%2060000%20source_id%2Cra%2Cdec%2Cparallax%2Cphot_g_mean_mag%2Cbp_rp%2Cpmra%2Cpmdec%2Cradial_velocity%20FROM%20gaiadr3.gaia_source%20WHERE%20phot_g_mean_mag%20%3C%207%20AND%20parallax_over_error%20%3E%2010%20AND%20ruwe%20%3C%201.4",
+    "sha256": "406045ddfa90d2f4d3154d8d1e894b4cd32b00de7810fd36fa4981bdb347a171"
+  },
+  "sdss.csv": {
+    "url": "https://skyserver.sdss.org/dr18/SkyServerWS/SearchTools/SqlSearch?cmd=SELECT%20TOP%2050000%20specObjID%2Cra%2Cdec%2Cz%20FROM%20SpecObj%20WHERE%20class%3D%27GALAXY%27%20and%20zWarning%3D0%20and%20z%3E0.001%20and%20z%3C0.03&format=csv",
+    "sha256": "0921e97f09a0ab811f151948f60fb70b10ff925fb63f64b793cd11e6d689f217"
+  },
+  "qso.csv": {
+    "url": "https://skyserver.sdss.org/dr18/SkyServerWS/SearchTools/SqlSearch?cmd=SELECT%20TOP%2040000%20specObjID%2Cra%2Cdec%2Cz%20FROM%20SpecObj%20WHERE%20class%3D%27QSO%27%20and%20zWarning%3D0%20and%20z%3E0.03%20and%20z%3C0.8&format=csv",
+    "sha256": "08ccd95fce3bb5adba5c667c26a4bedafde464f84829648817169f5986835b35"
+  }
+}
