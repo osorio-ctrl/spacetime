@@ -56,10 +56,14 @@ void catalog(uint i, float focal, float px) {
     if (s.rgbSize.w>=1.) {
         if (solar) return;
         // Spectroscopic positions. Radiometry and apparent width are illustrative.
-        float fade=smoothstep(1.e5,9.e5,length(f.eye.xyz));
+        float distancePC=length(f.eye.xyz);
+        float fade=smoothstep(1.e5,9.e5,distancePC)*(1.-smoothstep(4.5e9,1.31e10,distancePC));
         float size=s.rgbSize.w*focal/clip.w;
         float power=fade*(s.rgbSize.w>1.? .21:.28)*s.positionLum.w;
-        power*=1./(1.+d2*3.e-20);
+        // Reduce blend saturation where deep survey cones collapse
+        // to a few pixels at cosmological zoom levels.
+        float cone=length(s.positionLum.xyz)/max(1.,distancePC);
+        power*=(.018+.982*smoothstep(.06,.79,cone))/(1.+d2*2.e-19);
         if (power<.001) return;
         sprite(clip,rgb*power,clamp(size,1.38*px,10.),vec2(0.));
     } else {
@@ -82,7 +86,7 @@ void main() {
     float focal=.5*f.screen.y/f.eye.w;
     float px=clamp(min(f.screen.x,f.screen.y)/840.,.82,1.5);
     if (id>=f.counts.x) {
-        catalog(id-f.counts.x,focal,px);
+        catalog(id-f.counts.x+uint(f.geoView.w),focal,px);
         return;
     }
     Particle a=p[id];
@@ -195,8 +199,29 @@ void main() {
         vec3 grains=mix(vec3(1.,.79,.59),cool,smoothstep(2.,4.5,t));
         color=grains*(.018+.56*sparkle)*fade*countGain*a.vL.w;
     } else if (mode==2u) {
-        float fade=1.-smoothstep(25000.,165000.,length(f.eye.xyz));
-        color=mix(warm,cool,smoothstep(.03,.42,t))*(.033+.38*sparkle)*countGain*fade;
+        if(t<0.) {
+            // A grain is a galaxy in the local volume, an unresolved
+            // association farther out. Keep its world radius independent
+            // of the zoom and its luminosity bounded for grazing cameras.
+            float level=-t-1.;
+            float kind=uniformSample(id+93551u);
+            float k2=kind*kind;
+            float sizePC=(350.+11700.*k2*k2*k2*k2)*pow(3.1,level);
+            float sizePx=proj*sizePC;
+            float resolve=smoothstep(1.1,4.3,sizePx);
+            radius=clamp(max(sizePx,px*(1.11+.45*grain)),.95,98.);
+            float energyScale=(.051+.53*sparkle)*sqrt(countGain);
+            color=a.vL.xyz*a.vL.w*energyScale*mix(1.,.55,resolve);
+            if(resolve>0.){
+                float angle=6.2831853*uniformSample(id+7471u);
+                fracture=vec4(-2.-resolve,uniformSample(id+14711u),cos(angle),sin(angle));
+                sunlight=vec3(grain,kind,sizePx);
+            }
+            color*=smoothstep(.0,.41,clip.w/sizePC);
+        } else {
+            float fade=1.-smoothstep(46000.,195000.,length(f.eye.xyz));
+            color=mix(warm,cool,smoothstep(.03,.42,t))*(.026+.38*sparkle)*sqrt(countGain)*fade*a.vL.w;
+        }
     } else if(mode==3u) {
         vec3 grains=mix(vec3(1.,.73,.46),vec3(.65,.79,1.),smoothstep(2.,6.8,t));
         float fade=1.-smoothstep(33.,124.,clip.w);

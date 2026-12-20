@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+La [validación de Tierra dinámica y escalas del universo](tierra.md) corresponde a la versión 0.1.17.
+
 Consulta la [validación del atlas, relieve, clima y menú](atlas.md) para la versión 0.1.16. Se conservan a continuación los resultados de las versiones anteriores.
 
 La [compilación local 0.1.4](impactos.md) incorpora impactos con transferencia de momento, cambios térmicos, una supernova y visión nocturna. [Registro de la firma y compatibilidad](tests/impact-apk.txt).

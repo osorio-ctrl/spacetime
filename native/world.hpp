@@ -6,6 +6,9 @@
 #include "envelope.hpp"
 #include "entry.hpp"
 #include "frontier.hpp"
+#include "landscape.hpp"
+#include "geography.hpp"
+#include <memory>
 #include <cmath>
 
 struct Rotation {
@@ -41,7 +44,7 @@ private:
     Envelope envelope;
     Entry entry;
     int giant=6;
-    double approach=1.;
+    double approach=1., gaiaLimit=0.;
     bool collisionMode() const {return current==6||current==8||current==11||current==12;}
     bool multiple() const {return current>=14&&current<=18;}
     double solarRate=.6, ringTurn=0;
@@ -56,17 +59,24 @@ private:
     uint32_t frameNumber=0, particles=0;
     Frontier frontier;
     uint64_t address=0;
-    bool generated=false, weather=true, wmap=false,horizon=false,archive=false;
+    bool generated=false, weather=true, horizon=false,archive=false;
     int event=0,biosphere=0,impactMaterial=0;
+    int region=0,skyStep=0;
+    double regionTime=0,azimuth=0,elevation=0,range=1;
+    Landscape land;
+    std::unique_ptr<WaterGrid> gridData;
+    std::vector<uint8_t> weatherMap;
+    bool hydraulic() const {return region>=1&&region<=4;}
     struct Bookmark {
         int mode=0,key=-1,tour=-1,event=0;
         Vec3 eye,pivot,drift,pan,offset,velocity;
         Rotation orientation;
         double distance,goal,days,animation,rate,spin;
-        bool paused,generated,wmap;
+        bool paused,generated;
         uint64_t address;
         bool horizon,archive;
-        int biosphere;
+        int biosphere,region,skyStep;
+        double regionTime,azimuth,elevation,range;
     } saved;
     void settle();
     void refresh();

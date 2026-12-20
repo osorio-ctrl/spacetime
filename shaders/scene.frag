@@ -9,27 +9,9 @@ layout(set=0,binding=10) uniform sampler2D dailyMap;
 layout(location=0) in vec2 screenUV;
 layout(location=0) out vec4 radiant;
 
-const float TAU=6.28318530718;
-float sat(float a){return clamp(a,0.,1.);}
-float sq(float x){return x*x;}
-mat2 rotate2(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
-
-// Local value noise. No textures are required for the gas or plasma.
-float hash(float p){
-    p=fract(p*.1031); p*=p+33.33;
-    return fract(p*(p+p));
-}
-float noise3(vec3 p){
-    vec3 i=floor(p),t=fract(p);
-    t=t*t*(3.-2.*t);
-    float n=i.x+i.y*157.+i.z*389.;
-    return mix(mix(mix(hash(n),hash(n+1.),t.x),mix(hash(n+157.),hash(n+158.),t.x),t.y),
-               mix(mix(hash(n+389.),hash(n+390.),t.x),mix(hash(n+546.),hash(n+547.),t.x),t.y),t.z);
-}
-float fbm(vec3 p){
-    return noise3(p)*.56+noise3(p*2.11+15.)*.27+noise3(p.yzx*4.23)*.13+noise3(p*8.43)*.04;
-}
-
+#include "noise.glsl"
+layout(set=0,binding=12) uniform sampler2D weatherMap;
+layout(set=0,binding=13) uniform sampler2D siteMap;
 // Fine distant grains within the stellar fog, independent of catalogued stars.
 vec3 grains(vec3 d,float frequency,float pixel){
     vec3 p=d*frequency;
@@ -95,6 +77,7 @@ vec3 dustVolume(vec3 ray,bool solar){
     // In the central cavity avoid brightening the entire incident hemisphere.
     return solar?c:c*mix(.08,1.,smoothstep(0.,.55,length(eye)));
 }
+#include "cosmos.glsl"
 vec3 background(vec3 d,float pixel){
     // In the atlas align the distant gas lane with the Galactic midplane.
     bool realSky=f.state.x==1u||f.state.x==2u;
@@ -108,14 +91,9 @@ vec3 background(vec3 d,float pixel){
     }
     sky+=(grains(d,145.,pixel)+grains(d,270.,pixel)*(.29+.74*band))*(realSky?.18:1.);
     if(realSky)sky+=dustVolume(d,f.state.x==1u);
-    if(f.environment.w>.5){
-        const vec3 centre=vec3(-.05465714,-.09771613,.99371231);
-        const vec3 north=vec3(-.86766615,.49714719,.0003516);
-        float lon=atan(dot(d,cross(north,centre)),dot(d,centre));
-        vec2 uv=vec2(.5+lon/TAU,.5-asin(clamp(dot(d,north),-1.,1.))*2./TAU);
-        float anomaly=textureLod(environmentMap,uv,max(0.,log2(pixel*163.))).r*2.-1.;
-        vec3 tint=mix(vec3(.021,.066,.23),vec3(.31,.083,.016),smoothstep(-.37,.37,anomaly));
-        sky+=mix(vec3(.083,.112,.127),tint,smoothstep(.0,.27,abs(anomaly)));
+    if(f.state.x==2u){
+        sky*=1.-.85*smoothstep(8.e4,1.e6,length(f.eye.xyz));
+        sky+=cosmos(d,pixel);
     }
     return sky;
 }
@@ -291,6 +269,8 @@ vec3 airColor(int kind){
 #include "asteroid.glsl"
 #include "relief.glsl"
 #include "climate.glsl"
+#include "weather.glsl"
+#include "geography.glsl"
 
 vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3 radial,vec4 land){
     vec3 p=radial;
@@ -319,21 +299,45 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
         int overlay=int(f.surface[id].z);
         land.z=smoothstep(.08,.82,layers.b);
         float water=mix(land.y,layers.g,.78);
+        if(f.geo.x==10.)return driftColor(p,day,rim);
+        if(overlay>=3)return weatherLayer(overlay,uv,albedo,day,lod);
         if(overlay!=0){
             float measure=overlay==1?layers.b:layers.a;
             vec3 tint=overlay==1?vec3(.036,.57,.21):vec3(.97,.38,.036);
             return (.22*albedo+measure*measure*tint)*(.36+.64*day);
         }
+        if(dx<.00022){
+            float close=1.-smoothstep(.000012,.00022,dx);
+            float cliff=1.-sat(dot(n,radial));
+            float stone=noise3(p*6719.)*.64+.36*noise3(p.yzx*56037.);
+            float snow=smoothstep(.405,.53,land.x+.14*stone-1.2*cliff-.125);
+            vec3 slope=mix(vec3(.083,.119,.037),vec3(.15,.128,.113),smoothstep(.01,.26,cliff+land.x*.31));
+            float scree=noise3(p*138491.+4.*stone);
+            slope*=(.33+1.39*stone)*(.67+.71*scree);
+            slope=mix(slope,vec3(.39,.315,.19),1.-smoothstep(.0006,.003,land.x+cliff*.142));
+            slope=mix(slope,vec3(.65,.76,.85)*(.42+.94*stone),snow);
+            float ocean=1.-smoothstep(.00002,.00018,land.x);
+            water=mix(water,ocean,close);
+            albedo=mix(albedo,slope,close*(1.-ocean));
+        }
         float glint=pow(sat(dot(reflect(ray,n),light)),136.);
         albedo*=.94+.28*hills;
         if(water>.01&&dx<.00038){
             float wind=f.environment.x*3.;
-            float waves=fbm(p*5300.+wind);
+            vec2 velocity=textureLod(weatherMap,uv,0.).gb*127.5-64.;
+            vec3 east=normalize(vec3(p.z,.000001,-p.x));
+            vec3 drift=velocity.x*east+velocity.y*cross(p,east);
+            float waves=fbm(p*5300.-drift*wind*.064);
             vec3 swellPos=vec3(p.z+p.x*.44,p.x-.33*p.z,p.y);
             float ripple=fbm(swellPos*14500.+vec3(waves*2.,wind,-wind));
+            if(dx<.00002){
+                vec3 local=p*113870.-wind*drift*.96;
+                float chop=noise3(local+waves*3.)*.63+.37*noise3(p*338140.+ripple-wind*drift*1.82);
+                ripple=mix(ripple,chop,.86*(1.-smoothstep(.000002,.00002,dx)));
+            }
             float close=water*(1.-smoothstep(.00006,.00038,dx));
             float crest=smoothstep(.61,.86,ripple+.22*(waves-.5));
-            vec3 swell=mix(vec3(.002,.019,.044),vec3(.03,.12,.17),waves*ripple);
+            vec3 swell=mix(vec3(.002,.019,.044),vec3(.03,.19,.21),waves*ripple);
             albedo=mix(albedo,swell+vec3(.21,.30,.32)*crest,close);
             glint+=close*pow(sat(dot(reflect(ray,n),light)+.24*(ripple-.5)),36.);
         }
@@ -422,7 +426,7 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
         air*=mix(.045,1.,smoothstep(.002,.047,altitude));
     }
     vec3 lit=albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
-    if((f.state.x==1u||f.state.x==2u)&&(kind==4||kind==5||kind==12||kind==14))
+    if(f.geo.x<5.&&f.geoView.y<.5&&(f.state.x==1u||f.state.x==2u)&&(kind==4||kind==5||kind==12||kind==14))
         lit=climate(id,kind,p,n,ray,light,land,albedo,lit,dx);
     return lit;
 }
@@ -452,6 +456,7 @@ void main(){
     if(f.state.x==3u)color=youngDisk(color*.42,ray);
     bool planetary=f.state.x==6u||f.state.x==8u||f.state.x==11u||f.state.x==12u;
     bool burst=f.state.x==4u||f.state.x==9u;
+    vec3 distantSky=color;
     float nearest=1e30;
     if(f.state.x==21u){
         // Draw the actual irregular projectile first, then integrate only
@@ -591,7 +596,7 @@ void main(){
         if(localImpact)kind=int(f.surface[i].w);
         bool terrain=(solar||f.state.x==2u||localImpact)&&!star&&!cloudWorld&&kind<=14;
         float footprint=dx/radius;
-        if(terrain&&radius>dx*3.){
+        if(terrain&&radius>dx*3.&&f.geo.x!=10.){
             solid=terrainHit(i,kind,ro,rd,info.z,footprint,hit,radial,normal,land);
             footprint=pixel*max(hit,.0001);
         }
@@ -638,6 +643,15 @@ void main(){
             float a=exp(-58.*(impact-1.))*smoothstep(-.24,.47,dot(delta,sun));
             color+=a*airColor(kind)*min(3.,f.primary[i].w);
         }
+        if(solar&&kind==4&&f.geo.x>=11.&&solid){
+            float airMass=1.-exp(-hit*(f.geo.x==11.?94.:168.));
+            color+=vec3(.017,.024,.035)*(.67+.33*dot(normal,radial));
+            color=mix(color,vec3(.25,.46,.67),airMass*.79);
+        }
+        if(solar&&kind==4&&((f.geo.x>=5.&&f.geo.x<=9.)||f.geoView.y>.5)){
+            color=aerial(i,ro,rd,solid?hit:1.e5,sun,info.z,color);
+            if(dot(normalize(ro),sun)>.02)nearest=min(nearest,radius);
+        }
         if(saturn && abs(dot(ray,pole))>1e-5){
             float plane=-dot(ro,pole)/dot(ray,pole);
             if(plane>0.&&plane*radius<nearest){
@@ -653,6 +667,7 @@ void main(){
             }
         }
     }
+    if(f.state.x==2u)color=mix(color,distantSky,smoothstep(1.21e10,1.36e10,length(f.eye.xyz)));
     if(planetary)color=impactGlare(color,ray,nearest);
     if(f.state.x>=14u&&f.state.x<=18u)color=binaryEffects(color,ray,nearest);
     if(f.state.x==19u||f.state.x==20u)color=feedingDisk(color,ray,nearest);

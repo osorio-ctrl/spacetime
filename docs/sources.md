@@ -4,11 +4,23 @@ El paquete incluye datos de **Gaia DR3 de ESA y DPAC bajo CC BY-NC 3.0 IGO**. Su
 
 ## Capas ambientales
 
-Los créditos de [relieve global con Cesium, NOAA y NASA](relieve.md), [vegetación y fauna](biosfera.md), [nubosidad y WMAP](mapas.md) y [serie MODIS de marzo](cloud-days.md) describen el tratamiento, las condiciones y los límites de cada fuente. Los [sistemas virtuales](frontera.md) se generan a demanda.
+- **Relieve y océanos.** NOAA National Geophysical Data Center (2006), [2-minute Gridded Global Relief Data (ETOPO2) v2](https://doi.org/10.7289/V5J1012Q), NOAA National Centers for Environmental Information. Consultado el 20 de diciembre de 2026. Se prepararon el campo de alturas y la máscara de océanos con CesiumJS. La malla no garantiza precisión local ni distingue todas las depresiones continentales del mar.
+- **Himalaya y Big Sur.** NASA JPL (2013), [NASA Shuttle Radar Topography Mission Global 1 arc second V003](https://doi.org/10.5067/MEaSUREs/SRTM/SRTMGL1.003), NASA LP DAAC. Datos de NASA, USGS y JPL-Caltech obtenidos del [archivo STEP de ESA](https://step.esa.int/auxdata/dem/SRTMGL1/). Las teselas N27E086 y N36W122 se promediaron a 512 × 512 muestras cada una, en metros sobre el geoide EGM96. La versión 3 rellena huecos con datos auxiliares. Se aplica la [política de uso de datos de NASA Earthdata](https://earthdata.nasa.gov/earth-observation-data/data-use-policy).
+- **Meteorología.** Kanamitsu et al. (2002), [NCEP–DOE AMIP-II Reanalysis (R-2)](https://psl.noaa.gov/data/gridded/data.ncep.reanalysis2.html), Bulletin of the American Meteorological Society, 83, 1631–1643. El promedio del 20 al 23 de marzo de 2024 contiene temperatura a 2 m, viento a 10 m y humedad relativa calculada a 2 m a partir de temperatura, humedad específica y presión. Los [metadatos de NOAA](https://psl.noaa.gov/cgi-bin/mddb2/mddb2.py?action=getDataset&datasetID=30) no imponen restricciones de uso. Rige la [política de dominio público de NOAA PSL](https://psl.noaa.gov/data/help/). El mapa procesado es una transformación de SPACETIME y carece de carácter oficial.
+- **Luna y Marte.** NASA LRO LOLA, Ernie Wright (USRA), Noah Petro (NASA/GSFC) y equipo LOLA, CGI Moon Kit 4720. NASA Mars Global Surveyor, David E. Smith y equipo MOLA, [PDS MGS-M-MOLA-5-MEGDR-L3-V1.0](https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016/).
+- **Nubosidad y vegetación.** NASA Earth Observatory, Blue Marble, imagen de nubes de Reto Stöckli y Robert Simmon con apoyo del equipo MODIS. NASA GIBS, MODIS Terra, NDVI mensual de 2024 y fracción diurna de nubes del 20 al 23 de marzo de 2024. La luminosidad de Blue Marble y la fracción de cobertura de MODIS son magnitudes distintas.
+- **Fauna.** [GBIF](https://www.gbif.org/), observaciones humanas de Animalia de 2024 con licencia [CC0 1.0 por registro](https://creativecommons.org/publicdomain/zero/1.0/). Se conservaron únicamente recuentos agregados, incluidos datos de Artportalen, iNaturalist, Bird Ringing Centre in Sweden, ornitho.cat y ArtenFinder. El resultado depende del esfuerzo de observación y no permite estimar poblaciones.
+- **Modelos visuales.** La división en ocho regiones para la deriva continental, los sistemas virtuales y la representación volumétrica de la última dispersión son ilustrativos. El atlas utiliza parámetros cosmológicos para estimar distancias y no incluye un mapa observado de temperaturas del fondo de microondas.
+
+> Data/image provided by the NOAA Physical Sciences Laboratory, Boulder, Colorado, USA, from their website at https://psl.noaa.gov/.
+
+> We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+
+El procesamiento de cada capa se detalla en [relieve global](relieve.md), [teselas SRTM](sitios.md), [meteorología](meteorologia.md), [vegetación y fauna](biosfera.md), [mapas terrestres](mapas.md) y [serie histórica MODIS](cloud-days.md). Las hipótesis de los modelos se describen en [sistemas virtuales](frontera.md) y [escalas cosmológicas](cosmos.md).
 
 ## Reconstrucción
 
-Los archivos de datos ya están incluidos en `app/src/main/assets`. Compilar y usar la aplicación no requiere consultas remotas. Para actualizar los subconjuntos desde el directorio del repositorio, usar Python 3.11 o posterior y una carpeta de caché vacía.
+Los archivos de datos ya están incluidos en `app/src/main/assets`. El renderizado funciona sin consultar servicios científicos remotos. Para actualizar los subconjuntos desde el directorio del repositorio, usar Python 3.11 o posterior y una carpeta de caché vacía.
 
 ```sh
 python3 -m venv build/astro
@@ -36,11 +48,11 @@ El último comando reproduce el procesamiento con los originales descargados. El
 
 ### NASA Earth Observatory
 
-[Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), agosto de 2004 con relieve y batimetría. Crédito de imagen NASA Earth Observatory, Reto Stöckli y Robert Simmon. Original equirectangular de 5400 × 2700 reducido por Lanczos a 2048 × 1024 RGBA8. Es un mosaico, sin información meteorológica actual. Las nubes y los detalles adicionales generados por shaders son ilustrativos. Se aplican las [directrices de uso de medios de NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+[Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), agosto de 2004 con relieve y batimetría. Crédito de imagen NASA Earth Observatory, Reto Stöckli y Robert Simmon. Original equirectangular de 5400 × 2700 reducido por Lanczos a 2048 × 1024 RGBA8. Es un mosaico, sin información meteorológica actual. Las máscaras de nubes proceden de mosaicos de NASA. El movimiento y los detalles adicionales creados por los shaders son ilustrativos. Se aplican las [directrices de uso de medios de NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/).
 
 ### Luna y relieve de LOLA
 
-[CGI Moon Kit de NASA Goddard Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4720/), Ernie Wright, NASA/GSFC, Arizona State University y MIT. El mosaico de color LROC WAC adaptado para visualización contiene relleno en los polos, donde no hay cobertura de color completa. La altimetría procede del instrumento LOLA de Lunar Reconnaissance Orbiter. El importador parte de TIFF de 5760 × 2880 muestras sin signo, resta el desplazamiento de 10 km y codifica el relieve a 90 m por nivel en el canal alfa de la textura lunar de 2048 × 1024. El shader calcula normales a partir de diferencias centrales sobre ese mapa. El modelo aproxima el acoplamiento de marea orientando el meridiano cero hacia la Tierra en el plano de la eclíptica. No reproduce la libración ni el perfil de la silueta del terreno.
+[CGI Moon Kit de NASA Goddard Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4720/), Ernie Wright, NASA/GSFC, Arizona State University y MIT. El mosaico de color LROC WAC adaptado para visualización contiene relleno en los polos, donde no hay cobertura de color completa. La altimetría procede del instrumento LOLA de Lunar Reconnaissance Orbiter. El importador parte de TIFF de 5760 × 2880 muestras sin signo, resta el desplazamiento de 10 km y codifica el relieve a 90 m por nivel en el canal alfa de la textura lunar de 2048 × 1024. El shader calcula normales a partir de diferencias centrales sobre ese mapa. El modelo aproxima el acoplamiento de marea orientando el meridiano cero hacia la Tierra en el plano de la eclíptica. La libración queda fuera del modelo. El mapa independiente de elevaciones lunares utiliza una escala de 88 m por nivel.
 
 ### Gaia e información estelar
 

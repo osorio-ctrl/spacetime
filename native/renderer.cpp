@@ -45,7 +45,7 @@ struct Flight {
     VkCommandBuffer commands{};
     VkSemaphore acquired{};
     VkFence fence{};
-    Buffer uniform, previous, indirect;
+    Buffer uniform, previous, indirect, water;
     VkDescriptorSet set{};
 };
 
@@ -81,13 +81,13 @@ struct Renderer::Impl {
     VkDescriptorSetLayout descriptors{};
     VkPipelineLayout layout{};
     VkRenderPass hdrPass{}, outputPass{};
-    VkPipeline scene{}, grid{}, particles{}, post{}, density{}, update{};
+    VkPipeline scene{}, landscape{}, grid{}, particles{}, post{}, density{}, update{};
     VkSampler sampler{}, globeSampler{};
     std::array<VkImageView,2> hdrChain{};
     std::array<Target,2> radiance{};
     bool temporal = false, historyValid = false;
-    Frame previousFrame{};
-    Target globe, relief, environment, daily;
+    UniformFrame previousFrame{};
+    Target globe, relief, environment, daily, meteorology, sites;
     uint32_t mipCount{};
     std::vector<Target> targets;
     std::array<Flight,2> flights{};
@@ -141,7 +141,7 @@ void Renderer::Impl::selectDevice(ANativeWindow* window) {
         VkPhysicalDeviceProperties properties;
         vkGetPhysicalDeviceProperties(d,&properties);
         if (properties.apiVersion < VK_API_VERSION_1_1 ||
-            properties.limits.maxUniformBufferRange < sizeof(Frame)) continue;
+            properties.limits.maxUniformBufferRange < sizeof(UniformFrame)) continue;
         vkGetPhysicalDeviceQueueFamilyProperties(d,&count,nullptr);
         std::vector<VkQueueFamilyProperties> props(count);
         vkGetPhysicalDeviceQueueFamilyProperties(d,&count,props.data());
@@ -494,6 +494,7 @@ void Renderer::Impl::upload(Reader& reader) {
         const size_t size=width*width/2;
         pixels.assign(4*size,0);
         for(size_t channel=0;channel<4;++channel){
+            if(!names[channel])continue;
             auto bytes=reader(names[channel]);
             if(bytes.size()!=size)throw std::runtime_error("Invalid environmental raster dimensions");
             for(size_t i=0;i<size;++i)pixels[4*i+channel]=bytes[i];
@@ -501,10 +502,16 @@ void Renderer::Impl::upload(Reader& reader) {
         sendMap(image,{width,width/2},VK_FORMAT_R8G8B8A8_UNORM,levels);
     };
     layers(relief,2048,{"earth.height","moon.height","mars.height","clouds.map"},12);
-    layers(environment,1024,{"cmb.map","oceans.map","vegetation.map","fauna.map"},11);
+    layers(environment,1024,{"plates.map","oceans.map","vegetation.map","fauna.map"},11);
     pixels=reader("cloud-days.rgba");
     if(pixels.size()!=1024*512*4)throw std::runtime_error("Invalid MODIS sequence");
     sendMap(daily,{1024,512},VK_FORMAT_R8G8B8A8_UNORM,11);
+    pixels=reader("weather.rgba");
+    if(pixels.size()!=512*256*4)throw std::runtime_error("Invalid meteorology map");
+    sendMap(meteorology,{512,256},VK_FORMAT_R8G8B8A8_UNORM,10);
+    pixels=reader("sites.rgba");
+    if(pixels.size()!=512*512*4)throw std::runtime_error("Invalid SRTM tiles");
+    sendMap(sites,{512,512},VK_FORMAT_R8G8B8A8_UNORM,1);
 
 }
 
@@ -550,13 +557,13 @@ void Renderer::Impl::setupDescriptors() {
     constexpr auto ubo = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     constexpr auto ssbo = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     constexpr auto tex = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorType types[]{ubo,ssbo,ssbo,tex,tex,ssbo,tex,ubo,tex,tex,tex};
-    VkDescriptorSetLayoutBinding bindings[11]{};
-    for (uint32_t i=0;i<11;++i)
+    const VkDescriptorType types[]{ubo,ssbo,ssbo,tex,tex,ssbo,tex,ubo,tex,tex,tex,ssbo,tex,tex};
+    VkDescriptorSetLayoutBinding bindings[14]{};
+    for (uint32_t i=0;i<14;++i)
         bindings[i] = {i,types[i],1,VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT |
                                       VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
     VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    ci.bindingCount = 11;
+    ci.bindingCount = 14;
     ci.pBindings = bindings;
     VK_TRY(vkCreateDescriptorSetLayout(device,&ci,nullptr,&descriptors));
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -564,7 +571,7 @@ void Renderer::Impl::setupDescriptors() {
     li.pSetLayouts = &descriptors;
     VK_TRY(vkCreatePipelineLayout(device,&li,nullptr,&layout));
     constexpr uint32_t n = 2;
-    VkDescriptorPoolSize sizes[]{{ubo,2*n},{ssbo,3*n},{tex,6*n}};
+    VkDescriptorPoolSize sizes[]{{ubo,2*n},{ssbo,4*n},{tex,8*n}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.poolSizeCount = 3;
     pi.pPoolSizes = sizes;
@@ -584,11 +591,11 @@ void Renderer::Impl::setupDescriptors() {
         ai.pSetLayouts = &descriptors;
         ai.descriptorSetCount = 1;
         VK_TRY(vkAllocateDescriptorSets(device,&ai,&f.set));
-        const Buffer* buffers[] = {&f.uniform,&state,&pressure,nullptr,nullptr,&stars,nullptr,&f.previous,nullptr,nullptr,nullptr};
-        for (uint32_t i : {0,1,2,4,5,7,8,9,10}) {
+        const Buffer* buffers[] = {&f.uniform,&state,&pressure,nullptr,nullptr,&stars,nullptr,&f.previous,nullptr,nullptr,nullptr,&f.water,nullptr,nullptr};
+        for (uint32_t i : {0,1,2,4,5,7,8,9,10,11,12,13}) {
             VkDescriptorBufferInfo buf{};
             if (buffers[i]) buf = {buffers[i]->handle,0,buffers[i]->size};
-            VkDescriptorImageInfo img{globeSampler,i==10?daily.view:i==9?environment.view:i==8?relief.view:globe.view,sampledLayout};
+            VkDescriptorImageInfo img{globeSampler,i==13?sites.view:i==12?meteorology.view:i==10?daily.view:i==9?environment.view:i==8?relief.view:globe.view,sampledLayout};
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             write.dstSet = f.set;
             write.dstBinding = i;
@@ -666,6 +673,7 @@ void Renderer::Impl::pipelines(Reader& reader) {
         compute(density,"density.comp.spv");
         compute(update,"particles.comp.spv");
         graphics(scene,hdrPass,"fullscreen.vert.spv","scene.frag.spv");
+        graphics(landscape,hdrPass,"fullscreen.vert.spv","landscape.frag.spv");
         graphics(grid,hdrPass,"grid.vert.spv","grid.frag.spv",true);
         graphics(particles,hdrPass,"particles.vert.spv","particles.frag.spv",true);
         graphics(post,outputPass,"fullscreen.vert.spv","post.frag.spv");
@@ -699,8 +707,9 @@ void Renderer::Impl::init(ANativeWindow* window, Reader& reader, uint32_t w, uin
         VK_TRY(vkCreateFence(device,&fi,nullptr,&f.fence));
         VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VK_TRY(vkCreateSemaphore(device,&si,nullptr,&f.acquired));
-        allocate(f.uniform,sizeof(Frame),VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,write);
-        allocate(f.previous,sizeof(Frame),VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,write);
+        allocate(f.uniform,sizeof(UniformFrame),VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,write);
+        allocate(f.previous,sizeof(UniformFrame),VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,write);
+        allocate(f.water,sizeof(WaterGrid),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT,write);
         allocate(f.indirect,sizeof(VkDrawIndirectCommand),VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,write);
     }
     constexpr auto simulation = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT
@@ -724,7 +733,7 @@ Renderer::Impl::~Impl() {
     if (device) {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device,commandPool,nullptr);
-        for (auto p : {scene,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
+        for (auto p : {scene,landscape,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
         vkDestroyPipelineLayout(device,layout,nullptr);
         vkDestroyDescriptorPool(device,pool,nullptr);
         vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
@@ -732,7 +741,7 @@ Renderer::Impl::~Impl() {
         vkDestroySampler(device,globeSampler,nullptr);
         for (auto v : hdrChain) vkDestroyImageView(device,v,nullptr);
         for (auto& image : radiance) release(image);
-        release(globe); release(relief); release(environment); release(daily);
+        release(globe); release(relief); release(environment); release(daily); release(meteorology); release(sites);
         for (auto& t : targets) release(t);
         vkDestroyRenderPass(device,hdrPass,nullptr);
         vkDestroyRenderPass(device,outputPass,nullptr);
@@ -741,6 +750,7 @@ Renderer::Impl::~Impl() {
             vkDestroyFence(device,f.fence,nullptr);
             if (f.uniform.handle) vmaDestroyBuffer(allocator,f.uniform.handle,f.uniform.allocation);
             if (f.previous.handle) vmaDestroyBuffer(allocator,f.previous.handle,f.previous.allocation);
+            if (f.water.handle) vmaDestroyBuffer(allocator,f.water.handle,f.water.allocation);
             if (f.indirect.handle) vmaDestroyBuffer(allocator,f.indirect.handle,f.indirect.allocation);
         }
         for (auto b : {state,pressure,stars,staging,gridIndices})
@@ -761,13 +771,18 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
     VK_TRY(vkBeginCommandBuffer(cmd,&bi));
     if (commandUploads) {
         VkDrawIndirectCommand draw{6,frame.counts[0]+frame.counts[1],0,0};
-        vkCmdUpdateBuffer(cmd,flight.uniform.handle,0,sizeof frame,&frame);
+        if(frame.water){
+            auto* bytes=reinterpret_cast<const uint8_t*>(frame.water);
+            for(size_t offset=0;offset<sizeof(WaterGrid);offset+=65536)
+                vkCmdUpdateBuffer(cmd,flight.water.handle,offset,std::min<size_t>(65536,sizeof(WaterGrid)-offset),bytes+offset);
+        }
+        vkCmdUpdateBuffer(cmd,flight.uniform.handle,0,sizeof(UniformFrame),&frame);
         vkCmdUpdateBuffer(cmd,flight.previous.handle,0,sizeof previousFrame,&previousFrame);
         vkCmdUpdateBuffer(cmd,flight.indirect.handle,0,sizeof draw,&draw);
         dependency(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
-                   VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
+                   VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
     }
     const uint32_t current = temporal ? serial%2 : 0;
     auto& hdr = radiance[current];
@@ -806,7 +821,7 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
         vkCmdSetScissor(cmd,0,1,&info.renderArea);
     };
     begin(hdrPass,hdr.fb,internal);
-    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,scene);
+    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.water?landscape:scene);
     vkCmdDraw(cmd,3,1,0,0);
     if (frame.counts[2]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,grid);
@@ -848,11 +863,16 @@ bool Renderer::Impl::draw(const Frame& given, float scale) {
     frame.screen[0] = float(internal.width);
     frame.screen[1] = float(internal.height);
     frame.counts[0] = std::min(frame.counts[0],maxParticles);
-    frame.counts[1] = std::min(frame.counts[1],loadedStars);
+    uint32_t firstStar=std::min(loadedStars,uint32_t(frame.geoView[3]));
+    frame.counts[1] = std::min(frame.counts[1],loadedStars-firstStar);
     if (!serial) frame.state[1] = 1;
     if (!historyValid || frame.state[1]) previousFrame.screen[0] = 0;
     if (!commandUploads) {
-        std::memcpy(flight.uniform.mapped,&frame,sizeof frame);
+        if(frame.water){
+            std::memcpy(flight.water.mapped,frame.water,sizeof(WaterGrid));
+            VK_TRY(vmaFlushAllocation(allocator,flight.water.allocation,0,VK_WHOLE_SIZE));
+        }
+        std::memcpy(flight.uniform.mapped,&frame,sizeof(UniformFrame));
         std::memcpy(flight.previous.mapped,&previousFrame,sizeof previousFrame);
         VK_TRY(vmaFlushAllocation(allocator,flight.previous.allocation,0,VK_WHOLE_SIZE));
         VkDrawIndirectCommand draw{6,frame.counts[0]+frame.counts[1],0,0};

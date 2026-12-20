@@ -56,6 +56,23 @@ float terrainField(vec3 p,int kind,vec3 key,float footprint){
             value=kind==4?sampleBytes.r:kind==10?sampleBytes.g:sampleBytes.b;
         }
         h=kind==5?(value-72.)/183.:(value-128.)/128.;
+        if(kind==4 && footprint<.0006){
+            // atan is substantially more accurate than asin on some GPUs.
+            vec2 geo=vec2(-atan(p.z,p.x),-atan(p.y,length(p.xz)))*(360./TAU);
+            bool west=geo.x<0.;
+            vec2 tile=geo-(west?vec2(-122.,-37.):vec2(86.,-28.));
+            float edge=.5-max(abs(tile.x-.5),abs(tile.y-.5));
+            if(edge>0.){
+                vec4 high,low;
+                if(west){high=textureGather(siteMap,tile,2);low=textureGather(siteMap,tile,3);}
+                else {high=textureGather(siteMap,tile,0);low=textureGather(siteMap,tile,1);}
+                vec4 samples=high*65280.+low*255.-12000.;
+                vec2 w=fract(tile*512.-.5);
+                vec2 rows=mix(samples.wx,samples.zy,w.x);
+                float blend=smoothstep(.002,.044,edge)*(1.-smoothstep(.00007,.0006,footprint));
+                h=mix(h,mix(rows.x,rows.y,w.y)/11264.,blend);
+            }
+        }
         rough=kind==4?.035*smoothstep(0.,.07,h):.082;
     }else{
         float plate=noise3(p*2.95+key);
@@ -88,6 +105,20 @@ float terrainField(vec3 p,int kind,vec3 key,float footprint){
                 micro+=.0023*(noise3(p*3921.+key.zxy+crag)-.5)*(1.-smoothstep(.00004,.0002,footprint));
         }
         h+=rough*micro;
+    }
+    // Ridged octaves from ~420 m to ~9 m on Earth. Limit amplitudes
+    // at the waterline and band-limit each octave before shading normals.
+    if(footprint<.00004 && (kind!=4||h>.00002)){
+        vec3 q=p*15343.+key;
+        float amplitude=kind==4?mix(.00037,.004,smoothstep(.01,.38,h)):.0025;
+        float wavelength=.00004;
+        for(int j=0;j<4;j++){
+            if(footprint>=wavelength)break;
+            float ridge=.32-abs(2.*noise3(q)-1.);
+            h+=ridge*amplitude*(1.-smoothstep(.18,1.,footprint/wavelength));
+            q=3.62*(q.yzx-.6666667*dot(q,vec3(1.)));
+            wavelength*=.276; amplitude*=.31;
+        }
     }
     return clamp(h,-1.,1.);
 }
@@ -129,11 +160,16 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     if(outer<0.)return false;
     float entry=max(-mid,-sqrt(outer));
     float inner=sq(1.-(wet?0.:height))-b2;
-    float exitT=inner>0.?-sqrt(inner):sqrt(outer);
+    // Looking uphill from inside the shell, the chord of the
+    // sea-level sphere can lie entirely behind the observer.
+    float exitT=inner>0.&&mid>0.?-sqrt(inner):sqrt(outer);
     if(exitT<entry)return false;
-    bool grazing=meanChord<.28;
+    bool detailed=f.geo.x>=11.&&eyeRadius<1.003;
+    bool grazing=meanChord<.28||detailed;
+    if(detailed)footprint=.0000015;
     int profile=int(min(f.state.w,2u));
     int samples=6+profile*4;
+    if(detailed)samples+=18+profile*8;
     float above=0.,below=0.;
     float t=grazing?entry:clamp(-meanChord,entry,exitT);
     float lower=entry,upper=exitT;
@@ -145,7 +181,7 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     // Near the limb a simple radial lookup misses peaks. Search front to
     // back, then refine the first crossing. Steeper rays converge directly
     // by projecting onto successive displaced spheres within a bracket.
-    int limit=grazing?samples+5:4+profile;
+    int limit=grazing?samples+7:4+profile;
     for(int j=0;j<limit;j++){
         vec3 point=closest+t*rd;
         float radius=length(point);
@@ -161,11 +197,16 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
             if(!bracket){
                 if(t>=exitT)break;
                 float u=min(float(j+1)/float(samples),1.);
-                if(eyeRadius<1.025)u*=u;
+                if(detailed){
+                    // Consistent sample distances across the horizon. Intersect
+                    // outgoing rays with the outer shell before terminating.
+                    t=min(exitT,entry+.00011*(exp2(11.*u)-1.));
+                    continue;
+                }else if(eyeRadius<1.025)u*=u;
                 t=mix(entry,exitT,u);
                 continue;
             }
-            if(++refinements>=4 || j+1==limit)break;
+            if(++refinements>=(detailed?6:4) || j+1==limit)break;
             t=mix(lower,upper,clamp(above/max(1.e-10,above+below),.04,.96));
         }else{
             if(j+1==limit)break;
@@ -173,7 +214,9 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
             t=guess<lower || guess>upper ? .5*(lower+upper) : guess;
         }
     }
-    if(grazing&&!bracket)return false;
+    // An outgoing ray that never entered the terrain must remain sky.
+    // A radial estimate alone is insufficient above the local horizon.
+    if(!bracket&&(grazing||mid<=0.))return false;
     hit=mid+t;
     if(hit<=0.)return false;
     normal=geometric;
@@ -188,8 +231,8 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     if(lod<=0. || sea>=1.)return true;
     vec3 east=normalize(cross(abs(local.y)<.96?vec3(0.,1.,0.):vec3(1.,0.,0.),local));
     vec3 north=cross(local,east);
-    float e=clamp(.72*footprint,.000033,.022);
-    if(kind==4||kind==5||kind==10)e=max(e,.00048);
+    float e=clamp(.72*footprint,.0000015,.022);
+    if(kind==5||kind==10)e=max(e,.000012);
     vec2 grad=vec2(0.);
     bool centred=profile==2 && footprint<.004;
     int taps=centred?4:2;

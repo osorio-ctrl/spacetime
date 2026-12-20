@@ -1,8 +1,93 @@
 #include "world.hpp"
 #include <cassert>
+#include <cstring>
+#include <memory>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+
+namespace {
+void driftPose(const Frame& f,int epoch){
+    assert(f.geo[0]==10 && std::abs(f.geoView[2]-epoch)<1.e-4);
+    for(int i=0;i<8;++i){
+        const auto& block=geography::blocks[i];
+        const float* q=f.rotors[i];
+        // The shader stores the inverse map from the displayed globe to the
+        // current geography. Check both the rotation and the resulting location.
+        Rotation toDisplayed{q[3],{-q[0],-q[1],-q[2]}};
+        assert(std::abs(dot(toDisplayed.v,toDisplayed.v)+toDisplayed.w*toDisplayed.w-1.)<1.e-6);
+        const Vec3 present=geography::point(block.lat,block.lon);
+        const Vec3 expected=epoch<0 ? geography::point(block.oldLat,block.oldLon) :
+                            epoch>0 ? geography::point(block.newLat,block.newLon) : present;
+        assert(length(toDisplayed.apply(present)-expected)<1.e-6);
+    }
+}
+
+void regions(World& w){
+    std::ifstream map("app/src/main/assets/weather.rgba",std::ios::binary);
+    const std::vector<uint8_t> weather(std::istreambuf_iterator<char>(map),{});
+    assert(weather.size()==512*256*4);
+    const auto tick=[&](double dt=0.) {return w.step(dt,360,640);};
+    for(int i=1;i<=12;++i){
+        w.gesture(27,float(i));
+        Frame initial=tick();
+        assert(w.mode()==1 && w.anchor()==3 && initial.geo[0]==i && initial.geo[1]==0);
+        assert(initial.state[1]==1 && initial.environment[3]==0);
+        const bool water=i<=4;
+        assert((initial.water!=nullptr)==water);
+        float expected[4]{};
+        geography::meteorology(weather,geography::sites[i],expected);
+        for(int k=0;k<4;++k)assert(initial.meteo[k]==expected[k]);
+        // Frame::water is borrowed. Preserve the grid before any further step.
+        std::unique_ptr<WaterGrid> baseline;
+        if(water)baseline=std::make_unique<WaterGrid>(*initial.water);
+        else {
+            const auto r=initial.obj[3].pos[3];
+            const double ratio=i==10 ? 4.2 : 1.+geography::sites[i].height/6371000.;
+            assert(initial.counts[3]>3 && std::abs(initial.focus[3]/r-ratio)<1.e-6);
+        }
+        double day=w.epoch();
+        Frame active{};
+        for(int k=0;k<20;++k)active=tick(.1);
+        assert(std::abs(active.geo[1]-(i==3||i==4?3.:2.))<1.e-5);
+        assert(w.epoch()==day && std::isfinite(length(w.position())));
+        std::unique_ptr<WaterGrid> running;
+        if(water){
+            running=std::make_unique<WaterGrid>(*active.water);
+            assert(std::memcmp(baseline.get(),running.get(),sizeof(WaterGrid))!=0);
+        }
+        w.gesture(9);
+        auto paused=tick(.1);
+        assert(paused.geo[1]==active.geo[1] && paused.environment[0]==active.environment[0]);
+        if(water)assert(std::memcmp(running.get(),paused.water,sizeof(WaterGrid))==0);
+        w.gesture(1,.16f,-.08f);
+        if(water)w.gesture(3,.52f);
+        auto adjusted=tick(.1);
+        assert(adjusted.geo[2]==-.16f && adjusted.geo[3]==.08f);
+        assert(adjusted.geo[1]==paused.geo[1] && (!water || adjusted.geoView[0]<1));
+        if(water)assert(std::memcmp(running.get(),adjusted.water,sizeof(WaterGrid))==0);
+        w.gesture(9);
+        assert(tick(.1).geo[1]>paused.geo[1]);
+        w.gesture(10);
+        auto reset=tick();
+        assert(reset.state[1]==1 && reset.geo[0]==i && reset.geo[1]==0 &&
+               reset.geo[2]==0 && reset.geo[3]==0 && reset.geoView[0]==1);
+        if(water)assert(std::memcmp(baseline.get(),reset.water,sizeof(WaterGrid))==0);
+        if(i==10){
+            driftPose(reset,-250);
+            Frame drift{};
+            for(int n=0;n<250;++n)drift=tick(.1);
+            driftPose(drift,0);
+            for(int n=0;n<250;++n)drift=tick(.1);
+            driftPose(drift,250);
+            driftPose(tick(.1),250);
+        }
+    }
+    w.gesture(22);
+    const auto released=tick();
+    assert(released.geo[0]==0 && !released.water && w.anchor()==-1);
+}
+}
 
 int main(){
     World w;
@@ -60,8 +145,31 @@ int main(){
     assert(frame().surface[0][0]!=first.surface[0][0]);
     w.gesture(17,-1);
     assert(first.surface[0][0]==frame().surface[0][0]);
-    w.gesture(23); assert(frame().environment[3]==1);
-    w.gesture(23); assert(frame().environment[3]==0);
+    constexpr double distances[]={0,5.e4,1.48e6,5.2e7,2.1e9,1.4e10};
+    for(int scale=1;scale<=5;++scale){
+        w.gesture(23,float(scale));
+        auto sky=frame();
+        assert(w.mode()==2 && w.anchor()==-1 && sky.environment[3]==scale);
+        assert(std::abs(sky.focus[3]/distances[scale]-1.)<1.e-6);
+        Vec3 pivot{};
+        assert(sky.geoView[3]+sky.counts[1]<=w.catalog.stars.size());
+        if(scale==5)assert(!sky.counts[0]&&!sky.counts[1]);
+        if(sky.geoView[3]>0){
+            assert(size_t(sky.geoView[3])==w.catalog.gaiaCount);
+            for(size_t j=0;j<w.catalog.gaiaCount;++j){
+                auto s=w.catalog.stars[j];
+                Vec3 relative=Vec3{s.x,s.y,s.z}-w.position();
+                assert(s.lum/dot(relative,relative)<4.e-7);
+            }
+        }
+        if(scale==1)pivot=w.catalog.atlas.at(0).p;
+        if(scale==2)pivot=(w.catalog.atlas.at(0).p+w.catalog.atlas.at(1).p)*.5;
+        if(scale==3)pivot=w.catalog.atlas.at(7).p;
+        assert(std::abs(length(w.position()-pivot)/distances[scale]-1.)<1.e-10);
+        visit(7);
+        assert(frame().environment[3]==scale);
+    }
+    regions(w);
     for(int i=1;i<=4;i++){
         w.gesture(21);
         auto f=w.step(.016,360,640);
@@ -76,13 +184,19 @@ int main(){
     w.gesture(25);
     assert(frame().focus[3]>4*horizon.obj[3].pos[3]);
     w.gesture(20); assert(frame().environment[1]==0);
-    w.gesture(24,2);assert(frame().surface[3][2]==2);
-    w.gesture(24,2);assert(frame().surface[3][2]==0);
+    for(int layer=1;layer<=4;++layer){
+        w.gesture(24,float(layer));
+        auto map=frame();
+        assert(map.surface[3][2]==layer && map.geo[0]==0 && !map.water);
+        assert(w.mode()==1 && w.anchor()==3 && map.state[1]);
+        w.gesture(24,float(layer));
+        assert(frame().surface[3][2]==0);
+    }
     w.gesture(9);auto f=frame();assert(f.environment[0]==w.step(.07,360,640).environment[0]);
     w.gesture(22);assert(w.anchor()==-1);
     w.gesture(26);assert(frame().environment[1]==2&&w.epoch()==-652.);
     for(int i=0;i<320;i++)w.step(.1,360,640);
     assert(w.epoch()==-649.);
     w.gesture(26);assert(frame().environment[1]==1);
-    std::cout<<"14 solar, 16 atlas, 22 scenes, return pose, generated travel, weather and map switches OK\n";
+    std::cout<<"14 solar, 16 atlas, 22 scenes, 5 scales, 12 regions, 4 layers, return pose, generated travel, drift, pause, reset and weather OK\n";
 }

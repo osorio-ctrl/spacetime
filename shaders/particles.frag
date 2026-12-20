@@ -20,6 +20,23 @@ void main() {
     float rr=dot(local,local);
     float gaussian=max(0.,exp2(-7.*rr)-.0078125);
     float amplitude=gaussian;
+    if(fracture.x < -1.5) {
+        // Only resolved procedural tracers need the spiral kernel. Circular
+        // central profiles cross-fade to a tilted, sheared luminous disk.
+        vec2 uv=mat2(fracture.z,-fracture.w,fracture.w,fracture.z)*local;
+        uv.y*=1.+3.2*fracture.y*fracture.y;
+        float radius=length(uv);
+        float theta=log(.10+radius)*4.6+sunlight.x*6.28;
+        vec2 spiral=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*uv;
+        float arm=exp(-spiral.y*spiral.y*89.);
+        float mottling=relief(uv*17.+fracture.y*8.);
+        float bulge=exp(-11.*radius);
+        float taper=1.-smoothstep(.55,.98,radius);
+        vec3 disk=energy*exp(-2.2*radius)*(.48+.92*arm)*(.33+1.19*mottling);
+        vec3 core=vec3(1.,.79,.51)*bulge*length(energy)*1.9;
+        light=vec4(mix(energy*gaussian,(disk+core)*taper,-fracture.x-2.),0.);
+        return;
+    }
     if(fracture.x<0.) {
         float gap=distance(gl_FragCoord.xy,fracture.yz)-fracture.w;
         amplitude*=smoothstep(-.45,.75,gap);

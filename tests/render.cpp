@@ -57,7 +57,7 @@ int main(int argc, char** argv) try {
     std::string assets="app/src/main/assets", shaders=assets, output="capture.png", sequence;
     bool explicitOutput=false;
     int stride=1, saved=0;
-    int width=540, height=960, scene=0, frames=1, warmup=1, quality=2, particles=-1;
+    int width=540, height=960, scene=0, frames=1, advance=0, warmup=1, quality=2, particles=-1;
     double dt=1./60.;
     float scale=1;
     std::vector<std::array<float,3>> gestures;
@@ -76,6 +76,7 @@ int main(int argc, char** argv) try {
         else if (arg=="--height") height=std::stoi(next());
         else if (arg=="--scene") scene=std::stoi(next());
         else if (arg=="--frames") frames=std::stoi(next());
+        else if (arg=="--advance") advance=std::stoi(next());
         else if (arg=="--warmup") warmup=std::stoi(next());
         else if (arg=="--quality") quality=std::stoi(next());
         else if (arg=="--particles") particles=std::stoi(next());
@@ -101,6 +102,9 @@ int main(int argc, char** argv) try {
     world.load(read);
     world.scene(scene);
     for (auto g : gestures) world.gesture(int(g[0]),g[1],g[2]);
+    // Advance the CPU simulation only. GPU history starts on the first draw.
+    for(int k=0;k<advance;++k)world.step(dt,width,height,quality);
+    if(advance)world.resetParticles();
     Renderer renderer(nullptr,read,width,height);
     renderer.setStars(world.catalog.stars);
     std::cerr<<"Vulkan: "<<renderer.deviceName()<<"\n";

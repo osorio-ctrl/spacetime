@@ -18,10 +18,11 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    private boolean update, formation, impact, evolution, gas, menu, terrain, archive;
+    private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        land = args != null && "yes".equals(args.getString("land"));
         archive = args != null && "yes".equals(args.getString("archive"));
         terrain = args != null && "yes".equals(args.getString("terrain"));
         menu = args != null && "yes".equals(args.getString("menu"));
@@ -200,6 +201,22 @@ public final class OrbitProbe extends Instrumentation {
         save("menu-" + shot,1500);
     }
 
+    private void landSequence() throws Exception {
+        SystemClock.sleep(30000);
+        openPage("land");
+        save("menu-land",5000);
+        choose("land-1","land-1");
+        for (int slot : new int[] {2,3,6,10}) {
+            openPage("land");
+            choose("land-" + slot,"land-" + slot);
+        }
+        openPage("atlas");
+        save("menu-scales",5000);
+        choose("cosmos-4","cosmos-4");
+        openPage("atlas");
+        choose("cosmos-5","cosmos-5");
+    }
+
     private void terrainSequence() throws Exception {
         SystemClock.sleep(30000);
         tapMenu();
@@ -257,8 +274,8 @@ public final class OrbitProbe extends Instrumentation {
         choose("weather-next","event");
         openPage("atlas");
         choose("scene-2","atlas");
-        openPage("weather");
-        choose("planck","cmb");
+        openPage("atlas");
+        choose("cosmos-5","cmb"); // Keep the legacy test_menu.sh filename.
     }
 
     private void save(String name,long delay) throws Exception {
@@ -282,6 +299,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(land){
+                landSequence();
+                report.putString("stream","Land sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(archive){
                 SystemClock.sleep(30000);

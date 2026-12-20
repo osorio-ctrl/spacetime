@@ -1,0 +1,24 @@
+scene 0 OK
+scene 1 OK
+scene 2 OK
+scene 3 OK
+scene 4 OK
+scene 5 OK
+scene 6 OK
+scene 7 OK
+scene 8 OK
+scene 9 OK
+scene 10 OK
+scene 11 OK
+scene 12 OK
+scene 13 OK
+scene 14 OK
+scene 15 OK
+scene 16 OK
+scene 17 OK
+scene 18 OK
+scene 19 OK
+scene 20 OK
+scene 21 OK
+12 geographic views, 4 Earth overlays, weather, virtual systems and 5 cosmic tours rendered
+VMA bytes low 83133088 high 83788448

@@ -115,7 +115,10 @@ Particle galaxy(vec3 u,vec3 w) {
     vec3 side=normalize(cross(pole,centre));
     float r=380.+14800.*u.z;
     float theta=4.18*log(r/8000.)+1.57079633*floor(4.*u.x)+.54*(w.x+w.y-1.);
-    float h=(u.y+w.z-1.)*580.;
+    theta+=.085*sin(r*.0012+2.1*theta)+.041*sin(r*.0025-theta);
+    float thickness=580.+1100.*exp(-r*r*1.2e-7);
+    if(fract(u.x*4.)<.24) theta+=6.2831853*fract(4.*u.x)/.24;
+    float h=(u.y+w.z-1.)*thickness;
     vec3 x=centre*8277.+r*(centre*cos(theta)+side*sin(theta))+h*pole;
     return Particle(vec4(x,u.z),vec4(0.,0.,0.,1.));
 }
@@ -153,6 +156,8 @@ Particle nursery(vec3 u,vec3 w,float time) {
                     vec4(v,max(.0001,visible)));
 }
 
+#define COSMOS_COMPUTE
+#include "cosmos.glsl"
 #include "ejecta.glsl"
 #include "ringdust.glsl"
 #include "gasmotion.glsl"
@@ -211,7 +216,20 @@ void main() {
             p[id]=dust;
         }
     }
-    else if (f.state.x==2u) p[id]=galaxy(u,w);
+    else if (f.state.x==2u) {
+        float pc=universeDistance();
+        if(pc>=1.39e10) p[id]=inactiveGrain();
+        else {
+            float rank=uniformSample(id+70021u);
+            float blend=smoothstep(57000.,215000.,pc);
+            float weight=smoothstep(0.,clamp(.7*min(rank,1.-rank),.00001,.08),abs(rank-blend));
+            Particle a;
+            if(rank<blend) a=webTracer(id,u,w);
+            else a=galaxy(u,w);
+            a.vL.w*=weight;
+            p[id]=a;
+        }
+    }
     else if (f.state.x==3u) p[id]=nursery(u,w,f.screen.z);
     else if (f.state.x==6u || f.state.x==8u || f.state.x==11u || f.state.x==12u) p[id]=ejectRock(id,u,w);
     else if (f.state.x==4u || f.state.x==9u) p[id]=stellarDebris(id,u,w);

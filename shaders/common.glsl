@@ -26,7 +26,9 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 gas; // projectile heat, current deposition glow, mass fraction, sample count
     vec4 wake[16]; // newest first, planet-relative position and current thermal energy
     vec4 surface[32]; // stable landscape seed, temperature in K
-    vec4 environment; // weather days, climate enabled, guided event, WMAP
+    vec4 environment; // weather days, climate enabled, guided event, guided sky scale
+    vec4 geo, geoView, meteo;
+    vec4 rotors[8]; // inverse spherical plate transformations
 } f;
 // Complementary samples on opposite sides of the pixel centre. The ray
 // marcher and the rasterized mesh must use the same displaced pixel grid.

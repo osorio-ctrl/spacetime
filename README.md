@@ -2,15 +2,19 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
-**Atlas, relieve y clima** · [Vídeo de los fenómenos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/atlas/clima.mp4) · [Recorrido, capturas y mediciones](docs/atlas.md) · [Fuentes y licencias](docs/sources.md)
+**Tierra dinámica y escalas del universo** · [Vídeo del motor Vulkan](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/tierra/tierra.mp4) · [Guía, pruebas y mediciones](docs/tierra.md) · [Fuentes y licencias](docs/sources.md)
 
-Toca el botón de tres líneas de la esquina inferior izquierda. En **Sistema Solar** elige la Tierra y abre **Controles → Horizonte u órbita**. En **Clima y fondo** puedes recorrer cuatro días de nubes de MODIS, ver vegetación y registros de fauna, o visitar un fenómeno simulado. El ojo de la derecha activa la visión nocturna.
+Toca las tres líneas de la esquina inferior izquierda y abre **Tierra dinámica**. En **Terremoto y tsunami**, observa la retirada y el avance del mar alrededor de las rocas. En **Río, cascada y lago**, gira la cámara para ver la corriente desde arriba. La tormenta eléctrica contiene destellos.
 
-| Menú | Horizonte terrestre | Ciclón simulado | WMAP |
+| Tierra dinámica | Playa y oleaje | Río, cascada y lago | Red cósmica |
 | --- | --- | --- | --- |
-| ![Explorar](docs/capturas/atlas/menu-explore.png) | ![Horizonte](docs/capturas/atlas/menu-horizon.png) | ![Ciclón](docs/capturas/atlas/menu-event.png) | ![Cielo WMAP](docs/capturas/atlas/menu-cmb.png) |
+| ![Menú](docs/capturas/tierra/menu-land.png) | ![Costa](docs/capturas/tierra/menu-land-1.png) | ![Salto](docs/capturas/tierra/menu-land-2.png) | ![Filamentos](docs/capturas/tierra/menu-cosmos-4.png) |
 
-Estas capturas proceden del emulador Android. En **Nuevos mundos** se generan sistemas por dirección. En **Laboratorio → Visitar fenómeno** se ensaya un evento según el cuerpo seleccionado. **Volver al atlas** recupera la posición y la época anteriores.
+Capturas del emulador Android. En **Atlas → Escalas del universo** puedes recorrer cinco distancias desde la Vía Láctea hasta el horizonte observable. Las regiones de relleno y la radiación primordial se generan en 3D. [Cómo distinguir las observaciones de los modelos](docs/cosmos.md).
+
+**Atlas, relieve y clima** · [Vídeo de los fenómenos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/atlas/clima.mp4) · [Recorrido y capturas](docs/atlas.md)
+
+En **Sistema Solar** elige la Tierra y abre **Controles → Horizonte u órbita**. En **Clima y mapas** puedes recorrer cuatro días de nubes de MODIS, ver vegetación y registros de fauna o visitar un fenómeno simulado. El ojo de la derecha activa la visión nocturna. En **Nuevos mundos** se generan sistemas por dirección. En **Laboratorio → Visitar fenómeno** se ensaya un evento según el cuerpo seleccionado. **Volver al atlas** recupera la posición y la época anteriores.
 
 **Entrada atmosférica** · [Vídeo de Júpiter y Neptuno](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/gas.mp4) · [Gestos, modelo y pruebas](docs/gigantes.md)
 

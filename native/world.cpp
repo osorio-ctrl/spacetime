@@ -18,6 +18,16 @@ void put(float* dst,Vec3 v,double w=0) {
 }
 void World::load(Catalog::Reader reader) {
     catalog.load(reader);
+    // Conservative distance at which the entire Gaia prefix fails the
+    // shader flux test. Triangle inequality covers every viewing direction.
+    gaiaLimit=0.;
+    for(size_t i=0;i<catalog.gaiaCount;++i){
+        const Star& s=catalog.stars[i];
+        double reach=length(Vec3{s.x,s.y,s.z})+sqrt(std::max(0.f,s.lum)/4.e-7);
+        gaiaLimit=std::max(gaiaLimit,reach*1.001);
+    }
+    weatherMap=reader("weather.rgba");
+    if(weatherMap.size()!=512*256*4)throw std::runtime_error("Invalid NOAA field");
     scene(0);
 }
 const World::Entity* World::find(int key) const {
@@ -118,9 +128,10 @@ void World::scene(int id){
     int next=(id%22+22)%22;
     if((current==1||current==2)&&next!=1&&next!=2)
         saved={current,locked,tour,event,eye,pivot,drift,pan,anchorOffset,anchorVelocity,orientation,
-               distance,goal,days,animation,rate,spin,paused,generated,wmap,address,horizon,archive,biosphere};
+               distance,goal,days,animation,rate,spin,paused,generated,address,horizon,archive,biosphere,region,skyStep,regionTime,azimuth,elevation,range};
     current=next;
-    event=biosphere=impactMaterial=0; generated=wmap=horizon=archive=false;
+    event=biosphere=impactMaterial=region=skyStep=0; generated=horizon=archive=false;
+    regionTime=azimuth=elevation=0;range=1;
     climate=0;
     locked=-1; reset=true; particles=0; paused=false;rate=1;tour=-1;
     if(current==21)entry.reset(giant,approach);
@@ -221,6 +232,15 @@ void World::settle(){
     reset=true;
 }
 void World::gesture(int kind,float x,float y){
+    if(region){
+        if(kind==1||kind==2||kind==4||kind==11){
+            azimuth+=kind==11?x:-x;
+            elevation=std::clamp(elevation-y,-1.35,1.35);return;
+        }
+        if(kind==3&&hydraulic()){range=std::clamp(range*std::exp(-double(x)),.1,2.3);return;}
+        if(kind==10){gesture(27,float(region));return;}
+        if(kind==5||kind==22||kind==21||kind==24||kind==25||kind==26)gesture(15,4);
+    }
     if(kind==1||kind==2||kind==4||kind==5||kind==10||kind==11||kind==22)event=0;
     if(kind==2||kind==5||kind==10||kind==21||kind==22||kind==24)horizon=false;
     if(kind==10||kind==20||kind==21||kind==24||kind==25)archive=false;
@@ -344,7 +364,9 @@ void World::gesture(int kind,float x,float y){
         auto a=saved;
         scene(a.mode);
         days=a.days;animation=a.animation;rate=a.rate;paused=a.paused;spin=a.spin;
-        generated=a.generated;wmap=a.wmap;horizon=a.horizon;archive=a.archive;biosphere=a.biosphere;address=a.address;frontier.select(static_cast<int64_t>(address));
+        region=a.region;skyStep=a.skyStep;regionTime=a.regionTime;
+        azimuth=a.azimuth;elevation=a.elevation;range=a.range;
+        generated=a.generated;horizon=a.horizon;archive=a.archive;biosphere=a.biosphere;address=a.address;frontier.select(static_cast<int64_t>(address));
         locked=a.key;tour=a.tour;event=a.event;orientation=a.orientation;
         distance=a.distance;goal=a.goal;eye=a.eye;pivot=a.pivot;
         drift=a.drift;pan=a.pan;anchorOffset=a.offset;anchorVelocity=a.velocity;
@@ -368,9 +390,20 @@ void World::gesture(int kind,float x,float y){
         break;
     }
     case 22:release();break;
-    case 23:if(current!=2)scene(2);wmap=!wmap;reset=true;break;
+    case 23:{
+        scene(2);skyStep=std::clamp(int(x),1,5);
+        constexpr Vec3 axes[]={{},{-.77,.56,.29},{.11,.53,.84},{.34,.47,.82},{-.54,.19,.82},{-.54,.19,.82}};
+        constexpr double ranges[]={0,50000,1.48e6,5.2e7,2.1e9,1.40e10};
+        orientation=toward(normalized(axes[skyStep]));
+        release();drift={};pivot={};
+        if(skyStep==1)pivot=catalog.atlas.at(0).p;
+        if(skyStep==2)pivot=(catalog.atlas.at(0).p+catalog.atlas.at(1).p)*.5;
+        if(skyStep==3)pivot=catalog.atlas.at(7).p;
+        distance=goal=ranges[skyStep];
+        eye=pivot+orientation.apply(Z)*distance;break;
+    }
     case 24:
-        if(current!=1||locked!=3||event)gesture(15,4);
+        if(current!=1||locked!=3||event||region)gesture(15,4);
         biosphere=biosphere==int(x)?0:int(x);reset=true;break;
     case 25:{
         const Entity* b=find(locked);
@@ -392,6 +425,24 @@ void World::gesture(int kind,float x,float y){
         gesture(15,4);archive=true;weather=true;
         break;
     }
+    case 27:{
+        gesture(15,4);
+        region=std::clamp(int(x),1,12);
+        auto site=geography::sites[region];
+        if(hydraulic()){
+            if(!gridData)gridData=std::make_unique<WaterGrid>();
+            land.reset(region);
+            float m[4];geography::meteorology(weatherMap,site,m);
+            land.wind(m[1],m[2]);break;
+        }
+        const Entity* earth=find(3);
+        auto sun=Rotation::axis(X,.4091).apply(-earth->p);
+        double lightAngle=region==6?1.47:region==11||region==12?.98:.56;
+        double phase=std::atan2(-sun.z,sun.x)-site.lon*geography::radians-1.754-lightAngle;
+        days=std::clamp(days+std::remainder(phase*.99727/6.2831853-days,.99727),-9497.,9130.);
+        goal=earth->radius*(region==10?4.2:1.+site.height/6371000.);
+        settle();break;
+    }
     }
 }
 Frame World::step(double dt,int width,int height,int quality){
@@ -402,6 +453,12 @@ Frame World::step(double dt,int width,int height,int quality){
     night+=(nightTarget-night)*(-std::expm1(-dt*11.));
     double sim=paused?0.:dt*rate;
     animation+=sim;
+    if(region){
+        double elapsedGeo=std::min(.1,sim)*(region==3||region==4?1.5:1.);
+        if(!hydraulic())elapsedGeo=std::min(2.,sim);
+        regionTime+=elapsedGeo;
+        if(hydraulic())land.advance(elapsedGeo);
+    }
     if(current==1||current==2){
         solarRate=current==1?.6:.06;
         if(current==1)for(auto& b:bodies)if(b.type>=6&&b.type<=9){
@@ -410,6 +467,7 @@ Frame World::step(double dt,int width,int height,int quality){
         }
         if(event||horizon)solarRate=.002;
         if(archive)solarRate=.1;
+        if(region)solarRate=0.;
         days=std::clamp(days+sim*solarRate,-9497.,9130.);
         if(archive&&days>=-649.){days=-649.;paused=true;}
     }else if(current==13)aggregate.advance(sim);
@@ -455,6 +513,15 @@ Frame World::step(double dt,int width,int height,int quality){
             camera=orientation*Rotation::axis(X,std::max(0.,angle-.14));
         }
     }
+    if(region&&current==1&&locked==3){
+        auto site=geography::sites[region];
+        auto axis=geography::point(site.lat,site.lon);
+        orientation=Rotation::axis(X,-.4091)*Rotation::axis(Y,6.2831853*days/.99727+1.754)*toward(axis);
+        if(region==10)orientation=orientation*Rotation::axis(Y,azimuth)*Rotation::axis(X,elevation);
+        camera=orientation;
+        if(region!=10)camera=camera*Rotation::axis(Z,azimuth+(region==12?.27:0.))*
+            Rotation::axis(X,std::clamp(site.tilt*geography::radians+elevation,0.,2.7));
+    }
     Vec3 back=orientation.apply(Z);
     if(current==21&&locked==1&&(entry.remaining<.001||entry.radius<.003||length(entry.position)<.97))
         flyTo(0,3.85);
@@ -471,7 +538,7 @@ Frame World::step(double dt,int width,int height,int quality){
         if(dt>0.)anchorVelocity+=(back-oldBack)*(distance/dt);
         bool stone=(current==21&&target->key==1)||(collisionMode()&&target->key>1)||(current==13)||
                    (current==1&&(target->key==12||target->key==13||(target->type>=15&&target->type<20)));
-        goal=std::max(goal,target->radius*(stone?1.45:1.0001));
+        goal=std::max(goal,target->radius*(stone?1.45:region==12?1.000018:1.0001));
     }
     double before=distance;
     // A log-space transition keeps details stable at both AU and parsec scales.
@@ -489,7 +556,30 @@ Frame World::step(double dt,int width,int height,int quality){
     if(current==1&&length(eye)>2000.)convert(2);
     else if(current==2&&length(eye)<1200./AU&&locked<atlasId)convert(1);
     Frame f{};
-    put(f.environment,{animation*.03,archive?2.:weather?1.:0.,double(event)},current==2&&wmap?1.:0.);
+    put(f.environment,{animation*.03,archive?2.:weather?1.:0.,double(event)},skyStep);
+    put(f.geo,{double(region),region?regionTime:animation,azimuth},elevation);
+    f.geoView[0]=float(range);
+    f.geoView[1]=horizon&&weather?1.f:0.f;
+    if(region==10)geography::drift(regionTime,f);
+    if(region||horizon){
+        auto site=geography::sites[region];
+        if(!region&&current==1&&locked==3){
+            Vec3 local=Rotation::axis(Y,-6.2831853*days/.99727-1.754-spin).apply(Rotation::axis(X,.4091).apply(back));
+            site.lat=asin(std::clamp(local.y,-1.,1.))/geography::radians;
+            site.lon=atan2(-local.z,local.x)/geography::radians;
+        }
+        geography::meteorology(weatherMap,site,f.meteo);
+        if(hydraulic()){
+            land.pack(gridData->cells);land.packExtra(gridData->extra);
+            f.water=gridData.get();
+            put(f.right,X);put(f.up,Y);put(f.forward,-Z);put(f.eye,{},.50);
+            put(f.screen,{double(width),double(height),regionTime},sim);
+            put(f.params,{0.,1.,.94},elapsed);
+            f.state[0]=1;f.state[1]=reset;f.state[2]=frameNumber++;f.state[3]=quality;
+            f.eventData[3]=float(night);
+            reset=false;return f;
+        }
+    }
     put(f.eye,eye,fov);put(f.right,camera.apply(X));put(f.up,camera.apply(Y));put(f.forward,-camera.apply(Z));
     put(f.focus,-back*distance,distance);
     double clock=current==21?entry.time:current==13?aggregate.time:multiple()?binaries.time:current>=19?envelope.time:sandbox.time;
@@ -499,7 +589,16 @@ Frame World::step(double dt,int width,int height,int quality){
     f.counts[0]=(current==10||(current>=13&&current<=18)||current==20)?0:particles;
     f.counts[1]=current==1?std::min<size_t>(catalog.gaiaCount,16000):current==2?
         (length(eye)>1.e5?catalog.stars.size():catalog.gaiaCount):0;
-    f.counts[2]=grid;
+    if(current==2){
+        const double pc=length(eye);
+        if(pc>gaiaLimit){
+            f.counts[1]-=uint32_t(catalog.gaiaCount);
+            f.geoView[3]=float(catalog.gaiaCount);
+            if(pc>=1.311e10)f.counts[1]=0; // SDSS fade has completed.
+        }
+        if(pc>1.391e10)f.counts[0]=0;
+    }
+    f.counts[2]=grid&&!region;
     f.state[0]=current;f.state[1]=reset;f.state[2]=frameNumber++;f.state[3]=quality;
     reset=false;
     const bool collision=collisionMode();

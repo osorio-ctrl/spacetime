@@ -28,7 +28,7 @@ private val secondary = Color.rgb(160, 184, 205)
 private val cyan = Color.rgb(131, 225, 218)
 private val gold = Color.rgb(248, 205, 142)
 
-private enum class Mark { SUN, GALAXY, ORBIT, PLANET, CAMERA, WEATHER, BACK, CLOSE, NEXT }
+private enum class Mark { SUN, GALAXY, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
 
 /** Small stroked astronomical symbols, normalized to a 32-unit square. */
 private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context) {
@@ -77,6 +77,14 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
                 c.rotate(-25f)
                 c.drawCircle(0f, 0f, 9f, pen)
                 c.drawArc(-14f,-3.8f,14f,3.8f,-50f,280f,false,pen)
+            }
+            Mark.LAND -> {
+                c.drawLine(-12f,3f,-4f,-10f,pen)
+                c.drawLine(-4f,-10f,4f,3f,pen)
+                c.drawLine(1f,-2f,5f,-7f,pen)
+                c.drawLine(5f,-7f,12f,3f,pen)
+                c.drawLine(-10f,6f,10f,6f,pen)
+                c.drawLine(-5f,10f,5f,10f,pen)
             }
             Mark.CAMERA -> {
                 c.drawCircle(0f,0f,10f,pen)
@@ -261,6 +269,7 @@ internal class SceneMenu(
         val color = when (mark) {
             Mark.SUN -> gold
             Mark.GALAXY -> Color.rgb(160,197,250)
+            Mark.LAND -> Color.rgb(155,220,175)
             Mark.ORBIT -> Color.rgb(194,181,250)
             else -> cyan
         }
@@ -281,10 +290,11 @@ internal class SceneMenu(
         page("Explorar",root=true)
         category(Mark.SUN,"solar","Sistema Solar","Planetas, Luna y cuerpos menores",::solar)
         category(Mark.GALAXY,"atlas","Atlas","Estrellas, galaxias y exoplanetas",::atlas)
+        category(Mark.LAND,"land","Tierra dinámica","Océanos, atmósfera y relieve",::land)
         category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
         category(Mark.ORBIT,"lab","Laboratorio","Formación, impactos y fusiones",::laboratory)
         category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
-        category(Mark.WEATHER,"weather","Clima y fondo","Atmósferas y mapa de WMAP",::weather)
+        category(Mark.WEATHER,"weather","Clima y mapas","Atmósferas y registros terrestres",::weather)
     }
 
     private fun section(label: String) {
@@ -338,7 +348,10 @@ internal class SceneMenu(
     }
     private fun atlas() {
         page("Atlas")
-        choices(scene(2,"Vía Láctea"))
+        choices(scene(2,"Vista inicial del atlas"))
+        section("Escalas del universo")
+        tour("cosmos",23,1,"Vía Láctea","Grupo Local","Región de Virgo","Red cósmica",
+            "Horizonte observable")
         section("Destinos del catálogo")
         tour("atlas",16,0,"Sagitario A*","Nebulosa de Orión","Pléyades","Andrómeda",
             "Triángulo","Gran Nube de Magallanes","Pequeña Nube de Magallanes","M87",
@@ -386,8 +399,24 @@ internal class SceneMenu(
         section("Espacio-tiempo")
         choices(Destination("grid","Mostrar u ocultar la cuadrícula",6))
     }
+    private fun land() {
+        page("Tierra dinámica")
+        section("Agua y suelo")
+        tour("land",27,1,"Playa y oleaje","Río, cascada y lago","Terremoto y tsunami",
+            "Deslizamiento de tierra")
+        section("Atmósfera")
+        tour("land",27,5,"Nubes y sombras","Tormenta eléctrica","Tormenta de arena",
+            "Nieve","Niebla costera")
+        section("Relieve y continentes")
+        tour("land",27,10,"Pangea y deriva continental","Himalaya","Acantilado")
+        weatherMaps()
+    }
+    private fun weatherMaps() {
+        section("Mostrar u ocultar mapas de la Tierra")
+        choices(Destination("temperature","Temperatura",24,3f),Destination("winds","Vientos",24,4f))
+    }
     private fun weather() {
-        page("Clima y fondo")
+        page("Clima y mapas")
         section("Atmósfera simulada")
         choices(Destination("climate","Activar o desactivar el clima",20))
         choices(Destination("weather-next","Siguiente fenómeno",21))
@@ -404,7 +433,6 @@ internal class SceneMenu(
         list.addView(text("Verde indica vegetación. Ámbar indica más registros en GBIF, sin estimar poblaciones. Repite para ocultar.",13f,secondary).apply {
             setPadding(dp(8),dp(5),dp(8),dp(10))
         })
-        section("Fondo cósmico de microondas")
-        choices(Destination("planck","Mapa de WMAP · NASA",23))
+        weatherMaps()
     }
 }
