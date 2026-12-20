@@ -1,4 +1,6 @@
-# SPACETIME 0.1.4 · Impactos y luz
+# SPACETIME · Impactos y luz
+
+Las pruebas de firma locales corresponden a la versión 0.1.4. GitHub Actions asigna su propio número creciente al compilar el mismo código para el canal público. El [índice de distribución](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) indica la versión disponible.
 
 [Descargar la APK ARM64](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/Spacetime.apk) · [Ver el vídeo del motor](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/impactos.mp4) · [Firma y compatibilidad con 0.1.3](tests/impact-apk.txt)
 

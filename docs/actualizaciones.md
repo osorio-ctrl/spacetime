@@ -1,6 +1,6 @@
 # Distribución y actualizaciones
 
-La APK base funciona sin red y conserva el mismo identificador de paquete, `org.spacetime`. El repositorio de entrega contiene un APK inicial firmado en `dist`. La rama de actualizaciones necesita un repositorio accesible y una clave de firma configurada. Hay que configurar los secretos de firma en GitHub Actions para publicar las compilaciones siguientes.
+La APK base funciona sin red y conserva el mismo identificador de paquete, `org.spacetime`. El repositorio de entrega contiene un APK inicial firmado en `dist`. La rama de actualizaciones se publica mediante GitHub Actions. La compilación de distribución del repositorio oficial comprueba la identidad del firmante, la arquitectura, el identificador y el avance de versión frente al paquete inicial antes de publicar.
 
 ## Funcionamiento
 
@@ -15,7 +15,7 @@ La comprobación de autenticidad compara la firma leída por Android con la de l
 1. El destino preconfigurado es `osorio-ctrl/spacetime`. Para distribuir sin cuentas, la rama de descarga debe poder leerse sin credenciales. Si se usa otro propietario o repositorio, se debe cambiar la constante `base` de `Updates.kt` antes de compilar la primera versión de ese canal.
 2. En GitHub Actions se necesitan dos secretos de repositorio. `ST_KEYSTORE_B64` contiene el PKCS12 codificado con base64 sin saltos. `ST_STORE_PASSWORD` es su contraseña. Deben corresponder al firmante del APK inicial. Los archivos de firma se conservan aparte y nunca se añaden al repositorio, al ZIP o al historial de Git. El alias es `spacetime`. Para un canal nuevo se puede crear otro certificado con las instrucciones de [compilación](compilacion.md). Ese certificado no permite actualizar una instalación firmada con el anterior.
 3. Restringir las escrituras de `main` y los cambios de workflow a colaboradores de confianza. Habilitar Actions y permitir que el flujo escriba la rama de distribución. Las versiones iniciales son 1 y 2. Cada ejecución utiliza el número de ejecución más dos. Si se sustituye el flujo o se altera su contador, mantener la secuencia creciente.
-4. Comprobar un push de prueba en `main`, consultar el índice de la rama y reabrir una instalación de la versión anterior. Comprobar la confirmación del sistema, el cambio de `versionCode` y un arranque sin red. Queda pendiente verificar la publicación firmada mediante Actions y la instalación en el teléfono.
+4. Comprobar un push de prueba en `main`, consultar el índice de la rama y reabrir una instalación de la versión anterior. Comprobar la confirmación del sistema, el cambio de `versionCode` y un arranque sin red. Queda pendiente la instalación en un teléfono ARM64.
 
 ## Verificación reproducible local
 
@@ -52,6 +52,10 @@ python3 tools/check_upgrade.py dist/Spacetime.apk build/download/Spacetime.apk
 El propietario del repositorio puede ejecutar `tools/configure_signing.sh /ruta/privada` en una máquina con GitHub CLI autenticado, JDK y los archivos originales `spacetime.p12` y `store.pass`. Antes de transferir datos, la herramienta comprueba el propietario, el acceso al almacenamiento de secretos y la huella del certificado de distribución. Usa la API de secretos cifrados de GitHub Actions. No se debe subir el directorio privado al repositorio ni convertir la contraseña en una variable pública. Conviene proteger la rama de distribución y revisar los cambios en el flujo antes de permitir su ejecución con claves de firma.
 
 La [ejecución de GitHub Actions del primer flujo corregido](https://github.com/osorio-ctrl/spacetime/actions/runs/50683610724) se activó mediante push. Superó las pruebas de CPU, compilación y pruebas locales de Kotlin. El paso de publicación se omitió al faltar los dos secretos. La integración de GitHub devolvió HTTP 403 al consultar la clave pública de cifrado de secretos, por lo que las credenciales de firma quedaron únicamente bajo control local.
+
+## Firma de la compilación de impactos
+
+Se generó la APK 0.1.4 localmente y se verificó la [compatibilidad con la 0.1.3](tests/impact-apk.txt). En el [ensayo de Actions](https://github.com/osorio-ctrl/spacetime/actions/runs/50687570837) estaban disponibles los dos secretos, pero el valor de `ST_KEYSTORE_B64` era demasiado corto. La compilación se detuvo sin sustituir el canal existente. El decodificador admite espacios y saltos de línea, y rechaza entradas incompletas antes de invocar Gradle. Para corregir un secreto hay que guardar el contenido completo del archivo correspondiente en el campo de valor, sin el nombre ni la ruta, y volver a ejecutar Android ARM64 sobre `main`.
 
 ## Instalación interactiva comprobada en emulación
 

@@ -2,7 +2,7 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
-**Impactos y luz · 0.1.4** — [Vídeo de cuatro experimentos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/impactos.mp4) · [Resultados y capturas de Android](docs/impactos.md)
+**Impactos y luz** — [Vídeo de cuatro experimentos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/impactos.mp4) · [Resultados y capturas de Android](docs/impactos.md)
 
 Desde el agujero negro, desliza tres dedos a la derecha una vez para ver la órbita de hielo y fuego, dos para ver la supernova, tres para el asteroide y cinco para el choque entre planetas. Cada deslizamiento cambia una escena. Toca el ojo de la esquina inferior derecha para explorar el lado oscuro.
 
@@ -79,7 +79,7 @@ tools/test_cpu.sh
 ./gradlew :app:testDebugUnitTest
 ```
 
-La APK inicial 0.1.1 está en [dist/Spacetime.apk](dist/Spacetime.apk?raw=1). El enlace de cabecera entrega la versión más reciente de la rama `updates`. Para instalarla, Android puede solicitar permiso para la fuente del archivo. La instalación y las actualizaciones usan el instalador del sistema. El flujo para cada push a `main` está incluido. **Para publicar las siguientes versiones automáticamente falta configurar la firma en GitHub Actions.**
+La APK inicial 0.1.1 está en [dist/Spacetime.apk](dist/Spacetime.apk?raw=1). El enlace de cabecera entrega la versión más reciente de la rama `updates`. Para instalarla, Android puede solicitar permiso para la fuente del archivo. La instalación y las actualizaciones usan el instalador del sistema. Cada envío a `main` activa [Android ARM64](https://github.com/osorio-ctrl/spacetime/actions/workflows/android.yml). Una vez superadas las pruebas y verificada la firma, GitHub Actions publica una nueva APK. Al volver al primer plano, la app consulta el canal con un límite de una consulta correcta por hora durante el mismo proceso.
 
 - [Compilación, firma y medición en Android](docs/compilacion.md)
 - [Distribución continua y controles del actualizador](docs/actualizaciones.md)

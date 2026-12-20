@@ -2,7 +2,7 @@
 
 ## Hilos y datos
 
-La actividad inmersiva crea un `SurfaceView` sin controles. Envía gestos a la cola de un `HandlerThread` dedicado a la simulación y el renderizado. Cada fotograma usa `Choreographer` y presentación FIFO. La lectura y la descompresión inicial de los recursos se ejecutan en ese hilo de trabajo. El arranque puede mostrar negro hasta que se crean las tuberías de Vulkan. Las descargas de actualizaciones tienen un ejecutor independiente. El cálculo de presión y partículas reside en la GPU.
+La actividad inmersiva crea un `SurfaceView` y superpone un único control, el ojo que activa la visión nocturna. Envía gestos a la cola de un `HandlerThread` dedicado a la simulación y el renderizado. Cada fotograma usa `Choreographer` y presentación FIFO. La lectura y la descompresión inicial de los recursos se ejecutan en ese hilo de trabajo. El arranque puede mostrar negro hasta que se crean las tuberías de Vulkan. Las descargas de actualizaciones tienen un ejecutor independiente. El cálculo de presión y partículas reside en la GPU.
 
 En CPU, `Catalog` y `physics::Sandbox` mantienen estados separados. `World` adapta esos estados a entidades con clave estable, posición, velocidad, masa, radio y tipo. Construye un bloque de cámara y hasta 32 cuerpos destacados para el shader por píxel. Los puntos de catálogos viajan por un búfer de almacenamiento independiente. No se ha implantado un ECS general con consultas de componentes.
 
