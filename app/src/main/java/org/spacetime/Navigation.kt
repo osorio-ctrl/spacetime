@@ -75,7 +75,12 @@ internal class Navigation(private val view: View, val send: (Int,Float,Float)->U
                         send(7,if (cx<startX) 1f else -1f,0f)
                         consumed=true
                     } else if (abs(cy-startY)>abs(cx-startX)) send(8,-dy/unit*7f,0f)
-                    4 -> send(11,dx/w*6.28f,0f)
+                    4 -> if (abs(cy-startY)>abs(cx-startX)) {
+                        if (abs(cy-startY)>unit*.12f) {
+                            send(12,if (cy<startY) 1f else -1f,0f)
+                            consumed=true
+                        }
+                    } else send(11,dx/w*6.28f,0f)
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {

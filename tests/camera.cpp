@@ -59,6 +59,24 @@ void rotate(World& w) {
     check(length(origin-w.position())>1, "free translation");
 }
 
+void formation(World& w) {
+    w.scene(1);
+    double epoch=w.epoch();
+    w.gesture(12,1);
+    Frame initial=tick(w);
+    check(w.mode()==3 && w.anchor()==0 && initial.counts[3]==1,"formation shortcut");
+    Frame final=tick(w,1650);
+    check(final.counts[3]==9 && w.epoch()==epoch,"eight embryos and isolated ephemeris");
+    w.gesture(9);
+    auto paused=tick(w,90);
+    check(paused.screen[2]==final.screen[2],"paused disk");
+    w.gesture(10);
+    check(tick(w).counts[3]==1 && w.mode()==3,"restart disk");
+    w.gesture(12,-1);
+    check(tick(w).state[0]==0 && w.anchor()==0,"tidal shortcut");
+    std::cout<<"disk navigation: 8 visible cores, pause, reset, shortcuts, unchanged epoch\n";
+}
+
 void planet(World& w) {
     w.scene(1);
     const Frame f=tick(w);
@@ -167,6 +185,7 @@ int main(int argc, char** argv) {
         return std::vector<uint8_t>(std::istreambuf_iterator<char>(data),{});
     });
     rotate(world);
+    formation(world);
     planet(world);
     scales(world);
 }

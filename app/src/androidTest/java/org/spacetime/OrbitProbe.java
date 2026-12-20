@@ -16,9 +16,11 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    private boolean update;
+    private boolean update, formation;
+    private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        formation = args != null && "yes".equals(args.getString("formation"));
         update = args != null && "yes".equals(args.getString("update"));
         start();
     }
@@ -34,7 +36,7 @@ public final class OrbitProbe extends Instrumentation {
                 props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
                 pts[i] = new MotionEvent.PointerCoords();
                 pts[i].x = view.getWidth()*(center + i*span);
-                pts[i].y = view.getHeight()*.5f;
+                pts[i].y = view.getHeight()*pointerY;
                 pts[i].size = .1f;
                 pts[i].pressure = 1;
             }
@@ -52,6 +54,16 @@ public final class OrbitProbe extends Instrumentation {
         if(pause>0)SystemClock.sleep(pause);
         for(int i=n-1;i>0;i--)event(i+1,MotionEvent.ACTION_POINTER_UP|(i<<8),.4f+dx,span);
         event(1,MotionEvent.ACTION_UP,.4f+dx,span);
+    }
+    private void fourFingerSwipe(float endY) {
+        pointerY=.5f;
+        event(1,MotionEvent.ACTION_DOWN,.2f,.18f);
+        for(int i=1;i<4;i++) event(i+1,MotionEvent.ACTION_POINTER_DOWN|(i<<8),.2f,.18f);
+        pointerY=endY;
+        event(4,MotionEvent.ACTION_MOVE,.2f,.18f);
+        for(int i=3;i>0;i--) event(i+1,MotionEvent.ACTION_POINTER_UP|(i<<8),.2f,.18f);
+        event(1,MotionEvent.ACTION_UP,.2f,.18f);
+        pointerY=.5f;
     }
     private void save(String name,long delay) throws Exception {
         SystemClock.sleep(delay);
@@ -74,6 +86,17 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if (formation) {
+                SystemClock.sleep(19000);
+                fourFingerSwipe(.27f);
+                save("cloud",6500);
+                for(int i=1;i<=7;i++) save("formation"+i,14000);
+                fourFingerSwipe(.77f);
+                save("return",6500);
+                report.putString("stream","Formation sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             save("initial",22000);
             gesture(2,0,.15f,850);

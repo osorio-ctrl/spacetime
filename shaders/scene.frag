@@ -370,11 +370,14 @@ float saturnRing(float radius){
     return bounds*cassini*(.42+.32*noise3(vec3(radius*55.))+.09*sin(radius*280.));
 }
 
+#include "nursery.glsl"
+
 void main(){
     vec3 ray=viewRay(screenUV);
     float pixel=2.*f.eye.w/f.screen.y;
     // TDE integrates the background along the bent ray from body zero.
     vec3 color=f.state.x==0u&&f.counts.w>0u?vec3(0.):background(ray,pixel);
+    if(f.state.x==3u)color=youngDisk(color*.42,ray);
     float nearest=1e30;
     for(uint i=0u;i<f.counts.w;i++){
         vec4 body=f.obj[i].pos;
@@ -417,7 +420,7 @@ void main(){
         }
         bool solar=f.state.x==1u;
         bool star=kind==1 || (!solar&&kind==3);
-        bool saturn=solar&&kind==7;
+        bool saturn=(solar||f.state.x==3u)&&kind==7;
         float stretch=0.;
         vec3 axis=vec3(0.,1.,0.);
         if(star&&f.state.x==0u){
@@ -430,7 +433,10 @@ void main(){
         if(star){
             float width=max(radius,1.01*dx);
             float halo=exp(-2.*max(0.,miss/width-1.));
-            color+=vec3(1.,.60,.31)*halo*min(1.,radius/dx+.36)*.34;
+            if(f.state.x==3u){
+                float glow=.02+.18*ignition()+.70*flashStrength();
+                color+=vec3(1.,.65,.34)*glow*(halo+.16*exp(-.56*miss/width));
+            }else color+=vec3(1.,.60,.31)*halo*min(1.,radius/dx+.36)*.34;
             if(solar){
                 // Camera glare preserves an unresolved solar disk. It does
                 // not change the physical radius used by intersection tests.
@@ -467,9 +473,17 @@ void main(){
                 if(f.state.x==4u) kelvin=i==0u?4100.:9200.;
                 color=photosphere(n,sat(-dot(n,ray)),info.z,kelvin);
                 if(solar)color*=1.+6.*(1.-smoothstep(1.,16.,radius/dx));
+                if(f.state.x==3u){
+                    vec3 cold=vec3(.123,.048,.021);
+                    color*=mix(cold,vec3(1.14,.93,.68),ignition())*(1.+2.5*flashStrength());
+                }
                 if(kind==3)color=color.bgr*2.;
             } else {
                 color=planet(n,ray,sun,kind,info.z,dx/radius,hit);
+                if(f.state.x==3u){
+                    // Skylight scattered from the surrounding dust on the night side.
+                    color+=vec3(.023,.029,.041)*(.36+.64*max(0.,n.y));
+                }
                 if(f.state.x==6u || f.state.x==4u){
                     // Collision ejecta radiate and cool with expansion.
                     if(f.params.x>.0){

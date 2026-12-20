@@ -45,7 +45,22 @@ void World::refresh(){
                               1,s.size>=.9?20:1,locked});
         }
     }else{
-        for(auto& b:sandbox.bodies)bodies.push_back({b.p,b.v,b.radius,b.mass,b.type,int(b.id)});
+        for(auto& b:sandbox.bodies){
+            double size=b.radius;
+            int material=b.type;
+            if(current==3&&b.id>0){
+                // The cloud obscures embryos until the gas clears. Only show the
+                // dominant eight seeds as solids. Collisions use physical radii.
+                if(b.id>8) continue;
+                constexpr int surfaces[]={1,2,5,2,5,6,7,8,9};
+                material=surfaces[b.id];
+                double first=b.id>=5 ? 12.+(b.id-5)*1.53 : 23.6-(b.id-1)*1.35;
+                double clear=std::clamp((sandbox.time-first)/3.4,0.,1.);
+                size*=clear*clear*(3.-2.*clear);
+                if(size<.002) continue;
+            }
+            bodies.push_back({b.p,b.v,size,b.mass,material,int(b.id)});
+        }
     }
 }
 void World::scene(int id){
@@ -53,10 +68,10 @@ void World::scene(int id){
     locked=-1; reset=true; particles=0; paused=false;rate=1;tour=-1;
     if(current!=1&&current!=2)sandbox.reset(current);
     refresh();
-    double angle=current==1?.58:current==2?.34:.64;
+    double angle=current==1?.58:current==2?.34:current==3?.54:.64;
     orientation=Rotation::axis(X,-angle);
-    distance=goal=current==1?5.5:current==2?36700:current==0?24.:22.;
-    locked=current==2?atlasId:current<=1?0:-1;
+    distance=goal=current==1?5.5:current==2?36700:current==0?24.:current==3?23.:22.;
+    locked=current==2?atlasId:(current<=1||current==3)?0:-1;
     pivot=find(locked)?find(locked)->p:Vec3{};
     pan=drift=anchorOffset=anchorVelocity={};
     yaw=pitch=roll=spin=0;
@@ -153,6 +168,7 @@ void World::gesture(int kind,float x,float y){
         break;
     }
     case 11:spin+=x;break;
+    case 12:scene(x>0?3:0);break;
     }
 }
 Frame World::step(double dt,int width,int height,int quality){
@@ -220,6 +236,7 @@ Frame World::step(double dt,int width,int height,int quality){
             constexpr double period[]={1,25.38,58.65,-243.02,.99727,1.02596,.41354,.444,-.718,.671,27.32};
             angle=std::remainder(6.2831853*days/(b.type<=10?period[b.type]:1.)+(b.type==4?1.754:0.),6.2831853);
         }
+        if(current==3)angle=std::remainder(sandbox.time*(b.key==0?.19:.67),6.2831853);
         if(current==1&&b.type==10){
             Vec3 earth=bodies[3].p-b.p;
             angle=std::atan2(-earth.z,earth.x);
@@ -248,6 +265,6 @@ Frame World::step(double dt,int width,int height,int quality){
         for(auto& [size,b]:visible)append(*b);
     }
     expo+=(1.16/(1.+std::min(.75,apparent*1.3))-expo)*(1.-exp(-dt*2.2));
-    put(f.params,{current==1||current==2?0.:sandbox.disruption,distance*.066,expo},elapsed);
+    put(f.params,{current==1||current==2?0.:sandbox.disruption,distance*(current==3?.044:.066),expo},elapsed);
     return f;
 }

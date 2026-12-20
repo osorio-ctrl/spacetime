@@ -4,7 +4,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <limits>
 #include <iostream>
 #include <numeric>
 #include <stdexcept>
@@ -51,7 +54,9 @@ static void writePng(const std::string& path, uint32_t w, uint32_t h, const Byte
 }
 
 int main(int argc, char** argv) try {
-    std::string assets="app/src/main/assets", shaders=assets, output="capture.png";
+    std::string assets="app/src/main/assets", shaders=assets, output="capture.png", sequence;
+    bool explicitOutput=false;
+    int stride=1, saved=0;
     int width=540, height=960, scene=0, frames=1, warmup=1, quality=2, particles=-1;
     double dt=1./60.;
     float scale=1;
@@ -64,7 +69,9 @@ int main(int argc, char** argv) try {
         };
         if (arg=="--assets") assets=next();
         else if (arg=="--shaders") shaders=next();
-        else if (arg=="--out") output=next();
+        else if (arg=="--out") { output=next(); explicitOutput=true; }
+        else if (arg=="--sequence") sequence=next();
+        else if (arg=="--stride") stride=std::stoi(next());
         else if (arg=="--width") width=std::stoi(next());
         else if (arg=="--height") height=std::stoi(next());
         else if (arg=="--scene") scene=std::stoi(next());
@@ -77,9 +84,13 @@ int main(int argc, char** argv) try {
         else if (arg=="--gesture") gestures.push_back({std::stof(next()),std::stof(next()),std::stof(next())});
         else throw std::invalid_argument("Unknown option "+arg);
     }
-    if (width<80 || height<80 || width>8192 || height>8192 || frames<=0 || warmup<0 ||
-        quality<0 || quality>2 || particles>1048576 || particles < -1 || !(scale>=.2f && scale<=1))
+    if (stride<1 || width<80 || height<80 || width>8192 || height>8192 || frames<=0 || warmup<0 ||
+        frames>std::numeric_limits<int>::max()-warmup || quality<0 || quality>2 || particles>1048576 || particles < -1 || !(scale>=.2f && scale<=1))
         throw std::invalid_argument("Invalid capture parameters");
+    if (!sequence.empty()) {
+        std::filesystem::create_directories(sequence);
+        if (!explicitOutput) output="-";
+    }
     auto read = [&](const char* path) {
         std::string root = std::string(path).ends_with(".spv") ? shaders : assets;
         std::ifstream file(root+"/"+path,std::ios::binary);
@@ -103,7 +114,16 @@ int main(int argc, char** argv) try {
         renderer.draw(state,scale);
         pixels=renderer.readback();
         if (i>=warmup) timings.push_back(std::chrono::duration<double,std::milli>(Clock::now()-t).count());
+        // The GPU owns particle integration and temporal history. Advance every
+        // frame, even when a sparse image sequence is requested. PNG time is
+        // excluded from frame statistics exactly as for the single-shot mode.
+        if (!sequence.empty() && i>=warmup && (i-warmup)%stride==0) {
+            char file[32];
+            std::snprintf(file,sizeof file,"%06d.png",saved++);
+            writePng((std::filesystem::path(sequence)/file).string(),width,height,pixels);
+        }
     }
+    if (!sequence.empty()) std::cout<<"sequence="<<sequence<<" saved="<<saved<<" stride="<<stride<<"\n";
     const double mean=std::accumulate(timings.begin(),timings.end(),0.)/timings.size();
     std::sort(timings.begin(),timings.end());
     rusage usage{};
@@ -111,7 +131,7 @@ int main(int argc, char** argv) try {
     std::cout<<"scene="<<state.state[0]<<" size="<<width<<"x"<<height<<" scale="<<scale
              <<" quality="<<quality<<" particles="<<state.counts[0]<<" stars="<<state.counts[1]
              <<" frames="<<frames<<" warmup="<<warmup<<" mean_ms="<<mean
-             <<" median_ms="<<timings[frames/2]<<" p95_ms="<<timings[(95*frames-1)/100]
+             <<" median_ms="<<timings[frames/2]<<" p95_ms="<<timings[(95LL*frames-1)/100]
              <<" fps="<<(1000./mean)<<" peak_rss_kib="<<usage.ru_maxrss
              <<" vma_bytes="<<renderer.allocatedBytes()<<" t="<<state.screen[2]
              <<" disruption="<<state.params[0]<<" output="<<output<<"\n";

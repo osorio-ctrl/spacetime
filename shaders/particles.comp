@@ -120,7 +120,40 @@ Particle galaxy(vec3 u,vec3 w) {
     return Particle(vec4(x,u.z),vec4(0.,0.,0.,1.));
 }
 
-// Passive tracers for the independent collision, disk and collapse sandboxes.
+// Optically thin dust in the young disk. A narrow radial feeding stream
+// shears under the angular velocity of the central softened potential.
+// Closed-form circular orbits avoid phase drift on devices that drop frames.
+Particle nursery(vec3 u,vec3 w,float time) {
+    bool arm=u.x<.55;
+    float r=arm ? 1.17+9.6*pow(u.z,1.18) : 1.6+11.3*pow(u.z,.74);
+    float mu=f.obj[0].info.y;
+    float omega=sqrt(mu*pow(r*r+.0225,-1.5));
+    float spread=(w.x+w.y+u.y-1.5);
+    float scatter=smoothstep(11.,25.,time);
+    float phase=arm ? .42+.31*(8.-r)+spread*(.12+.29*smoothstep(3.,8.,r)+.31*scatter)
+                    : tau*w.x;
+    float theta=phase+omega*(time-6.);
+    float settled=smoothstep(4.7,10.5,time);
+    float h=r*(arm?.033:.062)*(w.z+u.y-1.)*(2.8-1.8*settled);
+    float jitter=(w.z-.5)*(1.+scatter)*(.10+.13*smoothstep(3.,9.,r));
+    jitter+=.027*r*sin(3.*theta+.48*r)*settled;
+    vec3 x=radial(theta)*(r+jitter)+vec3(0.,h,0.);
+    // Local depletion and focusing around moving embryos. Tracers have
+    // zero mass and the force on the massive bodies is evaluated by Verlet.
+    float visible=arm?smoothstep(4.6,6.6,time):mix(.25,.82,settled);
+    for(uint j=1u;j<f.counts.w;j++){
+        vec3 d=f.obj[j].pos.xyz-f.obj[0].pos.xyz-x;
+        float soft=f.obj[j].pos.w;
+        float r2=dot(d,d)/max(soft*soft,1.e-6);
+        x+=d*(.75/(1.+.24*r2));
+        visible*=smoothstep(.9,5.,r2);
+    }
+    vec3 v=tangent(x)*omega+f.obj[0].vel.xyz;
+    return Particle(vec4(x+f.obj[0].pos.xyz+f.eye.xyz,r),
+                    vec4(v,max(.0001,visible)));
+}
+
+// Passive tracers for the independent collision and collapse sandboxes.
 Particle experiment(uint id, vec3 u, vec3 w, float dt) {
     uint scene=f.state.x;
     bool collision=scene==4u || scene==6u;
@@ -182,5 +215,6 @@ void main() {
         else p[id]=accretion(u,w,f.screen.z);
     } else if (f.state.x==1u) p[id]=solar(u,w,f.screen.z);
     else if (f.state.x==2u) p[id]=galaxy(u,w);
+    else if (f.state.x==3u) p[id]=nursery(u,w,f.screen.z);
     else p[id]=experiment(id,u,w,dt);
 }

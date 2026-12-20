@@ -1,6 +1,8 @@
 # Validación y estado de la entrega
 
-## Paquete de distribución
+La [versión 0.1.3](formacion.md) añade el disco protoplanetario revisado con el vídeo, nuevos gestos y [verificación de compatibilidad](tests/apk-013.txt). Las capturas iniciales y la muestra de rendimiento del emulador de las secciones siguientes corresponden a la versión anterior.
+
+## Paquete de distribución inicial
 
 La compilación de distribución de `org.spacetime` contiene la actividad Kotlin, un ELF AArch64 de 64 bits con segmentos alineados a 16 KiB, nueve módulos SPIR-V y los datos locales. Se comprobó la firma APK v2 RSA de 3072 bits con `apksigner`, el ZIP con `zipalign`, la actividad de lanzamiento con `aapt2`, los módulos con `spirv-val` y la coincidencia de los recursos contra el árbol de fuentes. [Registro](tests/apk.txt) y [suma SHA-256](../dist/SHA256SUMS).
 
@@ -26,7 +28,7 @@ Las ocho imágenes siguientes proceden de la lectura del framebuffer Vulkan medi
 | --- | --- | --- | --- |
 | ![Tierra](capturas/tierra.png) | ![Luna](capturas/luna.png) | ![Vía Láctea](capturas/via-lactea.png) | ![M31](capturas/andromeda.png) |
 
-La comparación visual se basó en las cuatro capturas facilitadas. El [Short](https://youtube.com/shorts/hVu0MsauNNo) devolvió HTTP 403, así que no se evaluó la cadencia del vídeo. El primer render presentaba una sombra central contaminada por el bloom y líneas de un píxel con dientes de sierra. Se redujo la contribución del resplandor en siluetas opacas y se sustituyeron las líneas por cintas con perfil suave. En las imágenes nuevas se distinguen el centro oscuro, el arco de luz asimétrico y el flujo de partículas. La trayectoria, la orientación de la cola y la profundidad aparente del pozo difieren de la referencia. El Sol se ve más pequeño al mantener las proporciones físicas. La estructura de las galaxias es aproximada.
+La comparación inicial se basó en las cuatro capturas facilitadas. Tras recibir el archivo de vídeo se analizó [la formación del disco y su evolución](formacion.md). El primer render presentaba una sombra central contaminada por el bloom y líneas de un píxel con dientes de sierra. Se redujo la contribución del resplandor en siluetas opacas y se sustituyeron las líneas por cintas con perfil suave. En las imágenes nuevas se distinguen el centro oscuro, el arco de luz asimétrico y el flujo de partículas. La trayectoria, la orientación de la cola y la profundidad aparente del pozo difieren de la referencia. El Sol se ve más pequeño al mantener las proporciones físicas. La estructura de las galaxias es aproximada.
 
 ## Pruebas numéricas y de renderizado
 

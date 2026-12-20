@@ -169,14 +169,37 @@ void Sandbox::reset(int scene) {
         return;
     }
     if (mode == 3) {
-        // Planetesimals in a slightly eccentric, cold disk.
-        bodies.push_back({{}, {}, 16, 1, 1});
-        for (int i = 0; i < 31; ++i) {
-            const double r = 2.1 + .17*i;
-            const Vec3 radial = around(i*goldenAngle);
-            const double v = std::sqrt(16/r) * (1 + .14*std::sin(i*3.1));
-            bodies.push_back({radial*r + Vec3{0,.09*std::cos(i*2.),0},
-                              tangent(radial)*v, .012, .145, 2});
+        // Put the eight dominant cores first. Keep their indices stable
+        // when the lower-mass material on adjacent orbits is swept up.
+        bodies.push_back({{}, {}, 16, .60, 1});
+        struct Belt { double orbit, radius, mass; };
+        constexpr Belt belts[] = {
+            {1.72,.145,.00034}, {2.41,.182,.00067},
+            {3.13,.198,.00085}, {3.92,.159,.00043},
+            {4.86,.342,.00225}, {5.94,.410,.00386},
+            {6.89,.361,.00260}, {7.72,.294,.00146}
+        };
+        auto omega = [&](double r) {
+            return std::sqrt(16/std::pow(std::hypot(r, gravity.softening),3));
+        };
+        for (int j=0; j<4; ++j) {
+            for (int i=0; i<8; ++i) {
+                if (i>=6 && j==3) continue;
+                const auto& belt = belts[i];
+                const double fraction = j==0 ? .64 : (i>=6 ? .18 : .12);
+                const double offset = belt.radius * (j==0 ? 0. : j==1 ? -.74 : j==2 ? .68 : -1.01);
+                const double r = belt.orbit + offset;
+                // A slight difference in mean motion drives conjunctions.
+                // Only the initial phases are specified here.
+                const double shear = std::abs(omega(r)-omega(belt.orbit));
+                const double lead = j==1 ? 2.6+.57*i : j==2 ? 8.+1.05*i : 13.5+1.4*i;
+                const double arc = j==0 ? 0. : (j==3 ? .92 : 1.22)*belt.radius/r + shear*lead;
+                const double angle = i*goldenAngle + std::copysign(arc,offset);
+                const Vec3 radial = around(angle);
+                const double y = .013 * std::sin(i*1.8+j) * r;
+                bodies.push_back({radial*r+Vec3{0,y,0}, tangent(radial)*(omega(r)*r),
+                                  belt.mass*fraction, belt.radius*std::cbrt(fraction), 2});
+            }
         }
     } else if (mode == 4 || mode == 6) {
         for (double sign : {-1., 1.}) {
@@ -281,7 +304,7 @@ void Sandbox::resolveContacts() {
 
 void Sandbox::advance(double dt) {
     if (!(dt > 0) || !std::isfinite(dt) || bodies.empty()) return;
-    constexpr double cycle = 18;
+    const double cycle = mode==3 ? 32. : 18.;
     if (dt >= cycle) dt = std::fmod(dt, cycle);
     while (dt > 0) {
         const double h = gravity.step(bodies, std::min(dt, cycle-time));
@@ -302,7 +325,7 @@ void Sandbox::advance(double dt) {
             disruption *= std::exp(-.5*h);
             resolveContacts();
         }
-        if (time >= cycle - 1e-12) reset(mode);
+        if (time >= cycle - 1e-10) reset(mode);
     }
 }
 } // namespace physics

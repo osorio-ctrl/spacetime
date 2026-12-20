@@ -2,6 +2,8 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Formación planetaria · 0.1.3** — Desliza cuatro dedos hacia arriba para ver cómo se enciende la estrella y se forma la espiral. [Vídeo del motor Vulkan](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/formation.mp4) · [Capturas y comparación con la referencia](docs/formacion.md)
+
 SPACETIME abre una simulación de disrupción estelar a pantalla completa. Puedes seguir la estrella hasta que el campo de marea la disperse, alejarte con la cámara o cambiar de escena. La navegación y el catálogo base funcionan sin conexión. El icono es una interpretación artística de Sagitario A*.
 
 <table>
@@ -32,6 +34,7 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 | Deslizar tres dedos arriba o abajo | Acelerar o ralentizar el tiempo |
 | Tocar con tres dedos | Visitar el siguiente destino del sistema o del atlas. En los experimentos, reiniciar |
 | Tocar con cuatro dedos | Pausar o continuar |
+| Deslizar cuatro dedos arriba o abajo | Abrir la formación planetaria o volver a la disrupción de marea |
 | Deslizar cuatro dedos en horizontal | Girar visualmente la superficie del objeto anclado |
 
 ## Escenas y procedencia
@@ -47,7 +50,7 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 | 6 | Impacto planetario | Fragmentación aproximada a partir del contacto |
 | 7 | Encuentro galáctico | Dos sistemas ligados y trazadores en movimiento |
 
-Los experimentos se reinician cada 18 segundos simulados y están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
+La formación planetaria se reinicia cada 32 segundos simulados y los demás experimentos cada 18. Todos están aislados del atlas. Las efemérides comienzan el 1 de enero de 2026 TDB. El recorrido del Sistema Solar sigue Tierra, Luna, Marte, Júpiter, Saturno, Urano, Neptuno, Mercurio, Venus y Sol. Las superficies distintas de Tierra y Luna son ilustrativas. La escala física se conserva en el atlas para los cuerpos con radio conocido. Los puntos de luz, halos, malla y símbolos de fuentes distantes se amplifican para hacerlos visibles.
 
 **Datos de uso no comercial.** La selección de Gaia está sujeta a CC BY-NC 3.0 IGO de ESA. Consulte [fuentes, atribuciones y licencias](docs/sources.md) antes de redistribuir el paquete. La [documentación del motor](docs/vulkan.md) identifica la licencia MIT de Vulkan Memory Allocator. No se incluyen credenciales ni claves de firma.
 

@@ -115,6 +115,46 @@ void encounter() {
     check(escape.disruption==0, "no timed disruption on escape");
 }
 
+void disk() {
+    for (int hz : {30,60,90,120}) {
+        Sandbox sim(3);
+        const auto initial = sim.bodies;
+        check(initial.size()==31 && initial[0].type==1 &&
+              initial[0].radius==.60 && initial[0].mass==16, "disk initial state");
+        size_t n = initial.size();
+        double firstContact = 0, lastContact = 0;
+        for (int k=1; k<32*hz; ++k) {
+            sim.advance(1./hz);
+            const auto& b = sim.bodies;
+            check(b.size()<=n && b.size()>=9, "disk body count");
+            if (n!=b.size()) {
+                if (firstContact==0) firstContact=sim.time;
+                lastContact=sim.time;
+                n=b.size();
+            }
+            for (int i=1; i<=8; ++i) {
+                const Vec3 p=b[i].p-b[0].p, v=b[i].v-b[0].v;
+                const double r=length(p), speed=length(v);
+                check(b[i].type==2 && b[i].id==i, "persistent planetary core");
+                check(cross(p,v).y>0 && speed*speed*r<32, "prograde bound orbit");
+                check(i<=4 ? r>=1.6 && r<=4. : r>=4.5 && r<=7.8, "disk radial zones");
+            }
+        }
+        std::cout << "disk dt=1/" << hz << " n=" << n << " contacts t="
+                  << firstContact << ".." << lastContact << '\n';
+        check(n==9 && firstContact>1 && lastContact>15 && lastContact<28, "disk swept up");
+        for (int i=1; i<=8; ++i) {
+            const auto& planet=sim.bodies[i];
+            const double radius=planet.radius;
+            check(planet.mass>initial[i].mass && planet.radius>initial[i].radius, "core growth");
+            check(i<=4 ? radius>=.14 && radius<=.20 : radius>=.29 && radius<=.42,
+                  "final planet sizes");
+        }
+        sim.advance(1./hz);
+        check(sim.time<1e-8 && sim.bodies.size()==initial.size(), "disk cycle");
+    }
+}
+
 void scenes() {
     for (int scene : {0,3,4,5,6,7}) {
         Sandbox s(scene);
@@ -122,7 +162,7 @@ void scenes() {
         const auto count = s.bodies.size();
         const auto first = s.bodies[0];
         double maxP = 0, maxM = 0, maxL = 0, peak = 0;
-        for (int i = 1; i < 1080; ++i) {
+        for (int i = 1; i < (scene==3 ? 32 : 18)*60; ++i) {
             s.advance(1./60);
             check(!s.bodies.empty() && s.bodies.size() <= 32, "uniform capacity");
             std::array<bool,32> seen{};
@@ -155,5 +195,6 @@ int main() {
     orbit();
     tree();
     encounter();
+    disk();
     scenes();
 }

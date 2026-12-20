@@ -1,0 +1,4 @@
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+sequence=build/disk/formation.frames saved=709 stride=1
+scene=3 size=540x960 scale=1 quality=2 particles=32768 stars=0 frames=709 warmup=0 mean_ms=72.9932 median_ms=70.1546 p95_ms=90.7752 fps=13.6999 peak_rss_kib=231484 vma_bytes=78162272 t=28.36 disruption=0 output=-
+MP4 build/disk/formation.mp4 (709 frames, 25 fps)

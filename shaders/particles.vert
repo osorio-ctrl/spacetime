@@ -106,6 +106,15 @@ void main() {
     } else if (mode==2u) {
         float fade=1.-smoothstep(25000.,165000.,length(f.eye.xyz));
         color=mix(warm,cool,smoothstep(.03,.42,t))*(.033+.38*sparkle)*countGain*fade;
+    } else if(mode==3u) {
+        vec3 grains=mix(vec3(1.,.73,.46),vec3(.65,.79,1.),smoothstep(2.,6.8,t));
+        float fade=1.-smoothstep(33.,124.,clip.w);
+        float dim=.40+.60*smoothstep(1.,5.5,t);
+        float weight=(.024+.34*sparkle)*sqrt(countGain)*a.vL.w*dim;
+        radius=clamp((.97+.48*grain)*px,.94,2.2);
+        color=grains*weight*fade;
+        vec3 v=a.vL.xyz-rel*(dot(a.vL.xyz,f.forward.xyz)/clip.w);
+        trail=vec2(dot(v,f.right.xyz),-dot(v,f.up.xyz))*proj*.006;
     } else {
         color=mix(warm,cool,t)*(.019+.32*sparkle)*countGain;
         if (mode==4u || mode==6u) {

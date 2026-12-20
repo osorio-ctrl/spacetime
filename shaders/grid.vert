@@ -16,6 +16,7 @@ vec3 warp(int line, int at, out vec3 tint){
     vec2 twist=vec2(0.);
     bool atlas=f.state.x==2u;
     bool solar=f.state.x==1u;
+    bool nursery=f.state.x==3u;
     for (uint i=0u;i<min(f.counts.w,16u);i++) {
         Object o=f.obj[i];
         vec3 diff=(base-o.pos.xyz)/scale;
@@ -27,10 +28,23 @@ vec3 warp(int line, int at, out vec3 tint){
         float r=clamp(o.pos.w/scale,.36,3.);
         float well=weight*inversesqrt(d*d+r*r+3.5);
         sink+=well*(hole?16.:7.);
+        if(nursery && i>0u){
+            // Sharper secondary wells follow the moving cores. Ramp them in
+            // together with their visible surfaces, on the same local scale.
+            float growth=smoothstep(0.,.2,o.pos.w);
+            sink+=.88*growth*exp(-d*d*.84);
+        }
         slope+=well;
         if(hole) twist+=vec2(-diff.z,diff.x)*well*.71;
         float wave=d-f.screen.z*7.;
         if(!solar&&!atlas) sink+=.28*f.params.x*sin(wave)*exp(-d*.085);
+    }
+    if(f.state.x==3u){
+        // A damped impulse launched by the ignition travels outwards.
+        float age=f.screen.z-4.45;
+        float r=length((base-f.obj[0].pos.xyz).xz);
+        float wave=r-4.45*age;
+        sink+=.42*sin(4.3*wave)*exp(-.038*wave*wave-.13*r)*smoothstep(0.,.4,age);
     }
     float rise=f.state.x==0u?7.3:(solar?1.6:1.);
     vec3 point=base+vec3(twist.x,rise-min(16.,sink),twist.y)*scale;
@@ -38,6 +52,7 @@ vec3 warp(int line, int at, out vec3 tint){
     float strength=exp(-dot(xz,xz)*.0016)/(1.+depth*depth*.8);
     float fade=smoothstep(.08,.65,depth)*(1.-smoothstep(1.,3.8,depth));
     tint=vec3(.021,.043,.052)*strength*fade*(1.+slope*1.8);
+    if(f.state.x==3u)tint*=.46;
     return point;
 }
 void main(){
