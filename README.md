@@ -1,6 +1,6 @@
-# [Descargar SPACETIME para Android · APK ARM64](dist/Spacetime.apk?raw=1)
+# [Descargar SPACETIME para Android · APK ARM64](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/Spacetime.apk)
 
-**Versión 0.1.1 experimental** · Android 10 o posterior · Vulkan 1.1 · [SHA-256](dist/SHA256SUMS) · [Pruebas y límites](docs/validacion.md)
+**Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
 SPACETIME abre una simulación de disrupción estelar a pantalla completa. Puedes seguir la estrella hasta que el campo de marea la disperse, alejarte con la cámara o cambiar de escena. La navegación y el catálogo base funcionan sin conexión. El icono es una interpretación artística de Sagitario A*.
 
@@ -61,7 +61,7 @@ tools/test_cpu.sh
 ./gradlew :app:testDebugUnitTest
 ```
 
-La APK firmada está en `dist/Spacetime.apk`. Para instalarla, Android puede solicitar permiso para la fuente del archivo. La instalación y las actualizaciones usan el instalador del sistema. El flujo para cada push a `main` está incluido. **Para publicar las siguientes versiones automáticamente falta configurar la firma en GitHub Actions.**
+La APK inicial 0.1.1 está en [dist/Spacetime.apk](dist/Spacetime.apk?raw=1). El enlace de cabecera entrega la versión más reciente de la rama `updates`. Para instalarla, Android puede solicitar permiso para la fuente del archivo. La instalación y las actualizaciones usan el instalador del sistema. El flujo para cada push a `main` está incluido. **Para publicar las siguientes versiones automáticamente falta configurar la firma en GitHub Actions.**
 
 - [Compilación, firma y medición en Android](docs/compilacion.md)
 - [Distribución continua y controles del actualizador](docs/actualizaciones.md)
