@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "nebula_catalog.hpp"
 #include "shepherds.hpp"
 #include "radiation.hpp"
 #include <algorithm>
@@ -7,7 +8,7 @@
 
 namespace {
 constexpr double AU=206264.80624709636;
-constexpr int atlasId=1000, exoId=5000, frontierId=20000, starId=100000;
+constexpr int atlasId=1000, nebulaId=4000, exoId=5000, frontierId=20000, starId=100000;
 constexpr Vec3 X{1,0,0},Y{0,1,0},Z{0,0,1};
 Rotation toward(Vec3 n) {
     return Rotation::axis(Y,std::atan2(n.x,n.z))*Rotation::axis(X,-std::asin(std::clamp(n.y,-1.,1.)));
@@ -49,6 +50,8 @@ void World::refresh(){
         } else {
             int i=atlasId;
             for(auto& d:catalog.atlas)add(d,i++,1.);
+            i=nebulaId;
+            for(auto& d:nebulaCatalog)add(d,i++,1.);
             auto lightPlanet=[&](const BodyData& d,const BodyData& host){
 
                 Vec3 toHost=host.p-d.p;
@@ -197,6 +200,8 @@ void World::pick(double x,double y){
         if(current==2&&b.type<20&&b.radius<length(q)*1.e-5&&b.key!=locked)continue;
         double t=dot(q,dir);
         if(t<=0)continue;
+        // Unresolved catalogue volumes must not win a tap across empty space.
+        if(b.type>=30&&b.type<=34&&b.radius<t*1.e-6)continue;
         double miss=length(cross(q,dir));
         double tol=std::max(b.radius,.018*fov*t);
         if(miss<tol){
@@ -335,6 +340,18 @@ void World::gesture(int kind,float x,float y){
     }
     case 16:
         scene(2); tour=std::clamp(int(x),0,15)-1; gesture(10); settle();break;
+    case 28:{
+        scene(2);
+        int id=std::clamp(int(x),1,5)-1;
+        constexpr double framing[]={2.36,3.28,2.82,2.88,3.20};
+        const auto& object=nebulaCatalog[id];
+        flyTo(nebulaId+id,framing[id]*object.radius);
+        // Match the line of sight from the Solar System. Keep the volume
+        // orientation fixed in world space when orbiting the object.
+        orientation=toward(-normalized(object.p));
+        settle();
+        break;
+    }
     case 17:{
         int previous=generated?locked-frontierId:-1;
         scene(2);
@@ -354,7 +371,7 @@ void World::gesture(int kind,float x,float y){
         int type=b?b->type:20;
         if(type>=6&&type<=9){giant=type;approach=1.;scene(21);}
         else {
-            scene(type==0?0:type==1?14:type==20?7:type>=21?3:8);
+            scene(type==0?0:type==1?14:type==20?7:type==32?0:type==33?4:type>=21?3:8);
             if(current==8)impactMaterial=type>=15?13:type;
         }
         break;
@@ -538,7 +555,8 @@ Frame World::step(double dt,int width,int height,int quality){
         if(dt>0.)anchorVelocity+=(back-oldBack)*(distance/dt);
         bool stone=(current==21&&target->key==1)||(collisionMode()&&target->key>1)||(current==13)||
                    (current==1&&(target->key==12||target->key==13||(target->type>=15&&target->type<20)));
-        goal=std::max(goal,target->radius*(stone?1.45:region==12?1.000018:1.0001));
+        bool volume=current==2&&target->type>=30&&target->type<=34;
+        goal=std::max(goal,target->radius*(volume?.025:stone?1.45:region==12?1.000018:1.0001));
     }
     double before=distance;
     // A log-space transition keeps details stable at both AU and parsec scales.
@@ -727,6 +745,23 @@ Frame World::step(double dt,int width,int height,int quality){
         }
         std::sort(visible.begin(),visible.end(),[](auto a,auto b){return a.first>b.first;});
         for(auto& [size,b]:visible)append(*b);
+        // At most one resolved deep-sky volume can fill this view. Smaller
+        // candidates retain a fading catalogue kernel. Work in relative pc.
+        double largest=0;
+        for(unsigned i=0;i<f.counts[3];++i){
+            const Object& o=f.obj[i];
+            if(o.info[0]<30||o.info[0]>34)continue;
+            Vec3 center{o.pos[0],o.pos[1],o.pos[2]};
+            double size=o.pos[3]/std::max(1.e-15,length(center));
+            if(size<=largest)continue;
+            double pixels=size*height/(2.*fov);
+            auto smooth=[](double v){v=std::clamp(v,0.,1.);return v*v*(3.-2.*v);};
+            if(pixels<=1.)continue;
+            largest=size;
+            double alignment=dot(-back,normalized(center));
+            put(f.nebula,{double(i+1),smooth((pixels-1.)/4.),
+                          smooth((size-.034)/.16)*std::max(smooth((alignment-.52)/.38),smooth(size-.8))});
+        }
     }
     double exposure=1.16/(1.+std::min(.75,apparent*1.3));
     if(current==2&&locked>=exoId&&locked<starId){

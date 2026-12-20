@@ -29,6 +29,7 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 environment; // weather days, climate enabled, guided event, guided sky scale
     vec4 geo, geoView, meteo;
     vec4 rotors[8]; // inverse spherical plate transformations
+    vec4 nebula; // slot + 1, volume LOD, near-field background dimming, reserved
 } f;
 // Complementary samples on opposite sides of the pixel centre. The ray
 // marcher and the rasterized mesh must use the same displaced pixel grid.

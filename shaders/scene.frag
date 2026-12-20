@@ -510,6 +510,14 @@ void main(){
         // the largest halo before entering the per-material branches.
         if(kind!=1 && kind!=3 && miss>max(2.60*radius,2.5*dx)) continue;
         if(kind==1 && f.state.x!=1u && miss>7.*max(radius,dx)) continue;
+        if(kind>=30&&kind<=34){
+            // Smooth transition from unresolved light to the separate HDR pass.
+            float w=max(pixel*max(depth,0.),radius);
+            float fade=(float(i+1u)==f.nebula.x)?1.-f.nebula.y:1.;
+            if(depth>0.&&miss<2.*w&&fade>0.)
+                color+=fade*vec3(.28,.30,.38)*exp(-sq(miss/w)*3.)*min(1.,radius*8./w);
+            continue;
+        }
         if(kind>=20){
             if(miss<radius){
                 float chord=sqrt(max(0.,1.-sq(miss/radius)));

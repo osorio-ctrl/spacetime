@@ -18,10 +18,11 @@ import java.io.FileOutputStream;
 public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
-    private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land;
+    private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        nebulae = args != null && "yes".equals(args.getString("nebulae"));
         land = args != null && "yes".equals(args.getString("land"));
         archive = args != null && "yes".equals(args.getString("archive"));
         terrain = args != null && "yes".equals(args.getString("terrain"));
@@ -196,9 +197,19 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(90,java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(nebulae ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
+    }
+
+    private void nebulaSequence() throws Exception {
+        SystemClock.sleep(30000);
+        for (int slot=1; slot<=5; ++slot) {
+            openPage("atlas");
+            if (slot==1) save("menu-nebulae",5000);
+            String tag = "nebula-" + slot;
+            choose(tag,tag);
+        }
     }
 
     private void landSequence() throws Exception {
@@ -299,6 +310,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(nebulae){
+                nebulaSequence();
+                report.putString("stream","Nebulae sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(land){
                 landSequence();

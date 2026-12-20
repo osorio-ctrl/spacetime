@@ -349,6 +349,12 @@ internal class SceneMenu(
     private fun atlas() {
         page("Atlas")
         choices(scene(2,"Vista inicial del atlas"))
+        section("Nebulosas, remanentes y cuásares")
+        list.addView(text("Las reconstrucciones en 3D son ilustrativas.",13f,secondary).apply {
+            setPadding(dp(7),0,dp(7),dp(7))
+        })
+        tour("nebula",28,1,"Reloj de Arena (MyCn18)","Anillo del Sur","Cuásar 3C 273",
+            "Remanente Pa 30","Hélice")
         section("Escalas del universo")
         tour("cosmos",23,1,"Vía Láctea","Grupo Local","Región de Virgo","Red cósmica",
             "Horizonte observable")

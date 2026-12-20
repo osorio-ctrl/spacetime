@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+La [validación de los cinco destinos del cielo profundo](nebulosas.md) corresponde a la versión 0.1.18.
+
 La [validación de Tierra dinámica y escalas del universo](tierra.md) corresponde a la versión 0.1.17.
 
 Consulta la [validación del atlas, relieve, clima y menú](atlas.md) para la versión 0.1.16. Se conservan a continuación los resultados de las versiones anteriores.

@@ -59,7 +59,7 @@ int main(int argc, char** argv) try {
     int stride=1, saved=0;
     int width=540, height=960, scene=0, frames=1, advance=0, warmup=1, quality=2, particles=-1;
     double dt=1./60.;
-    float scale=1;
+    float scale=1, orbitX=0, orbitY=0, approach=0;
     std::vector<std::array<float,3>> gestures;
     for (int i=1; i<argc; ++i) {
         std::string arg=argv[i];
@@ -82,6 +82,9 @@ int main(int argc, char** argv) try {
         else if (arg=="--particles") particles=std::stoi(next());
         else if (arg=="--dt") dt=std::stod(next());
         else if (arg=="--scale") scale=std::stof(next());
+        else if (arg=="--orbit") {
+            orbitX=std::stof(next()); orbitY=std::stof(next()); approach=std::stof(next());
+        }
         else if (arg=="--gesture") gestures.push_back({std::stof(next()),std::stof(next()),std::stof(next())});
         else throw std::invalid_argument("Unknown option "+arg);
     }
@@ -113,6 +116,15 @@ int main(int argc, char** argv) try {
     Frame state{};
     for (int i=0; i<frames+warmup; ++i) {
         auto t=Clock::now();
+        // Drive the same inertial gestures used by Android. Arguments are
+        // total yaw, pitch and logarithmic dolly across the saved sequence.
+        if(i>warmup && (orbitX||orbitY||approach)){
+            double u=double(i-warmup)/(frames-1);
+            double previous=double(i-warmup-1)/(frames-1);
+            float step=float(u*u*(3.-2.*u)-previous*previous*(3.-2.*previous));
+            world.gesture(1,orbitX*step,orbitY*step);
+            world.gesture(3,approach*step);
+        }
         state=world.step(dt,width,height,quality);
         if (particles>=0) state.counts[0]=uint32_t(particles);
         renderer.draw(state,scale);

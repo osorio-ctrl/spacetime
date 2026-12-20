@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Cinco destinos del cielo profundo** · [Ver el recorrido de 20 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/nebulosas/vuelo.mp4) · [Fuentes, pruebas y capturas de Android](docs/nebulosas.md)
+
+Abre **☰ → Atlas → Nebulosas, remanentes y cuásares**. Arrastra para rodear cada objeto y pellizca para atravesar las capas de gas. El atlas ubica cada centro con datos astronómicos y reconstruye el volumen de forma ilustrativa.
+
+| Reloj de Arena | Anillo del Sur | Cuásar 3C 273 | Pa 30 | Hélice |
+| --- | --- | --- | --- | --- |
+| ![MyCn 18](docs/capturas/nebulosas/1.png) | ![NGC 3132](docs/capturas/nebulosas/2.png) | ![Núcleo activo](docs/capturas/nebulosas/3.png) | ![Remanente](docs/capturas/nebulosas/4.png) | ![NGC 7293](docs/capturas/nebulosas/5.png) |
+
+Fotogramas del motor Vulkan en Linux. El vídeo usa la cámara del simulador y se reproduce a 18 imágenes por segundo.
+
 **Tierra dinámica y escalas del universo** · [Vídeo del motor Vulkan](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/tierra/tierra.mp4) · [Guía, pruebas y mediciones](docs/tierra.md) · [Fuentes y licencias](docs/sources.md)
 
 Toca las tres líneas de la esquina inferior izquierda y abre **Tierra dinámica**. En **Terremoto y tsunami**, observa la retirada y el avance del mar alrededor de las rocas. En **Río, cascada y lago**, gira la cámara para ver la corriente desde arriba. La tormenta eléctrica contiene destellos.

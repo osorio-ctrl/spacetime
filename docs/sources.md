@@ -95,3 +95,5 @@ build/check-catalog
 ```
 
 Se comparan cuatro fechas con valores calculados por separado mediante jplephem sobre el SPK, las velocidades con diferencias finitas y Ceres con una consulta de Horizons fuera de los nodos de interpolación. También se comprueba la selección de puntos por octree y el rechazo de un archivo inválido. En la ejecución Linux de referencia, la diferencia máxima de evaluación de Tierra y Luna fue 6,04 × 10⁻⁸ km y la de Ceres el 1 de enero de 2025 fue 0,0292 km. Son pruebas de evaluación e interpolación, sin afirmar precisión observacional equivalente.
+
+[Coordenadas, distancias y procedencia de MyCn 18, NGC 3132, 3C 273, Pa 30 y NGC 7293](objetos-nebulosos.md). Los volúmenes son reconstrucciones ilustrativas de elaboración propia.

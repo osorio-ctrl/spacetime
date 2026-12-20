@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "nebula_catalog.hpp"
 #include <cassert>
 #include <cstring>
 #include <memory>
@@ -169,6 +170,34 @@ int main(){
         visit(7);
         assert(frame().environment[3]==scale);
     }
+    for(int id=1;id<=5;++id){
+        w.gesture(28,float(id));
+        const auto& d=nebulaCatalog[id-1];
+        const Frame near=frame();
+        assert(w.mode()==2&&w.anchor()==3999+id&&near.nebula[0]==1&&near.nebula[1]==1);
+        assert(near.obj[0].info[0]==d.type&&d.type==29+id);
+        double range=length(w.position()-d.p);
+        assert(std::abs(range-near.focus[3])<1e-6);
+        assert(range>d.radius*2&&range<4*d.radius);
+        visit(id==3?0:id==4?4:3);
+        w.gesture(1,.62f,.28f);
+        auto turn=w.step(.1,360,640);
+        assert(std::abs(turn.forward[0]-near.forward[0])+std::abs(turn.forward[2]-near.forward[2])>.05);
+        assert(std::abs(length(w.position()-d.p)-range)<1.e-6);
+        w.gesture(3,2.f);
+        for(int j=0;j<14;j++)w.step(.08,360,640);
+        auto inside=frame();
+        assert(inside.focus[3]<d.radius&&inside.nebula[0]==1);
+        assert(std::abs(length(w.position()-d.p)-inside.focus[3])<1.e-6);
+        w.gesture(9);
+        assert(frame().screen[2]==w.step(.05,360,640).screen[2]);
+        w.gesture(28,float(id));
+        w.gesture(22);
+        assert(w.anchor()==-1);
+        w.gesture(5,.5f,.5f);
+        assert(w.anchor()==3999+id);
+    }
+    std::cout<<"5 deep-sky targets, orbit, entry, pause, release and picking OK\n";
     regions(w);
     for(int i=1;i<=4;i++){
         w.gesture(21);

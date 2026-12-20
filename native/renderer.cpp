@@ -81,7 +81,7 @@ struct Renderer::Impl {
     VkDescriptorSetLayout descriptors{};
     VkPipelineLayout layout{};
     VkRenderPass hdrPass{}, outputPass{};
-    VkPipeline scene{}, landscape{}, grid{}, particles{}, post{}, density{}, update{};
+    VkPipeline scene{}, landscape{}, nebulae{}, grid{}, particles{}, post{}, density{}, update{};
     VkSampler sampler{}, globeSampler{};
     std::array<VkImageView,2> hdrChain{};
     std::array<Target,2> radiance{};
@@ -647,6 +647,11 @@ void Renderer::Impl::pipelines(Reader& reader) {
         ba.srcColorBlendFactor = VK_BLEND_FACTOR_DST_ALPHA;
         ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
         ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        if(&pipeline==&nebulae){
+            // The deep-sky pass emits integrated radiance and extinction.
+            ba.srcColorBlendFactor=VK_BLEND_FACTOR_ONE;
+            ba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        }
         ba.colorWriteMask = 15;
         VkPipelineColorBlendStateCreateInfo color{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
         color.attachmentCount = 1;
@@ -673,6 +678,7 @@ void Renderer::Impl::pipelines(Reader& reader) {
         compute(density,"density.comp.spv");
         compute(update,"particles.comp.spv");
         graphics(scene,hdrPass,"fullscreen.vert.spv","scene.frag.spv");
+        graphics(nebulae,hdrPass,"fullscreen.vert.spv","nebulae.frag.spv",true);
         graphics(landscape,hdrPass,"fullscreen.vert.spv","landscape.frag.spv");
         graphics(grid,hdrPass,"grid.vert.spv","grid.frag.spv",true);
         graphics(particles,hdrPass,"particles.vert.spv","particles.frag.spv",true);
@@ -733,7 +739,7 @@ Renderer::Impl::~Impl() {
     if (device) {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device,commandPool,nullptr);
-        for (auto p : {scene,landscape,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
+        for (auto p : {scene,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
         vkDestroyPipelineLayout(device,layout,nullptr);
         vkDestroyDescriptorPool(device,pool,nullptr);
         vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
@@ -831,6 +837,10 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
     if (num || frame.counts[1]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,particles);
         vkCmdDrawIndirect(cmd,flight.indirect.handle,0,1,sizeof(VkDrawIndirectCommand));
+    }
+    if(frame.nebula[0]>0){
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,nebulae);
+        vkCmdDraw(cmd,3,1,0,0);
     }
     vkCmdEndRenderPass(cmd);
     mipmaps(cmd,hdr.image,internal,mipCount);

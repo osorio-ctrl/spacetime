@@ -119,6 +119,21 @@ int main(int argc,char** argv) try {
         checkDistinct(terrain,view(27,site),"Geographic view "+std::to_string(site));
     for(int tour=1;tour<=5;++tour)
         checkDistinct(cosmos,view(23,tour),"Cosmic tour "+std::to_string(tour));
+    std::vector<Image> objects;
+    for(int target=1;target<=5;target++){
+        auto initial=view(28,target);
+        checkDistinct(objects,initial,"Nebula "+std::to_string(target));
+        world.gesture(1,.79f,.29f);
+        for(int j=0;j<7;++j)render(2,1);
+        std::vector<Image> angles{initial};
+        checkDistinct(angles,pixels(),"Rotated nebula "+std::to_string(target));
+        world.gesture(3,2.);
+        for(int j=0;j<7;++j)render(1,.68);
+        auto inner=render(0,1);
+        if(inner.focus[3]>=inner.obj[0].pos[3])throw std::runtime_error("Cannot enter volume");
+        pixels();
+    }
+    std::cout<<"5 distinct deep sky views, orbit and interior rendered\n";
     std::cout<<"12 geographic views, 4 Earth overlays, weather, virtual systems and 5 cosmic tours rendered\n";
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";
     return 0;
