@@ -42,7 +42,8 @@ jobs:
           umask 077
           export ST_KEYSTORE="$RUNNER_TEMP/spacetime.p12"
           trap 'rm -f "$ST_KEYSTORE"' EXIT
-          printf '%s' "$ST_KEYSTORE_B64" | base64 --decode > "$ST_KEYSTORE"
+          python3 tools/prepare_signing.py
+          unset ST_KEYSTORE_B64
           tools/build_android.sh release
           ST_TEST_APK="$PWD/app/build/outputs/apk/release/app-release.apk" ./gradlew :app:testReleaseUnitTest
           echo 'signed=true' >> "$GITHUB_OUTPUT"

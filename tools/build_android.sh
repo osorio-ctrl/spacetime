@@ -12,3 +12,8 @@ case "${1:-debug}" in
 esac
 ./gradlew ":app:$task"
 python3 tools/check_apk.py "app/build/outputs/apk/$variant/app-$variant.apk"
+
+# Protect the public channel against accidental rotation of the signing secrets.
+if [[ "$variant" == "release" && "${GITHUB_REPOSITORY:-}" == "osorio-ctrl/spacetime" ]]; then
+    python3 tools/check_upgrade.py dist/Spacetime.apk app/build/outputs/apk/release/app-release.apk
+fi
