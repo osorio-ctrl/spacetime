@@ -1,0 +1,327 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "noise.glsl"
+#include "landscape_micro.glsl"
+layout(location=0) in vec3 p;
+layout(location=1) in vec3 tint;
+layout(location=2) in vec2 uv;
+layout(location=3) flat in uint mat;
+layout(location=0) out vec4 radiant;
+layout(binding=15) uniform sampler2D photo;
+#include "city_shadow.glsl"
+
+// All dimensions in metres. Derivatives are evaluated once on entry, before
+// branching on material or distance. Use the same thresholds for both edges
+// of a feature, even when they fit entirely within a pixel.
+float stripe(float x,float halfSize,float pixel){
+    return sat(.5+(halfSize+x)/pixel)-sat(.5+(x-halfSize)/pixel);
+}
+float panel(vec2 q,vec2 extent,vec2 pixel){
+    return stripe(q.x,extent.x,pixel.x)*stripe(q.y,extent.y,pixel.y);
+}
+float periodic(float x,float pitch,float width,float pixel){
+    float d=(fract(x/pitch+.5)-.5)*pitch;
+    return mix(stripe(d,width*.5,pixel),width/pitch,smoothstep(.28,.88,pixel/pitch));
+}
+vec4 dice(vec2 key,float salt){
+    uvec2 k=uvec2(ivec2(key));
+    uint h=k.x*0x9e3779b1u+k.y*0x85ebca77u+uint(salt*15371.0)*0xc2b2ae3du;
+    return microValues(h+uvec4(37u,113u,1013u,8693u))+.5;
+}
+float cloudlet(vec2 q){
+    vec2 d=fract(q); d=d*d*(3.-2.*d);
+    uvec2 c=uvec2(ivec2(floor(q)));
+    const uint x=0x9e3779b1u,y=0x85ebca77u;
+    vec4 z=microValues(c.x*x+c.y*y+uvec4(0u,x,y,x+y));
+    vec2 row=mix(z.xz,z.yw,d.x);
+    return mix(row.x,row.y,d.y);
+}
+
+// The sky and low skyline are an approximation for glossy surfaces. The
+// view-dependent horizon rolls across panes as the observer passes the wall.
+vec3 mirrorSky(vec3 r,vec3 sun,float day){
+    float y=sat(r.y);
+    float mu=sat(dot(r,sun));
+    vec3 sky=mix(vec3(.46,.57,.68),vec3(.055,.155,.32),sqrt(y));
+    sky+=vec3(1.,.83,.59)*(.21*pow(mu,9.)+2.4*pow(mu,490.));
+    return mix(vec3(.035,.041,.05),sky,smoothstep(-.19,.1,r.y))*(.025+.975*day);
+}
+
+// Staggered masonry, with thin courses fading into their mean coverage.
+float blocks(vec2 st,vec2 size,vec2 dp,float joint,float stagger,float seed){
+    vec2 q=st/size;
+    q.x+=stagger*mod(floor(q.y),2.);
+    float mortar=max(periodic(q.x,1.,joint/size.x,dp.x/size.x),
+                     periodic(q.y,1.,joint/size.y,dp.y/size.y));
+    float finite=1.-smoothstep(.22,.88,max(dp.x/size.x,dp.y/size.y));
+    float brick=dice(floor(q),seed).x-.5;
+    return (1.-mortar*.41)*(1.+brick*finite*.27);
+}
+void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec3 sun,float day,float seed){
+    const vec2 bay=vec2(2.50,3.20);
+    vec2 cell=floor(uv/bay);
+    vec2 q=uv-cell*bay;
+    float foot=max(dp.x,dp.y);
+    float detail=1.-smoothstep(.20,1.65,foot);
+    float fine=1.-smoothstep(.035,.32,foot);
+    bool office=mat==2u;
+    bool shop=mat!=18u&&cell.y==0.;
+    float height=max(0.,uv.y);
+    float grime=exp(-height*1.38);
+    base*=1.-.48*grime;
+    if(mat==3u&&fine>0.){
+        float masonry=blocks(uv,vec2(.245,.078),dp,.009,.5,seed);
+        base*=mix(1.,masonry+.07,fine);
+    }else if(mat==1u||mat==2u){
+        float seam=max(periodic(uv.x,2.5,.035,dp.x),periodic(uv.y,.8,.012,dp.y));
+        base*=1.-.37*seam;
+    }
+    if(fine>0.){
+        float stain=cloudlet(uv*vec2(2.3,.21)+seed*13.);
+        base*=1.+(.19+.25*grime)*stain*fine;
+    }
+    vec4 variation=dice(cell,seed);
+    vec2 size=shop?vec2(1.13,1.215):office?vec2(1.12,1.10):
+                   mat==3u?vec2(.6,.90):vec2(.73,.9);
+    vec2 local=q-vec2(1.25,shop?1.42:1.75);
+    float glass=panel(local,size,dp);
+    float frame=panel(local,size+.075,dp);
+    float reveal=panel(local+vec2(.035,.037),size+.13,dp);
+    float frameEdge=frame-glass;
+    base*=1.-detail*(.30*reveal+.49*frameEdge);
+    // Recess, projected sill contact and a narrow bright upper chamfer.
+    if(fine>0.){
+        float sill=stripe(local.y+size.y+.087,.049,dp.y)*stripe(local.x,size.x+.17,dp.x);
+        float drop=stripe(local.y+size.y+.215,.081,dp.y)*stripe(local.x+.026,size.x+.115,dp.x);
+        base*=1.-.43*drop*fine;
+        base=mix(base,base*1.12+.058,sill*fine);
+    }
+    float band=periodic(uv.y-.03,3.20,office?.48:.12,dp.y);
+    base*=1.-(office?.43:.19)*band;
+    if(shop){
+        float sign=stripe(q.y-2.90,.187,dp.y);
+        vec3 accent=mix(vec3(.019,.051,.051),vec3(.191,.048,.027),seed);
+        base=mix(base,accent,sign*detail);
+    }
+    float stile=stripe(local.x,office?.023:.032,dp.x);
+    float transom=stripe(local.y-size.y*.52,.033,dp.y);
+    float frameBar=max(stile,transom)*fine;
+    vec3 trim=office||shop?vec3(.021,.033,.044):mix(vec3(.064,.051,.039),vec3(.46,.43,.38),seed);
+    base=mix(base,trim,clamp(frameEdge+glass*frameBar,0.,1.)*fine);
+    float pane=glass*(1.-frameBar);
+    float fraction=4.*size.x*size.y/(bay.x*bay.y);
+    pane=mix(fraction,pane,detail);
+    // Reflection, partial blinds, warm room lights. Reflections change with
+    // viewing angle while occupancy and blind height remain fixed per bay.
+    vec3 gleam=mirrorSky(reflected,sun,day);
+    float tilt=reflected.y+(.5-variation.y)*.07;
+    float horizon=.025+.11*cloudlet(floor(reflected.xz*27.));
+    float reflectance=mix(.08,.46,smoothstep(horizon-.03,horizon+.055,tilt));
+    reflectance*=office?1.17:.84;
+    float cover=smoothstep(variation.x*2.4-.6,variation.x*2.4-.52,local.y);
+    cover*=.81*step(.54,variation.z)*detail;
+    if(fine>0.)cover*=1.-.32*periodic(local.y,.052,.019,dp.y);
+    float indoor=(.012+.083*variation.y)*(1.-.81*smoothstep(.63,.90,local.y));
+    vec3 room=mix(vec3(.48,.71,.84)*indoor,vec3(.25,.217,.18),cover);
+    vec3 glow=mix(vec3(1.,.46,.136),vec3(1.,.76,.45),variation.w);
+    float lamp=step(shop?.31:.76,variation.x);
+    if(detail>0.){
+        // Recess into a virtual room. Front bands track the facade while the
+        // back wall shifts independently with the viewing direction.
+        float lateral=abs(axis.x)>abs(axis.z)?reflected.z:reflected.x;
+        vec2 rear=local-vec2(lateral,reflected.y)*(shop?1.16:.54);
+        float opening=panel(rear,size*.93,dp+.045);
+        float recess=mix(.46,1.,opening);
+        room*=recess;
+        float brow=smoothstep(.0,.19,size.y-local.y);
+        reflectance*=mix(1.,.42+.58*brow,detail);
+        if(shop){
+            float shelf=periodic(rear.y,.425,.054,dp.y);
+            float light=stripe(rear.y-.96,.035,dp.y)*stripe(rear.x,.83,dp.x);
+            float display=dice(floor(rear*vec2(4.,2.35)),variation.w).x;
+            room+=opening*vec3(.19,.127,.064)*(.29+.44*display-.25*shelf);
+            emit+=glow*pane*detail*opening*(.76*light+.026*display);
+        }
+    }
+    room=mix(vec3(.047,.063,.077),room,detail);
+    base=mix(base,room,pane);
+    emit+=pane*(gleam*mix(.22,reflectance*(1.-.57*cover),detail)
+       +glow*mix(.17,lamp,detail)*(.015+.78*(1.-day))*(1.-.63*cover));
+}
+
+// Centred inside each tile so the height field vanishes before a tile edge.
+void asphalt(inout vec3 base,inout vec3 emit,vec3 reflected,vec3 sun,float day,float foot){
+    vec2 q=p.xz;
+    float oil=cloudlet(q*.48)+.36*cloudlet(q*1.14);
+    base*=.92+.37*oil;
+    if(foot>.23)return;
+    float lod=1.-smoothstep(.047,.23,foot);
+    vec2 tile=floor(q/3.8);
+    vec4 pick=dice(tile,.817);
+    if(pick.x>.67){
+        vec2 delta=q-3.8*(tile+.33+.34*pick.yz);
+        delta=rotate2(pick.w*TAU)*delta;
+        float r=length(delta*vec2(1.,1.42))/(.22+.32*pick.z);
+        if(r<1.75){
+            float coarse=cloudlet(q*6.);
+            float d=r+.68*coarse+.28*cloudlet(q*17.);
+            float w=.024+foot*2.22;
+            float rim=1.-smoothstep(.012,.081+w,abs(d-.96));
+            float hole=1.-smoothstep(.81-w,.96+w,d);
+            base*=1.+lod*(.43*rim-.61*hole);
+            if(pick.y>.55){
+                float pool=1.-smoothstep(.47-w,.58+w,d);
+                emit+=mirrorSky(reflected,sun,day)*(.105*pool*lod);
+            }
+        }
+    }
+    float joint=abs(cloudlet(q*.85)+.16*cloudlet(q*7.));
+    float crack=1.-smoothstep(.001,.009+foot*.66,joint);
+    base*=1.-.54*crack*lod*sat(.012/foot);
+}
+
+vec3 atmosphere(vec3 col,vec3 dir,float dist,vec3 sun,float day){
+    float low=exp(-max(0.,p.y+f.eye.y)*.00116);
+    float aerosol=(.000091+.000203*low)*max(dist-24.,0.);
+    float haze=1.-exp(-aerosol);
+    float beam=pow(sat(dot(dir,sun)),7.);
+    vec3 air=vec3(.27,.39,.56)+beam*vec3(.51,.36,.23);
+    return mix(col,air*(.025+.975*day),haze);
+}
+
+void main(){
+    vec3 dv=p-f.eye.xyz;
+    float distanceM=max(.001,length(dv));
+    vec3 ray=dv/distanceM;
+    vec3 sun=f.skySun.xyz;
+    float day=smoothstep(-.173,.047,sun.y);
+    vec3 du=dFdx(p),dvScreen=dFdy(p);
+    vec2 dp=max(fwidth(uv),vec2(.0003));
+    float foot=max(.0003,max(length(du),length(dvScreen)));
+    vec3 n=cross(du,dvScreen);
+    n=dot(n,n)>1.e-25?normalize(n):vec3(0.,1.,0.);
+    if(dot(n,ray)>0.)n=-n;
+    if(mat==14u||mat==19u){
+        // Photogrammetry and scans retain their baked illumination.
+        vec3 rgb=mat==19u?texture(photo,uv).rgb:tint;
+        vec3 color=.80*pow(clamp(rgb,0.,1.),vec3(2.2));
+        if(f.geoView.x>0.){
+            // A nadir photograph contains roof and ground but has no
+            // texels for vertical facades. Fade to synthetic cladding.
+            float vertical=1.-smoothstep(.08,.45,abs(n.y));
+            vec2 wall=vec2(abs(n.z)>abs(n.x)?p.x:p.z,p.y);
+            vec3 siding=vec3(.32,.303,.263)*(.82+.18*sat(dot(n,sun)));
+            siding*=1.-.32*periodic(wall.y,.22,.014,foot);
+            float glass=panel(vec2(2.8,3.1)*(fract(wall/vec2(2.8,3.1))-.5),vec2(.49,.66),vec2(foot));
+            siding=mix(siding,vec3(.055,.097,.14),glass*(1.-smoothstep(.5,1.7,foot)));
+            float ground=f.geo.w==100001.?9.:f.geo.w==100002.?1.:1.;
+            if(f.geo.w==100007.||f.geo.w==100008.){
+                float across=dot(p.xz,vec2(.615,-.7885));
+                vec2 wallUV=vec2(dot(p.xz,vec2(.7885,.615))/72.+.5,p.y/36.);
+                vec4 samples=texture(shadowHeight,wallUV);
+                siding=mix(siding,.8*pow(samples.rgb,vec3(2.2)),samples.a);
+                // At ground level, street furniture occupies only a few
+                // samples. Limit vertical streaks outside measured walls.
+                float facade=smoothstep(6.,9.,across);
+                vec3 muted=.56*pow(textureLod(photo,uv,4.).rgb,vec3(2.2));
+                color=mix(color,muted,vertical*(1.-facade));
+                vertical*=facade;
+            }else vertical*=smoothstep(ground+1.35,ground+2.5,p.y);
+            color=mix(color,siding,vertical);
+        }
+        radiant=vec4(atmosphere(color,ray,distanceM,sun,day),.0);
+        return;
+    }
+    vec3 base=pow(clamp(tint,0.,1.),vec3(2.2));
+    vec3 emit=vec3(0.);
+    vec3 reflection=reflect(ray,n);
+    float visibility=cityShadow(p,n);
+    float ao=1.;
+    float spec=.018;
+    float gloss=22.;
+    float fine=1.-smoothstep(.029,.24,foot);
+    bool wall=mat==1u||mat==2u||mat==3u||mat==18u;
+    bool rough=wall||mat==4u||mat==5u||mat==6u||mat==7u||mat==8u||mat==11u||mat==16u;
+    float seed=fract(dot(tint,vec3(1.63,6.73,4.27)));
+    if(rough&&fine>0.){
+        vec4 grit=microBands(p,foot,1.67,4.,vec3(seed));
+        float bump=wall?.056:mat==6u?.11:.21;
+        vec3 gradient=grit.xyz-n*dot(grit.xyz,n);
+        n=normalize(n-bump*gradient);
+        base*=1.+(wall?.24:.74)*grit.w;
+    }
+    if(wall){
+        facade(base,emit,dp,reflection,n,sun,day,seed);
+        ao*=.63+.37*smoothstep(-.1,2.1,uv.y);
+    }else if(mat==4u){
+        float seams=periodic(uv.x,.66,.017,dp.x);
+        float pitch=periodic(uv.y,.33,.023,dp.y);
+        float joint=periodic(uv.y,4.,.034,dp.y);
+        float shingle=smoothstep(.09,.34,tint.r-tint.b);
+        base*=(1.-.21*seams-.19*mix(joint,pitch,shingle))*(1.+.24*cloudlet(uv*.67));
+        spec=.041;
+    }else if(mat==5u){
+        asphalt(base,emit,reflection,sun,day,foot);
+        spec=.029;
+        gloss=48.;
+    }else if(mat==6u){
+        base*=blocks(uv,vec2(.60,.45),dp,.013,.5,.718);
+        float seam=max(periodic(uv.x,3.,.019,dp.x),periodic(uv.y,2.7,.019,dp.y));
+        base*=1.-.53*seam;
+    }else if(mat==7u||mat==8u){
+        float patches=cloudlet(p.xz*.34)+.42*cloudlet(p.xz*1.76);
+        base*=1.+patches*vec3(.88,.56,.61);
+        spec=.002;
+        if(mat==7u&&fine>0.){
+            float blades=cloudlet(p.xz*vec2(28.,13.));
+            base*=1.+blades*fine*vec3(.72,.62,.32)*(1.-smoothstep(.009,.023,foot));
+        }
+    }else if(mat==9u){
+        float leaf=microLattice(p*2.18).w;
+        base*=.83+leaf*vec3(.86,.67,.48);
+        if(foot<.08)base*=1.+.82*microBands(p,foot,5.,2.,vec3(0.)).w;
+        ao*=.73+.27*sat(n.y);
+        emit+=base*vec3(1.16,.89,.31)*sat(-dot(n,sun))*.53*visibility*day;
+        spec=.009;
+    }else if(mat==10u){
+        spec=.06;
+        gloss=87.;
+    }else if(mat==11u){
+        base*=.94+.24*cloudlet(uv*.71);
+        base*=1.-.24*periodic(uv.y,1.41,.017,dp.y);
+    }else if(mat==12u){
+        float fresnel=pow(1.-sat(-dot(n,ray)),5.);
+        emit+=mirrorSky(reflection,sun,day)*(.12+.34*fresnel);
+        spec=.68;
+        gloss=177.;
+    }else if(mat==13u){
+        vec3 wave=vec3(p.x,.47*f.sky.w,p.z);
+        vec3 ripples=microBands(wave,foot,.27,4.,vec3(.0)).xyz;
+        n=normalize(n+.143*vec3(ripples.x,0.,ripples.z));
+        float fresnel=.034+.82*pow(1.-sat(-dot(n,ray)),4.);
+        emit+=mirrorSky(reflect(ray,n),sun,day)*fresnel;
+        base*=1.-fresnel;
+        spec=.60;
+        gloss=260.;
+    }else if(mat==15u){
+        float knots=cloudlet(uv*.79);
+        float fiber=cloudlet(uv*vec2(26.,1.2)+knots);
+        base*=1.+.37*knots+.45*fiber*(1.-smoothstep(.004,.025,foot));
+        spec=.023;
+    }else if(mat==16u){
+        base*=blocks(uv,vec2(.52,.32),dp,.021,.5,seed);
+        base*=1.+.22*cloudlet(uv*3.);
+    }else if(mat==17u){
+        emit+=base*(1.3+2.9*(1.-day));
+    }
+    float direct=sat(dot(n,sun))*visibility;
+    float skylight=.52+.48*n.y;
+    vec3 fill=mix(vec3(.141,.108,.089),vec3(.257,.336,.452),skylight);
+    fill*=ao*(.73+.27*visibility);
+    vec3 sunlight=mix(vec3(1.,.53,.22),vec3(1.08,.979,.852),smoothstep(.08,.61,sun.y));
+    vec3 halfVec=sun-ray;
+    float specular=spec*pow(sat(dot(n,halfVec)*inversesqrt(max(1.e-6,dot(halfVec,halfVec)))),gloss);
+    vec3 color=base*fill*(.066+.934*day)+(base+specular)*sunlight*direct*day+emit;
+    radiant=vec4(max(vec3(0.),atmosphere(color,ray,distanceM,sun,day)),.0);
+}

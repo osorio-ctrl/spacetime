@@ -238,6 +238,29 @@ int main(int argc,char** argv) try {
         throw std::runtime_error("Failed to leave local sky");
     checkDistinct(camera,pixels(),viewName);
     std::cout<<"5 sky profiles, 7 Solar atmospheres, 2 exoplanets, procedural sky and paused camera rendered\n";
+    std::vector<Image> cities;
+    const auto baseline=gpu.allocatedBytes();
+    for(int key:{1,5,7292,100001,100002,100003,100004,100005,100006,100007,100008,200001,200002,200003}){
+        viewName="district "+std::to_string(key);
+        world.gesture(30,key);
+        render(2,1);
+        auto f=render(2,1);
+        if(!f.cityMesh||f.cityMesh->key!=key||!f.cityMesh->triangles())throw std::runtime_error(viewName);
+        checkDistinct(cities,pixels(),viewName);
+        std::vector<Image> local{cities.back()};
+        world.gesture(30,-1);
+        render(1,.73f);
+        render(0,1);
+        checkDistinct(local,pixels(),"Street "+viewName);
+        world.gesture(30,-5);
+        render(2,1);render(2,1);
+        checkDistinct(local,pixels(),"Ground "+viewName);
+        world.gesture(30,0);
+        if(render(2,1).cityMesh||gpu.allocatedBytes()!=baseline)
+            throw std::runtime_error("Geometry resources retained by "+viewName);
+        pixels();
+    }
+    std::cout<<"14 districts, 42 poses, switching resolution and returning to baseline memory OK\n";
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";
     return 0;
 } catch (const std::exception& e) {

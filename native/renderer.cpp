@@ -1,5 +1,6 @@
 #include "renderer.hpp"
 #include "frame.hpp"
+#include "city_shadows.hpp"
 #ifdef __ANDROID__
 #define VK_USE_PLATFORM_ANDROID_KHR
 #include <android/native_window.h>
@@ -20,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -87,6 +89,12 @@ struct Renderer::Impl {
     std::array<Target,2> radiance{};
     bool temporal = false, historyValid = false;
     UniformFrame previousFrame{};
+    Target depth, photo, sunlight;
+    Buffer geometry, elements;
+    VkPipeline buildings{};
+    std::weak_ptr<int> loadedCity;
+    void setCity(const city::Mesh* m);
+    void sendPixels(Target&,VkExtent2D,VkFormat,uint32_t,const std::vector<uint8_t>&);
     Target globe, relief, environment, daily, meteorology, sites;
     uint32_t mipCount{};
     std::vector<Target> targets;
@@ -299,6 +307,7 @@ VkImageView Renderer::Impl::view(VkImage image, VkFormat fmt, uint32_t levels) {
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vi.format = fmt;
     vi.subresourceRange = layers(0,levels);
+    if(fmt==VK_FORMAT_D32_SFLOAT)vi.subresourceRange.aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT;
     VkImageView v{};
     VK_TRY(vkCreateImageView(device,&vi,nullptr,&v));
     return v;
@@ -334,8 +343,23 @@ void Renderer::Impl::makePass(VkRenderPass& result, VkFormat fmt, VkImageLayout 
     deps[1].dstStageMask = VK_PIPELINE_STAGE_TRANSFER_BIT;
     deps[1].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     VkRenderPassCreateInfo ci{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    VkAttachmentDescription attachments[]{attachment,attachment};
+    VkAttachmentReference depthRef{1,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     ci.attachmentCount = 1;
-    ci.pAttachments = &attachment;
+    if(&result==&hdrPass){
+        attachments[1].format=VK_FORMAT_D32_SFLOAT;
+        attachments[1].loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachments[1].storeOp=VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[1].finalLayout=depthRef.layout;
+        ci.attachmentCount=2;
+        sub.pDepthStencilAttachment=&depthRef;
+        constexpr auto tests=VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT|VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        deps[0].srcStageMask|=tests;
+        deps[0].dstStageMask|=tests;
+        deps[0].srcAccessMask|=VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        deps[0].dstAccessMask|=VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+    }
+    ci.pAttachments = attachments;
     ci.subpassCount = 1;
     ci.pSubpasses = &sub;
     ci.dependencyCount = finalLayout==VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? 1 : 2;
@@ -347,8 +371,9 @@ void Renderer::Impl::framebuffer(Target& t, VkExtent2D extent, VkRenderPass pass
     t.view = view(t.image,fmt);
     VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     ci.renderPass = pass;
-    ci.attachmentCount = 1;
-    ci.pAttachments = &t.view;
+    VkImageView views[]={t.view,depth.view};
+    ci.attachmentCount = pass==hdrPass?2:1;
+    ci.pAttachments = views;
     ci.width = extent.width;
     ci.height = extent.height;
     ci.layers = 1;
@@ -442,16 +467,7 @@ void Renderer::Impl::writeStatic(Buffer& buffer, const void* data, size_t bytes,
     }
 }
 
-void Renderer::Impl::upload(Reader& reader) {
-    constexpr VkExtent2D extent{2048,2048};
-    auto pixels = reader("earth.rgba");
-    auto lunar = reader("moon.rgba");
-    if (pixels.size()!=extent.width*extent.height*2 || lunar.size()!=pixels.size())
-        throw std::runtime_error("Expected two 2048×1024 RGBA8 maps");
-    pixels.insert(pixels.end(),lunar.begin(),lunar.end());
-    lunar.clear();
-    lunar.shrink_to_fit();
-    auto sendMap=[&](Target& target,VkExtent2D extent,VkFormat fmt,uint32_t levels){
+void Renderer::Impl::sendPixels(Target& target,VkExtent2D extent,VkFormat fmt,uint32_t levels,const std::vector<uint8_t>& pixels){
         allocateImage(target,extent,fmt,sampledUsage,levels);
         target.view = view(target.image,fmt,levels);
         Buffer transfer;
@@ -488,6 +504,72 @@ void Renderer::Impl::upload(Reader& reader) {
             throw;
         }
         vmaDestroyBuffer(allocator,transfer.handle,transfer.allocation);
+}
+
+void Renderer::Impl::setCity(const city::Mesh* m){
+    if(m?m->identity==loadedCity.lock():!geometry.handle)return;
+    VK_TRY(vkDeviceWaitIdle(device));
+    for(auto b:{&geometry,&elements}){
+        if(b->handle)vmaDestroyBuffer(allocator,b->handle,b->allocation);
+        *b={};
+    }
+    release(photo);release(sunlight);
+    loadedCity.reset();
+    if(!m)return;
+    constexpr auto write=VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+    allocate(geometry,m->vertices.size()*sizeof(city::Vertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,write);
+    allocate(elements,m->indices.size()*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,write);
+    writeStatic(geometry,m->vertices.data(),geometry.size,VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT);
+    writeStatic(elements,m->indices.data(),elements.size,VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_INDEX_READ_BIT);
+    if(m->key<100000||m->key>200000)sendPixels(sunlight,{2048,2048},VK_FORMAT_R8G8B8A8_UNORM,1,city::visibility(*m));
+    if(!m->wall.empty())sendPixels(sunlight,{1024,512},VK_FORMAT_R8G8B8A8_UNORM,10,m->wall);
+    if(!m->texture.empty()){
+        uint32_t n=uint32_t(std::sqrt(m->texture.size()/4));
+        sendPixels(photo,{n,n},VK_FORMAT_R8G8B8A8_UNORM,1+uint32_t(std::log2(n)),m->texture);
+    }
+    for(auto& flight:flights)for(int slot:{14,15}){
+        auto view=(slot==14?sunlight:photo).view;
+        VkDescriptorImageInfo img{sampler,view?view:sites.view,sampledLayout};
+        VkWriteDescriptorSet d{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        d.dstSet=flight.set;d.dstBinding=slot;d.descriptorCount=1;
+        d.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        d.pImageInfo=&img;
+        vkUpdateDescriptorSets(device,1,&d,0,nullptr);
+    }
+    loadedCity=m->identity;
+}
+
+void Renderer::Impl::upload(Reader& reader) {
+    constexpr VkExtent2D extent{2048,2048};
+    auto pixels = reader("earth.rgba");
+    auto lunar = reader("moon.rgba");
+    if (pixels.size()!=extent.width*extent.height*2 || lunar.size()!=pixels.size())
+        throw std::runtime_error("Expected two 2048×1024 RGBA8 maps");
+    // The Earth alpha channel stores a simulated night-light footprint.
+    // Locations and populations are from Natural Earth, not measured light.
+    auto towns=reader("towns.bin");
+    for(size_t i=3;i<pixels.size();i+=4)pixels[i]=0;
+    std::istringstream rows(std::string(towns.begin(),towns.end()));
+    std::string line;
+    while(std::getline(rows,line)){
+        std::istringstream row(line);
+        double lat,lon,population;
+        if(!(row>>lat>>lon>>population))continue;
+        double x=(.5+lon/360.)*2048-.5,y=(.5-lat/180.)*1024-.5;
+        double intensity=std::clamp(std::sqrt(population/2200000.),.02,1.);
+        double spread=.34+.73*intensity;
+        for(int j=int(y)-3;j<=int(y)+3;++j)for(int i=int(x)-3;i<=int(x)+3;++i){
+            if(j<0||j>=1024)continue;
+            auto& a=pixels[4*(j*2048+((i+2048)%2048))+3];
+            double falloff=std::exp(-((x-i)*(x-i)+(y-j)*(y-j))/(spread*spread));
+            a=uint8_t(std::min(255.,a+255.*intensity*falloff));
+        }
+    }
+    pixels.insert(pixels.end(),lunar.begin(),lunar.end());
+    lunar.clear();
+    lunar.shrink_to_fit();
+    auto sendMap=[&](Target& target,VkExtent2D extent,VkFormat fmt,uint32_t levels){
+        sendPixels(target,extent,fmt,levels,pixels);
     };
     sendMap(globe,extent,VK_FORMAT_R8G8B8A8_SRGB,12);
     auto layers=[&](Target& image, uint32_t width, std::array<const char*,4> names, uint32_t levels){
@@ -525,10 +607,13 @@ void Renderer::Impl::resize(float scale, bool taa) {
         for (auto v : hdrChain) vkDestroyImageView(device,v,nullptr);
         hdrChain = {};
         for (auto& image : radiance) release(image);
+        release(depth);
     }
     temporal = taa;
     historyValid = false;
     internal = extent;
+    allocateImage(depth,internal,VK_FORMAT_D32_SFLOAT,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,1);
+    depth.view=view(depth.image,VK_FORMAT_D32_SFLOAT);
     mipCount = std::min(5u,1u+uint32_t(std::log2(std::max(internal.width,internal.height))));
     // Alternate HDR targets, so the previous full-resolution linear image
     // remains available without a copy. Low profile allocates only one target.
@@ -557,13 +642,13 @@ void Renderer::Impl::setupDescriptors() {
     constexpr auto ubo = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     constexpr auto ssbo = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     constexpr auto tex = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorType types[]{ubo,ssbo,ssbo,tex,tex,ssbo,tex,ubo,tex,tex,tex,ssbo,tex,tex};
-    VkDescriptorSetLayoutBinding bindings[14]{};
-    for (uint32_t i=0;i<14;++i)
+    const VkDescriptorType types[]{ubo,ssbo,ssbo,tex,tex,ssbo,tex,ubo,tex,tex,tex,ssbo,tex,tex,tex,tex};
+    VkDescriptorSetLayoutBinding bindings[16]{};
+    for (uint32_t i=0;i<16;++i)
         bindings[i] = {i,types[i],1,VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT |
                                       VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
     VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    ci.bindingCount = 14;
+    ci.bindingCount = 16;
     ci.pBindings = bindings;
     VK_TRY(vkCreateDescriptorSetLayout(device,&ci,nullptr,&descriptors));
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -571,7 +656,7 @@ void Renderer::Impl::setupDescriptors() {
     li.pSetLayouts = &descriptors;
     VK_TRY(vkCreatePipelineLayout(device,&li,nullptr,&layout));
     constexpr uint32_t n = 2;
-    VkDescriptorPoolSize sizes[]{{ubo,2*n},{ssbo,4*n},{tex,8*n}};
+    VkDescriptorPoolSize sizes[]{{ubo,2*n},{ssbo,4*n},{tex,10*n}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.poolSizeCount = 3;
     pi.pPoolSizes = sizes;
@@ -663,6 +748,19 @@ void Renderer::Impl::pipelines(Reader& reader) {
         VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
         ci.stageCount = 2;
         ci.pStages = stages;
+        VkPipelineDepthStencilStateCreateInfo test{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        VkVertexInputBindingDescription stream{0,sizeof(city::Vertex),VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription fields[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
+            {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20}};
+        if(&pipeline==&buildings){
+            test.depthTestEnable=test.depthWriteEnable=VK_TRUE;
+            test.depthCompareOp=VK_COMPARE_OP_GREATER;
+            vertex.vertexBindingDescriptionCount=1;
+            vertex.pVertexBindingDescriptions=&stream;
+            vertex.vertexAttributeDescriptionCount=3;
+            vertex.pVertexAttributeDescriptions=fields;
+        }
+        ci.pDepthStencilState=&test;
         ci.pVertexInputState = &vertex;
         ci.pInputAssemblyState = &assembly;
         ci.pViewportState = &viewport;
@@ -679,6 +777,7 @@ void Renderer::Impl::pipelines(Reader& reader) {
         compute(update,"particles.comp.spv");
         graphics(scene,hdrPass,"fullscreen.vert.spv","scene.frag.spv");
         graphics(nebulae,hdrPass,"fullscreen.vert.spv","nebulae.frag.spv",true);
+        graphics(buildings,hdrPass,"city.vert.spv","city.frag.spv");
         graphics(skies,hdrPass,"fullscreen.vert.spv","skies.frag.spv");
         graphics(landscape,hdrPass,"fullscreen.vert.spv","landscape.frag.spv");
         graphics(grid,hdrPass,"grid.vert.spv","grid.frag.spv",true);
@@ -740,7 +839,7 @@ Renderer::Impl::~Impl() {
     if (device) {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device,commandPool,nullptr);
-        for (auto p : {scene,skies,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
+        for (auto p : {scene,skies,buildings,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
         vkDestroyPipelineLayout(device,layout,nullptr);
         vkDestroyDescriptorPool(device,pool,nullptr);
         vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
@@ -748,7 +847,8 @@ Renderer::Impl::~Impl() {
         vkDestroySampler(device,globeSampler,nullptr);
         for (auto v : hdrChain) vkDestroyImageView(device,v,nullptr);
         for (auto& image : radiance) release(image);
-        release(globe); release(relief); release(environment); release(daily); release(meteorology); release(sites);
+        release(depth);
+        release(photo);release(sunlight);release(globe); release(relief); release(environment); release(daily); release(meteorology); release(sites);
         for (auto& t : targets) release(t);
         vkDestroyRenderPass(device,hdrPass,nullptr);
         vkDestroyRenderPass(device,outputPass,nullptr);
@@ -760,7 +860,7 @@ Renderer::Impl::~Impl() {
             if (f.water.handle) vmaDestroyBuffer(allocator,f.water.handle,f.water.allocation);
             if (f.indirect.handle) vmaDestroyBuffer(allocator,f.indirect.handle,f.indirect.allocation);
         }
-        for (auto b : {state,pressure,stars,staging,gridIndices})
+        for (auto b : {state,pressure,stars,staging,gridIndices,geometry,elements})
             if (b.handle) vmaDestroyBuffer(allocator,b.handle,b.allocation);
         if (allocator) vmaDestroyAllocator(allocator);
         if (swap) vkDestroySwapchainKHR(device,swap,nullptr);
@@ -822,6 +922,8 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
         info.renderPass = pass;
         info.framebuffer = fb;
         info.renderArea.extent = extent;
+        VkClearValue clear[2]{};
+        if(pass==hdrPass){info.clearValueCount=2;info.pClearValues=clear;}
         vkCmdBeginRenderPass(cmd,&info,VK_SUBPASS_CONTENTS_INLINE);
         VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
         vkCmdSetViewport(cmd,0,1,&viewport);
@@ -830,6 +932,13 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
     begin(hdrPass,hdr.fb,internal);
     vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.sky[0]>0?skies:frame.water?landscape:scene);
     vkCmdDraw(cmd,3,1,0,0);
+    if(frame.cityMesh){
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,buildings);
+        VkDeviceSize offset=0;
+        vkCmdBindVertexBuffers(cmd,0,1,&geometry.handle,&offset);
+        vkCmdBindIndexBuffer(cmd,elements.handle,0,VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(cmd,uint32_t(frame.cityMesh->indices.size()),1,0,0,0);
+    }
     if (frame.counts[2]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,grid);
         vkCmdBindIndexBuffer(cmd,gridIndices.handle,0,VK_INDEX_TYPE_UINT16);
@@ -861,6 +970,7 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
 }
 
 bool Renderer::Impl::draw(const Frame& given, float scale) {
+    setCity(given.cityMesh);
     resize(scale,given.state[3]!=0);
     Flight& flight = flights[serial % flights.size()];
     VK_TRY(vkWaitForFences(device,1,&flight.fence,VK_TRUE,UINT64_MAX));

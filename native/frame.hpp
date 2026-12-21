@@ -19,7 +19,9 @@ struct WaterGrid {
     float cells[96*96][4],extra[96*96][4];
 };
 // Samples are borrowed until the next World::step. Only uniform data reaches the UBO.
+namespace city {struct Mesh;}
 struct Frame : UniformFrame {
     const WaterGrid* water=nullptr;
+    const city::Mesh* cityMesh=nullptr;
 };
 static_assert(sizeof(UniformFrame)==144+32*48+32+32*32+90*16);

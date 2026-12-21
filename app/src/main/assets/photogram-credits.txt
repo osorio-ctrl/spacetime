@@ -1,0 +1,29 @@
+SPACETIME · Fotogrametría aérea
+Los modelos y texturas siguientes se distribuyen bajo CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Copia de los GLB originales a través de Objaverse 1.0.
+https://huggingface.co/datasets/allenai/objaverse
+Adaptación para SPACETIME. Se aplicaron las transformaciones de escena,
+se centró cada modelo y se eliminaron vértices idénticos. Geometría
+y texturas se convirtieron al formato MSH1 y RGB. Avenue Rd recupera
+la escala anterior a la normalización. Los modelos 1 y 2 se simplificaron.
+
+1. Avenue Rd - Drone Photogrammetry
+continuumtoon (https://sketchfab.com/continuumtoon)
+https://sketchfab.com/3d-models/avenue-rd-drone-photogrammetry-4b2c77fad2ae4c8e90babc018e16a3b8
+https://doi.org/10.5281/zenodo.10324567
+
+2. Old mining complex
+Sabathius (https://sketchfab.com/Sabathius)
+https://sketchfab.com/3d-models/old-mining-complex-9bf88ff4db394c48b39cfe7e2a84814d
+https://doi.org/10.5281/zenodo.10354412
+
+3. Drone photogrammetry of an italian clock tower
+ivanfrattina (https://sketchfab.com/ivanfrattina)
+https://sketchfab.com/3d-models/drone-photogrammetry-of-an-italian-clock-tower-413329fe25b14706bcfbd13f0b0fd13a
+https://doi.org/10.5281/zenodo.10233326
+
+4. 220109 Castello di Alvito - DJI Mini 2
+santennio (https://sketchfab.com/santennio)
+https://sketchfab.com/3d-models/220109-castello-di-alvito-dji-mini-2-567820f16630497f9e9b1a9282605303
+https://doi.org/10.5281/zenodo.10325758

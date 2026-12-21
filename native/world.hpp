@@ -7,6 +7,7 @@
 #include "entry.hpp"
 #include "frontier.hpp"
 #include "landscape.hpp"
+#include "city_view.hpp"
 #include "geography.hpp"
 #include <memory>
 #include <cmath>
@@ -77,6 +78,10 @@ private:
     } sky;
     void openSky(int profile,int destination);
     Frame skyFrame(double dt,double sim,int width,int height,int quality);
+    city::Gazetteer places;
+    city::View district;
+    void openCity(int key);
+    Frame cityFrame(double dt,int width,int height,int quality);
     Landscape land;
     std::unique_ptr<WaterGrid> gridData;
     std::vector<uint8_t> weatherMap;

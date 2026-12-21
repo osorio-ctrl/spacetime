@@ -9,6 +9,8 @@ import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Looper;
 import android.widget.Checkable;
+import android.widget.EditText;
+import android.widget.ListView;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -22,9 +24,11 @@ public final class OrbitProbe extends Instrumentation {
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
     private boolean skies, quickSkies;
+    private boolean city;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        city = args != null && "yes".equals(args.getString("city"));
         String skyMode = args == null ? null : args.getString("skies");
         quickSkies = "quick".equals(skyMode);
         skies = quickSkies || "yes".equals(skyMode);
@@ -186,6 +190,10 @@ public final class OrbitProbe extends Instrumentation {
 
     private void choose(String action, String shot) throws Exception {
         clickTag(action);
+        afterChoice(action,shot);
+    }
+
+    private void afterChoice(String action, String shot) throws Exception {
         expectMenu(false);
         // A UI click only queues work on the Vulkan thread. Wait for four
         // completed ticks after it, allowing both in-flight frames to retire.
@@ -206,7 +214,7 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(nebulae || skies ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(nebulae || skies || city ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
@@ -233,6 +241,69 @@ public final class OrbitProbe extends Instrumentation {
             SystemClock.sleep(100);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new IllegalStateException("Cannot scroll to " + tag);
+    }
+
+    private void openCities() {
+        expectMenu(false);
+        clickTag("scene-menu");
+        revealDestination("menu-cities");
+        clickTag("menu-cities");
+        expectMenu(true);
+    }
+
+    private void selectPlace(boolean flight) throws Exception {
+        String menuTag = flight ? "menu-city-flights" : "menu-city-models";
+        revealDestination(menuTag);
+        clickTag(menuTag);
+        if (!flight) {
+            // The accent-free uppercase query must find São Paulo, line 5
+            // in the packaged 0.1.21 catalog, without renumbering its ID.
+            runOnMainSync(() -> {
+                EditText field = activity.getWindow().getDecorView().findViewWithTag("city-search");
+                if (field != null) field.setText("SAO PAULO");
+            });
+        }
+        String tag = flight ? "flight-1" : "city-5";
+        long deadline = SystemClock.uptimeMillis() + 90000;
+        boolean[] ready = {false};
+        do {
+            runOnMainSync(() -> {
+                ListView rows = activity.getWindow().getDecorView().findViewWithTag("city-results");
+                if (rows == null || !rows.isEnabled() || rows.getChildCount()==0) return;
+                View first = rows.getChildAt(0);
+                ready[0] = tag.equals(first.getTag()) && first.isShown() && first.getHeight()>0
+                    && rows.getFirstVisiblePosition()==0 && (flight || rows.getCount()==1);
+            });
+            if (ready[0]) break;
+            SystemClock.sleep(200);
+        } while (SystemClock.uptimeMillis() < deadline);
+        if (!ready[0]) throw new IllegalStateException("Missing catalog result: " + tag);
+        save(flight ? "menu-flights" : "menu-city-search",1500);
+        boolean[] selected = {false};
+        runOnMainSync(() -> {
+            ListView rows = activity.getWindow().getDecorView().findViewWithTag("city-results");
+            View first = rows.getChildAt(0);
+            if (first != null && tag.equals(first.getTag()))
+                selected[0] = rows.performItemClick(first,0,rows.getItemIdAtPosition(0));
+        });
+        if (!selected[0]) throw new IllegalStateException("Could not select " + tag);
+        afterChoice(tag,flight ? "drone" : "city-aerial");
+    }
+
+    private String citySequence() throws Exception {
+        SystemClock.sleep(30000);
+        openCities();
+        save("menu-cities",3000);
+        selectPlace(false);
+        openCities();
+        revealDestination("city-street");
+        choose("city-street","city-street");
+        String[] files = activity.getAssets().list("");
+        if (files == null || !java.util.Arrays.asList(files).contains("flights.tsv"))
+            return "City sequence saved. No flights.tsv, drone test skipped.";
+        openCities();
+        selectPlace(true);
+        return "City sequence saved. Drone site captured.";
     }
 
     private void skiesSequence() throws Exception {
@@ -384,6 +455,11 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(city){
+                report.putString("stream",citySequence());
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(skies){
                 skiesSequence();

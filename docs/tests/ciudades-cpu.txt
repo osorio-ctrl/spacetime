@@ -1,0 +1,102 @@
+100 orbits steps=52358 max |dE/E|=5.178903e-09 max |dr/r|=7.196269e-05 |dP|=3.48895e-16 |dL|=5.377643e-16
+Barnes-Hut n=1024 relative L2=0.004252048 force residual=1.732385e-16
+TDE peri=1.900084 at t=2.616667 D(t=5)=0.9837843
+disk dt=1/30 n=9 contacts t=2.7..23.06667
+disk dt=1/60 n=9 contacts t=2.683333..23.06667
+disk dt=1/90 n=9 contacts t=2.677778..23.06667
+disk dt=1/120 n=9 contacts t=2.683333..23.06667
+impact 6 speed=0.8 t=3.575 K=0.2412448 launch cost=0.1016511 dE=-0.02818882 a=25.6125->19.89965->19.77853 candidates=6 unbound=6
+impact 6 speed=1 t=2.941667 K=0.3224784 launch cost=0.141676 dE=-0.07940808 a=25.6125->19.36474->19.21361 candidates=6 unbound=6
+impact 6 speed=1.35 t=2.233333 K=0.5073398 launch cost=0.2339949 dE=-0.1955994 a=25.6125->18.68778->18.42603 candidates=5 unbound=6
+impact 8 speed=0.8 t=3.308333 K=0.02583552 launch cost=0.003143105 dE=-0.0164146 a=25.6125->24.966->24.9462 candidates=6 unbound=6
+impact 8 speed=1 t=2.683333 K=0.03623897 launch cost=0.00437928 dE=-0.02687478 a=25.6125->24.8572->24.83177 candidates=6 unbound=6
+impact 8 speed=1.35 t=2.008333 K=0.05984153 launch cost=0.00716227 dE=-0.05082201 a=25.6125->24.68117->24.6386 candidates=6 unbound=6
+impact 12 speed=0.8 t=3.175 K=0.03040435 launch cost=0.0008823695 dE=-0.01500237 a=25.6125->25.1887->25.18671 candidates=6 unbound=6
+impact 12 speed=1 t=2.591667 K=0.04075176 launch cost=0.001191073 dE=-0.02532544 a=25.6125->25.11008->25.10671 candidates=6 unbound=6
+impact 12 speed=1.35 t=1.95 K=0.06430413 launch cost=0.001894733 dE=-0.04894606 a=25.6125->24.97499->24.96821 candidates=6 unbound=5
+impact sweep 6 maximum cost/K=0.4616011
+impact sweep 8 maximum cost/K=0.1216223
+impact sweep 12 maximum cost/K=0.02946351
+heat 6 k=0.8 local=0.7640982 global=0.5442255 crater=0.3539089
+heat 8 k=0.8 local=0.6141929 global=0 crater=0.2170696
+heat 12 k=0.8 local=0.4958621 global=0 crater=0.1474002
+heat 6 k=1 local=0.7825999 global=0.7291191 crater=0.3775165
+heat 8 k=1 local=0.6427488 global=0 crater=0.2377851
+heat 12 k=1 local=0.5188164 global=0 crater=0.1592419
+heat 6 k=1.35 local=0.8117463 global=0.9162366 crater=0.4196552
+heat 8 k=1.35 local=0.6851211 global=0 crater=0.2723765
+heat 12 k=1.35 local=0.5558025 global=0 crater=0.1798694
+meteors k=0.8 n=9 first=1.125 last=15.15833
+meteors k=1 n=9 first=1 last=13.55833
+meteors k=1.35 n=9 first=0.8666667 last=11.66667
+supernova t=3 ejecta K=16.36515
+eccentric orbit peri=2.000045 at t=15 apo=13
+scene 0 n=2->2 max |dM|=0 |dP|=4.424294e-15 |dL|=1.576517e-14
+scene 3 n=31->9 max |dM|=7.105427e-15 |dP|=6.676578e-17 |dL|=6.586348e-08
+scene 4 n=2->31 max |dM|=7.105427e-15 |dP|=4.848884e-15 |dL|=1.346224e-06
+scene 5 n=32->1 max |dM|=0 |dP|=3.421805e-15 |dL|=0.002801333
+scene 6 n=3->14 max |dM|=5.684342e-14 |dP|=1.314291e-14 |dL|=2.025055e-13
+scene 7 n=32->11 max |dM|=0 |dP|=4.411806e-14 |dL|=0.001615855
+scene 8 n=3->14 max |dM|=3.552714e-14 |dP|=8.947486e-15 |dL|=1.421086e-13
+scene 9 n=1->31 max |dM|=7.105427e-15 |dP|=4.848884e-15 |dL|=1.346224e-06
+scene 11 n=11->2 max |dM|=1.421085e-14 |dP|=9.921175e-15 |dL|=1.953993e-13
+scene 12 n=3->14 max |dM|=3.552714e-14 |dP|=7.355769e-15 |dL|=2.344791e-13
+Load, decompress and index 132582 points in 152.994 ms
+Exoplanets 320
+Maximum DE440s position difference 6.03894e-08 km
+Ceres interpolation difference 0.0291687 km
+Catalog tests passed
+rotation 10,000 frames max basis error=9.37250889e-08
+disk navigation: 8 visible cores, pause, reset, shortcuts, unchanged epoch
+Earth tracked for 401.710738 days, max |dr|=1.11329671e-16 AU
+surface approach r/R=1.0001
+scale transitions=2 max distance=2.10552779e+09 pc, max adjacent ratio=1.22140276
+atlas target Sgr A* d/R=24.0000006
+solar reference at 1 and 2 AU: 1, 0.25. Earth equilibrium K: 254.578
+Earth, Jupiter, reflected to Moon: 1.0342, 0.0368135, 2.91013e-06
+temperature K initial, peak, final: 208.082, 601.872, 208.189
+mode 6 at 20 s: 6 candidate satellites
+mode 6 at t=120 s: 6 fragments, 0 candidate satellites
+mode 8 at 20 s: 6 candidate satellites
+mode 8 at t=120 s: 10 fragments, 5 candidate satellites
+aggregate dt=1/30 cloud=4.87759 final t=11.4 radius=0.971874 max |dL|=5.07065e-16
+aggregate dt=1/60 cloud=4.87759 final t=11.3833 radius=0.971874 max |dL|=5.3016e-16
+aggregate dt=1/90 cloud=4.87759 final t=11.3778 radius=0.971874 max |dL|=6.17185e-16
+aggregate dt=1/120 cloud=4.87759 final t=11.375 radius=0.971874 max |dL|=5.3016e-16
+mode 14 event_s=-1 energy=0 max_r=10.8996 donor_loss_Msun=0.0212985 mass_at_end=3.00014
+mode 15 event_s=10.3678 energy=1.03048 max_r=2.71912 mass_at_end=53.7329
+mode 16 event_s=-1 energy=0 max_r=2.60001 max_rel_dE=2.12352e-11 mass_at_end=2.22
+mode 17 event_s=-1 energy=0 max_r=12.0362 max_rel_dE=2.23995e-06 mass_at_end=4.75001
+mode 18 event_s=9.96833 energy=0.952318 max_r=1.51307 donor_loss_Msun=7.46771e-05 mass_at_end=1.73998
+detached_event_s=-1 expanded_event_s=5.69167
+giant 6 host slot 5 camera in radii 1.81
+giant 7 host slot 6 camera in radii 1.88
+giant 8 host slot 7 camera in radii 1.79
+giant 9 host slot 8 camera in radii 2.17
+stellar 0 mass in Earth masses 323.915 ignition 0
+stellar 1 mass in Earth masses 39939.5 ignition 0.996947
+kind 6 contact 2.4917 peak 0.9703 at t3.1000 R0.99670 buried 3.6750 trail 14
+kind 7 contact 2.5333 peak 0.9419 at t3.1917 R0.99649 buried 3.7917 trail 15
+kind 8 contact 2.4917 peak 0.9725 at t3.1000 R0.99776 buried 3.7667 trail 14
+kind 9 contact 2.4667 peak 0.9813 at t3.0583 R0.99697 buried 3.7083 trail 14
+204 entries max |dE|=8.11e-16
+gas world 6 remaining slow/fast at 3s 0.999713 0.0393598
+gas world 7 remaining slow/fast at 3s 0.999724 0.0624209
+gas world 8 remaining slow/fast at 3s 0.999757 0.0372786
+gas world 9 remaining slow/fast at 3s 0.999717 0.0280461
+4096 seeds, star counts 2283/1226/587, max bodies 28, temperate 281.77..293.72 K
+min mutual Hill 9.449222, moon min Roche 1.752670 max Hill 0.244317, barycentric errors 3.95e-14 pc 1.14e-24 pc/d
+lake at rest max speed 8.75745e-08 m/s
+scene 1 errors water=0.000131099 solids=1.05202e-05 m3, bed -0.037..0.011 m, foam 0.827, turbidity 1.000, p50/p95 197.7/304.4 us
+rock depth 0.0000 m, surrounding max lateral speed 1.373 m/s
+scene 2 errors water=6.81183e-05 solids=2.76337e-06 m3, bed -0.055..0.375 m, foam 0.957, turbidity 1.000, p50/p95 175.1/221.4 us
+waterfall t8 south flux 35.728 m3/s, peak receiving foam 0.957
+scene 3 errors water=0.000140771 solids=1.47419e-05 m3, bed -1.773..6.388 m, foam 0.947, turbidity 1.000, p50/p95 288.5/364.1 us
+tsunami front z=53 m, peak surface 5.089 m
+scene 4 errors water=0.000230515 solids=0.000255227 m3, bed -10.979..5.929 m, foam 0.674, turbidity 0.823, p50/p95 253.1/384.5 us
+cosmic flight 50 kpc to 14 Gpc and back, rotation and zoom bounds OK
+radii pc: Sun 2.25461e-08 Jupiter 2.26566e-09 Sgr A* 4.11259e-07 M87* 0.000622104
+13 catalogue volumes, 9999 procedural addresses, M87*, orbit, entry, pause, release and picking OK
+14 solar, 16 atlas, 22 scenes, 5 scales, 12 regions, 4 layers, return pose, generated travel, drift, pause, reset and weather OK
+5 local sky profiles, 7 Solar atmospheres, exoplanets, generated worlds, fallback, time, zoom and orbit OK
+Town index limits, nearest settlement, two terrain anchors, surveys, city cameras and clock OK

@@ -330,13 +330,20 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
     float hills=fbm(p*19.);
     float grain=fbm(p*113.);
     vec3 rock=vec3(.12,.111,.098)*(.12+grain+hills);
+    vec3 localEmission=vec3(0.);
     vec3 albedo=rock;
     vec3 specular=vec3(0.);
     if(kind==4){
         vec2 uv=vec2(.5-atan(p.z,p.x)/TAU,.5-asin(clamp(p.y,-1.,1.))*(2./TAU));
         float lod=clamp(log2(max(dx*326.,1.)),0.,7.);
         float edge=exp2(lod)/2048.;
-        albedo=textureLod(earth,vec2(uv.x,.5*clamp(uv.y,edge,1.-edge)),lod).rgb;
+        vec4 atlas=textureLod(earth,vec2(uv.x,.5*clamp(uv.y,edge,1.-edge)),lod);
+        albedo=atlas.rgb;
+        if(f.state.x==1u&&incidence<.08){
+            float grainLight=fbm(p*2000.);
+            localEmission=vec3(.51,.272,.096)*atlas.a*(1.-smoothstep(-.24,.08,incidence))
+                *mix(.61,smoothstep(.31,.78,grainLight),1.-smoothstep(.0002,.002,dx));
+        }
         vec4 layers=textureLod(environmentMap,uv,max(0.,lod-1.));
         int overlay=int(f.surface[id].z);
         land.z=smoothstep(.08,.82,layers.b);
@@ -469,7 +476,7 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
         float altitude=length(f.obj[id].pos.xyz)/f.obj[id].pos.w-1.;
         air*=mix(.045,1.,smoothstep(.002,.047,altitude));
     }
-    vec3 lit=albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
+    vec3 lit=localEmission+albedo*(direct+diffuse+sensing)+(air+specular*day)*flux;
     if(f.geo.x<5.&&f.geoView.y<.5&&(f.state.x==1u||f.state.x==2u)&&(kind==4||kind==5||kind==12||kind==14))
         lit=climate(id,kind,p,n,ray,light,land,albedo,lit,dx);
     return lit;

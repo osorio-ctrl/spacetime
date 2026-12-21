@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Ciudades de la Tierra** · [Vídeo de 36 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/ciudades/viaje.mp4) · [Cobertura, capturas y pruebas](docs/ciudades.md)
+
+Abre **☰ → Ciudades** y elige entre ocho vistas de fotogrametría de dron, tres barrios cartografiados y 7.292 localidades con arquitectura generada. Puedes pasar de la vista aérea a la calle y volver a la órbita. Los datos viajan en la APK.
+
+| Berlín · dron | Flatiron · mapa | Calle simulada | Obra simulada |
+| --- | --- | --- | --- |
+| ![Neukölln](docs/capturas/ciudades/manzana.png) | ![Manhattan](docs/capturas/ciudades/flatiron.png) | ![Calzada](docs/capturas/ciudades/centro-calle.png) | ![Grúa](docs/capturas/ciudades/obras.png) |
+
+Capturas de Vulkan en Linux. La cobertura de dron se limita a los lugares documentados. Los barrios y las localidades tienen distintos niveles de reconstrucción.
+
 **Cielos planetarios** · [Ver el recorrido de 23 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/cielos/viaje.mp4) · [Cámara, planetas y pruebas](docs/cielos.md)
 
 Abre **☰ → Cielos**. Elige la hora violeta, la luz dorada sobre el mar o un frente de nubes sobre la pradera. Para probar la misma luz en otro planeta, ancla primero la cámara a ese mundo y vuelve a **Cielos**.

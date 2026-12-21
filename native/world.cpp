@@ -20,6 +20,7 @@ void put(float* dst,Vec3 v,double w=0) {
 }
 void World::load(Catalog::Reader reader) {
     catalog.load(reader);
+    places.load(reader);
     // Conservative distance at which the entire Gaia prefix fails the
     // shader flux test. Triangle inequality covers every viewing direction.
     gaiaLimit=0.;
@@ -154,6 +155,7 @@ void World::refresh(){
     }
 }
 void World::scene(int id){
+    district={};
     sky={};
     int next=(id%22+22)%22;
     if((current==1||current==2)&&next!=1&&next!=2)
@@ -328,7 +330,31 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
     reset=false;
     return f;
 }
+#include "city_view.inl"
 void World::gesture(int kind,float x,float y){
+    if(kind==30){openCity(int(x));return;}
+    if(district.mesh){
+        auto& v=district;
+        switch(kind){
+        case 1:v.turn-=x;v.pitch-=y;return;
+        case 2:{
+            Vec3 delta=Rotation::axis(Y,v.bearing).apply({-x,0.,y})*std::max(7.,v.distance*1.5);
+            v.offset+=delta;
+            return;
+        }
+        case 3:
+            if(v.orbit)v.desired=std::clamp(v.desired*std::exp(-double(x)),.4,3.*v.mesh->radius);
+            else v.offset+=Rotation::axis(Y,v.bearing).apply(-Z)*(6.*x);
+            return;
+        case 4:v.bank-=x;return;
+        case 5:case 22:case 25:openCity(0);return;
+        case 8:v.paused=false;v.speed=std::clamp(v.speed*std::exp(double(x)),.02,256.);return;
+        case 9:v.paused=!v.paused;return;
+        case 11:v.turn+=x;return;
+        case 13:break;
+        default:district={};reset=true;break;
+        }
+    }
     if(kind==29){openSky(int(x),int(y));return;}
     if(sky.profile){
         switch(kind){
@@ -590,6 +616,7 @@ Frame World::step(double dt,int width,int height,int quality){
     elapsed+=dt;
     night+=(nightTarget-night)*(-std::expm1(-dt*11.));
     double sim=paused?0.:dt*rate;
+    if(district.mesh)return cityFrame(dt,width,height,quality);
     if(sky.profile)return skyFrame(dt,sky.paused?0.:dt*sky.rate,width,height,quality);
     animation+=sim;
     if(region){

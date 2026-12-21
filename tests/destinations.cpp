@@ -227,6 +227,151 @@ void localSkies(World& w){
     std::cout<<"5 local sky profiles, 7 Solar atmospheres, exoplanets, generated worlds, fallback, time, zoom and orbit OK\n";
 }
 
+void cityDestinations(World& w){
+    auto tick=[&](double dt=0.){return w.step(dt,640,360);};
+    auto go=[&](int key){
+        w.gesture(30,float(key));
+        return tick();
+    };
+    auto xyz=[](const float* a){return Vec3{a[0],a[1],a[2]};};
+    auto clearance=[](const Frame& f){
+        return f.eye[1]-f.cityMesh->ground(f.eye[0],f.eye[2]);
+    };
+    auto local=[&](const Frame& f,int key){
+        assert(w.mode()==1 && w.anchor()==3 && f.cityMesh && f.cityMesh->key==key);
+        assert(f.geo[0]==30 && f.geo[3]==key && !f.water);
+        for(auto count:f.counts)assert(!count);
+        assert(std::isfinite(length(xyz(f.eye))) && f.eye[3]>0 && f.focus[3]>0);
+        assert(length(cross(xyz(f.right),xyz(f.up))+xyz(f.forward))<1.e-5);
+        assert(length(xyz(f.eye)+xyz(f.forward)*f.focus[3]-xyz(f.focus))<.002);
+        assert(clearance(f)>.32f);
+    };
+    auto select=[&](int key,double lat,double lon){
+        auto f=go(key);
+        local(f,key);
+        assert(f.state[1] && std::abs(f.geo[1]-lat)<2.e-5 && std::abs(f.geo[2]-lon)<2.e-5);
+        const auto& m=*f.cityMesh;
+        assert(m.triangles()>1000 && m.indices.size()%3==0 && m.radius>0);
+        for(auto index:m.indices)assert(index<m.vertices.size());
+        bool road=false,paint=false,terrain=false;
+        for(const auto& vertex:m.vertices){
+            auto p=vertex.pos;
+            assert(std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z));
+            assert(std::isfinite(vertex.u)&&std::isfinite(vertex.v));
+            auto material=vertex.style>>24;
+            road|=material==city::Asphalt;
+            paint|=material==city::Paint;
+            terrain|=material==city::Soil || material==city::Grass;
+            if(key>100000)assert(material==city::Photo);
+        }
+        if(key>100000){
+            assert(!m.texture.empty() && m.texture.size()%4==0);
+            size_t side=size_t(std::sqrt(m.texture.size()/4));
+            assert(side*side*4==m.texture.size());
+            if(key==100001 || key==100007){
+                // Coarsening the periphery must preserve the central pixel
+                // pitch and both edges of the full-resolution photograph.
+                const size_t n=size_t(std::sqrt(m.vertices.size()));
+                assert(n*n==m.vertices.size() && n<=side && n>2);
+                assert(m.triangles()==2*(n-1)*(n-1));
+                const double pitch=key==100001?.4:.045;
+                assert(relative(m.vertices[n/2].pos.x-m.vertices[n/2-1].pos.x,pitch));
+                assert(relative(m.vertices[n-1].pos.x-m.vertices[0].pos.x,(side-1)*pitch));
+                for(size_t i=1;i<n;++i)assert(m.vertices[i].u>m.vertices[i-1].u);
+            }
+        }else if(key==-6)assert(terrain && !road);
+        else assert(road && paint);
+        return f;
+    };
+    auto leave=[&](){
+        auto f=go(0);
+        assert(!f.cityMesh && !f.sky[0] && f.geo[0]==0 && f.counts[3]>3);
+        assert(w.mode()==1 && w.anchor()==3 && f.obj[3].info[0]==4);
+    };
+    w.scene(0);
+    constexpr double tokyoLat=35.686963,tokyoLon=139.749462;
+    auto tokyo=select(1,tokyoLat,tokyoLon);
+    size_t triangles=tokyo.cityMesh->triangles();
+    leave();
+    // Query before the ephemeris clock advances. Changing the view to
+    // the illuminated side of Earth during exit would select another town.
+    auto nearest=go(-4);
+    local(nearest,1);
+    assert(nearest.cityMesh->triangles()==triangles);
+    leave();
+    select(-6,tokyoLat,tokyoLon);
+    leave();
+    for(int key:{-7,7293,100000,999999})assert(!go(key).cityMesh);
+    select(7292,25.233303,-11.583309);
+    auto city=select(5,-23.556734,-46.626966);
+    auto mesh=city.cityMesh;
+    const double epoch=w.epoch();
+    for(int key:{-7,7293,100000,999999})assert(go(key).cityMesh==mesh);
+
+    auto low=go(-5);
+    local(low,5);
+    assert(low.cityMesh==mesh && clearance(low)>.4 && clearance(low)<1.25);
+    auto foot=go(-1);
+    local(foot,5);
+    assert(foot.cityMesh==mesh && clearance(foot)>1.45 && clearance(foot)<2.35);
+    assert(foot.forward[1]>low.forward[1]);
+    auto move=[&](int gesture,float x,float y=0){
+        w.gesture(gesture,x,y);
+        Frame f{};
+        for(int i=0;i<10;++i){
+            f=tick(.1);
+            local(f,5);
+            assert(f.cityMesh==mesh && w.epoch()==epoch);
+        }
+        return f;
+    };
+    w.gesture(9);
+    const auto turn=move(1,.57f,.21f);
+    assert(turn.screen[2]==foot.screen[2] && !turn.screen[3]);
+    assert(length(xyz(foot.eye)-xyz(turn.eye))<1.e-4);
+    assert(dot(xyz(foot.forward),xyz(turn.forward))<.95);
+    const auto bank=move(4,.43f);
+    assert(dot(xyz(turn.up),xyz(bank.up))<.96);
+    const auto pan=move(2,.33f,-.29f);
+    assert(length(xyz(bank.eye)-xyz(pan.eye))>1.);
+    auto walk=move(3,.65f);
+    assert(dot(xyz(walk.eye)-xyz(pan.eye),xyz(pan.forward))>1.);
+    assert(walk.screen[2]==foot.screen[2]);
+    w.gesture(9);
+    auto resumed=tick(.1);
+    assert(relative(resumed.screen[2]-foot.screen[2],.1));
+    w.gesture(8,float(std::log(2.)));
+    assert(relative(tick(.1).screen[3],.2));
+    auto high=go(-2);
+    local(high,5);
+    assert(high.cityMesh==mesh && relative(high.focus[3],city.focus[3]));
+    assert(length(xyz(high.eye)-xyz(city.eye))<.001);
+    auto orbit=move(1,.6f,.14f);
+    assert(length(xyz(high.eye)-xyz(orbit.eye))>10.);
+    assert(length(xyz(high.focus)-xyz(orbit.focus))<.001);
+    auto closer=move(3,.6f);
+    assert(closer.focus[3]<orbit.focus[3]);
+    local(go(-3),5);
+    auto free=move(1,-.4f,.2f);
+    assert(length(xyz(closer.eye)-xyz(free.eye))<.002);
+    local(go(-3),5);
+    auto back=move(3,-.6f);
+    assert(back.focus[3]>free.focus[3]);
+    leave();
+    select(-6,-23.556734,-46.626966);
+    leave();
+    select(100001,69.74428873,-163.00997394);
+    local(go(-1),100001);
+    // Avenue Rd has a survey mesh but no verified geographic coordinates.
+    select(100003,0.,0.);
+    local(go(-2),100003);
+    leave();
+    select(100007,52.47765936,13.45030599);
+    local(go(-5),100007);
+    leave();
+    std::cout<<"Town index limits, nearest settlement, two terrain anchors, surveys, city cameras and clock OK\n";
+}
+
 void driftPose(const Frame& f,int epoch){
     assert(f.geo[0]==10 && std::abs(f.geoView[2]-epoch)<1.e-4);
     for(int i=0;i<8;++i){
@@ -472,4 +617,5 @@ int main(){
     w.gesture(26);assert(frame().environment[1]==1);
     std::cout<<"14 solar, 16 atlas, 22 scenes, 5 scales, 12 regions, 4 layers, return pose, generated travel, drift, pause, reset and weather OK\n";
     localSkies(w);
+    cityDestinations(w);
 }

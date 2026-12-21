@@ -1,0 +1,28 @@
+scene 0 OK
+scene 1 OK
+scene 2 OK
+scene 3 OK
+scene 4 OK
+scene 5 OK
+scene 6 OK
+scene 7 OK
+scene 8 OK
+scene 9 OK
+scene 10 OK
+scene 11 OK
+scene 12 OK
+scene 13 OK
+scene 14 OK
+scene 15 OK
+scene 16 OK
+scene 17 OK
+scene 18 OK
+scene 19 OK
+scene 20 OK
+scene 21 OK
+13 catalogue volumes and 2 generated clouds, orbit, interior and M87* rendered
+Galactic rotation and 50 kpc to 14 Gpc round trip rendered
+12 geographic views, 4 Earth overlays, weather, virtual systems and 5 cosmic tours rendered
+5 sky profiles, 7 Solar atmospheres, 2 exoplanets, procedural sky and paused camera rendered
+14 districts, 42 poses, switching resolution and returning to baseline memory OK
+VMA bytes low 106634504 high 84034400

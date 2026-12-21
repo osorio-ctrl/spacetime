@@ -1,0 +1,13 @@
+SPACETIME · Vuelos de dron
+
+Point Lay (Kali), Alaska · drone0 y drone1
+Benjamin Jones (2024). Orthomosaic Image and Digital Surface Model for Point Lay (Kali), Alaska, 26 June 2022. Arctic Data Center.
+https://doi.org/10.18739/A28K74Z49
+CC0 1.0 Universal · https://creativecommons.org/publicdomain/zero/1.0/
+Se recortaron, reproyectaron y remuestrearon la ortofoto y el modelo de superficie. Las alturas se codifican en centímetros relativos.
+
+Hertzbergplatz, Berlín-Neukölln · drone2 y drone3
+Plakias, A., Arnold, T., Drimus, L. K., Friedrich, F. L., Grünberg, M., Günther, A. N., Hahn, P., Hillgardt, C. W., Kiefer, P., Kölling, C. M., Krinn, V., Lambert, S., Metelka, L. A., Nguyen, A. H. A., Nonnenbroich, R., Riethmüller, R. D., Schakat, P., Schneider, R. S., Schüller, M. D. F., Schulz, L., Thran, A., von der Groeben, P. L. M., Wagemann, K. C. & Wittmann, A. (2026). Geodatensatz: Klimaresiliente Umgestaltung des Hertzbergplatzes in Berlin-Neukölln. Technische Universität Berlin.
+https://doi.org/10.14279/depositonce-25855
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+SPACETIME ha recortado y proyectado la nube de puntos de color, filtrado la vegetación y los valores atípicos, interpolado huecos y cuantificado las alturas y el color. La adaptación es independiente de los autores y de la universidad.

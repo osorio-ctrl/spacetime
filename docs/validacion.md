@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+Consulta la [cobertura de ciudades y la validación de la versión 0.1.21](ciudades.md).
+
 Consulta las [capturas y mediciones de los cielos planetarios](cielos.md) para la versión 0.1.20.
 
 Consulta las [pruebas de las nuevas nebulosas, M87* y el viaje de escala](viaje.md) para la versión 0.1.19.

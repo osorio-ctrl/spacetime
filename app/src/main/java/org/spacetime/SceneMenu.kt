@@ -11,15 +11,26 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.BaseAdapter
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.IOException
+import java.text.Normalizer
+import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -29,7 +40,7 @@ private val secondary = Color.rgb(160, 184, 205)
 private val cyan = Color.rgb(131, 225, 218)
 private val gold = Color.rgb(248, 205, 142)
 
-private enum class Mark { SUN, GALAXY, SKIES, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
+private enum class Mark { SUN, GALAXY, SKIES, CITY, DRONE, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
 
 /** Small stroked astronomical symbols, normalized to a 32-unit square. */
 private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context) {
@@ -82,6 +93,26 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
                 c.drawLine(-5.5f,-11f,-5.5f,-13f,pen)
                 c.drawLine(-.8f,-9.2f,.7f,-10.7f,pen)
                 c.drawPath(cloud,pen)
+            }
+            Mark.CITY -> {
+                c.drawLine(-13f,10f,13f,10f,pen)
+                c.drawRect(-10f,-3f,-4f,10f,pen)
+                c.drawRect(-4f,-10f,4f,10f,pen)
+                c.drawRect(4f,0f,10f,10f,pen)
+                c.drawLine(0f,-13f,0f,-10f,pen)
+                repeat(4) { dot(0f,-6f+4f*it,1f) }
+                dot(-7f,1f,1f)
+                dot(7f,4f,1f)
+            }
+            Mark.DRONE -> {
+                c.drawCircle(0f,4f,3.5f,pen)
+                c.drawRoundRect(-6f,-5f,6f,0f,2f,2f,pen)
+                for (x in listOf(-10f,10f)) {
+                    c.drawLine(x/2,-3f,x,-3f,pen)
+                    c.drawLine(x,-3f,x,-7f,pen)
+                    c.drawLine(x-3.5f,-7f,x+3.5f,-7f,pen)
+                    c.drawLine(x/2,0f,x,7f,pen)
+                }
             }
             Mark.ORBIT -> {
                 c.rotate(-34f)
@@ -136,6 +167,35 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
 private data class Destination(val tag: String, val label: String, val command: Int,
                                val x: Float = 0f, val y: Float = 0f)
 
+private data class Place(val line: Int, val name: String, val country: String, val key: String)
+
+// Cache only immutable catalog entries, never a view or an Activity. Reading,
+// indexing and filtering run on one worker, separate from rendering and input.
+private object Places {
+    val worker = Executors.newSingleThreadExecutor()
+    private val cache = mutableMapOf<String,List<Place>>()
+    private val marks = Regex("\\p{M}+")
+    fun fold(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT),Normalizer.Form.NFD).replace(marks,"")
+
+    fun load(context: Context, flights: Boolean, blocks: Boolean): List<Place> {
+        val file = if (blocks) "blocks.tsv" else if (flights) "flights.tsv" else "towns.bin"
+        val col = if (flights || blocks) 0 else 3
+        return cache.getOrPut(file) {
+            context.assets.open(file).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.mapIndexedNotNull { index,line ->
+                    val fields = line.split('\t',limit=col+3)
+                    if (fields.size < col+2 || fields[col].isBlank()) null else {
+                        val name = fields[col].trim()
+                        val country = fields[col+1].trim()
+                        Place(index+1,name,country,fold("$name $country"))
+                    }
+                }.toList()
+            }
+        }
+    }
+}
+
 /** An in-window modal preserves the current immersive SurfaceView and its Vulkan swapchain. */
 internal class SceneMenu(
     private val activity: Activity,
@@ -171,10 +231,11 @@ internal class SceneMenu(
                 @Suppress("DEPRECATION")
                 insets.systemWindowInsets
             }
+            val keyboard = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
             setPadding(dp(16) + maxOf(bars.left, cutout?.safeInsetLeft ?: 0),
                 dp(14) + maxOf(bars.top, cutout?.safeInsetTop ?: 0),
                 dp(16) + maxOf(bars.right, cutout?.safeInsetRight ?: 0),
-                dp(14) + maxOf(bars.bottom, cutout?.safeInsetBottom ?: 0))
+                dp(14) + maxOf(keyboard,bars.bottom, cutout?.safeInsetBottom ?: 0))
             insets
         }
         card.orientation = LinearLayout.VERTICAL
@@ -208,8 +269,15 @@ internal class SceneMenu(
     }
     fun dismiss() {
         if (!dismissed) {
+            hideKeyboard()
             dismissed = true
             close()
+        }
+    }
+    private fun hideKeyboard() {
+        if (findFocus() is EditText) {
+            context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken,0)
+            findFocus()?.clearFocus()
         }
     }
 
@@ -244,14 +312,18 @@ internal class SceneMenu(
             pressable(this,key,action = action)
         }
 
-    private fun page(title: String, root: Boolean = false) {
+    private fun page(title: String, root: Boolean = false, selector: View? = null) {
         card.removeAllViews()
         card.accessibilityPaneTitle = title
         val heading = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(if (root) 22 else 5),dp(13),dp(9),dp(13))
         }
-        if (!root) heading.addView(headerButton(Mark.BACK,"menu-back","Categorías",::home),dp(48),dp(48))
+        if (selector != null) heading.addView(headerButton(Mark.BACK,"menu-back","Ciudades") {
+            hideKeyboard()
+            cities()
+        },dp(48),dp(48))
+        else if (!root) heading.addView(headerButton(Mark.BACK,"menu-back","Categorías",::home),dp(48),dp(48))
         val titles = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(text("SPACETIME",10.5f,cyan,true).apply { letterSpacing = .23f })
@@ -264,6 +336,10 @@ internal class SceneMenu(
         heading.addView(headerButton(Mark.CLOSE,"menu-close","Cerrar",::dismiss),dp(48),dp(48))
         card.addView(heading,MATCH,WRAP)
         card.addView(View(context).apply { setBackgroundColor(0x253d718e) },MATCH,dp(1))
+        if (selector != null) {
+            card.addView(selector,MATCH,WRAP)
+            return
+        }
         list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(11),dp(6),dp(11),dp(12))
@@ -288,6 +364,7 @@ internal class SceneMenu(
             Mark.SUN -> gold
             Mark.GALAXY -> Color.rgb(160,197,250)
             Mark.SKIES -> Color.rgb(253,183,153)
+            Mark.CITY -> gold
             Mark.LAND -> Color.rgb(155,220,175)
             Mark.ORBIT -> Color.rgb(194,181,250)
             else -> cyan
@@ -311,6 +388,7 @@ internal class SceneMenu(
         category(Mark.GALAXY,"atlas","Atlas","Estrellas, galaxias y exoplanetas",::atlas)
         category(Mark.SKIES,"skies","Cielos","Crepúsculos, nubes y lluvia",::skies)
         category(Mark.LAND,"land","Tierra dinámica","Océanos, atmósfera y relieve",::land)
+        category(Mark.CITY,"cities","Ciudades","Modelos urbanos y vuelos de dron",::cities)
         category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
         category(Mark.ORBIT,"lab","Laboratorio","Formación, impactos y fusiones",::laboratory)
         category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
@@ -432,6 +510,135 @@ internal class SceneMenu(
         section("Espacio-tiempo")
         choices(Destination("grid","Mostrar u ocultar la cuadrícula",6))
     }
+    private fun cities() {
+        page("Ciudades")
+        section("Elegir un destino")
+        category(Mark.CITY,"city-models","Modelos urbanos",
+            "Localidades reales con calles y edificios simulados.") { placeSelector(false) }
+        category(Mark.DRONE,"city-flights","Vuelos de dron",
+            "Relieve y color reconstruidos a partir de vuelos de dron.") { placeSelector(true) }
+        category(Mark.CITY,"city-blocks","Barrios cartografiados",
+            "Calles y edificios de mapas municipales con acabados simulados.") { placeSelector(false,true) }
+        section("Explorar la ciudad actual")
+        choices(Destination("city-street","A pie de calle",30,-1f),
+            Destination("city-aerial","Vista aérea",30,-2f),
+            Destination("city-close","Vista cercana",30,-5f),
+            Destination("city-spin","Girar alrededor",30,-3f))
+        list.addView(text("En los vuelos sin suelo transitable, la vista de calle se acerca desde el aire.",13f,secondary).apply {
+            setPadding(dp(7),dp(4),dp(7),dp(8))
+        })
+        section("Desde la Tierra")
+        choices(Destination("city-nearest","Ciudad más cercana al centro de la vista",30,-4f),
+            Destination("city-terrain","Terreno en el punto de la Tierra",30,-6f))
+        list.addView(text("El terreno se simula en el punto observado, incluso sobre el océano.",13f,secondary).apply {
+            setPadding(dp(7),dp(4),dp(7),dp(8))
+        })
+        choices(Destination("city-orbit","Volver a órbita",30))
+    }
+
+    private fun placeSelector(flights: Boolean, blocks: Boolean = false) {
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            // Keep the search field stationary as the result count shrinks.
+            minimumHeight = dp(570)
+            setPadding(dp(14),dp(12),dp(14),dp(10))
+        }
+        val query = EditText(context).apply {
+            tag = "city-search"
+            hint = if (blocks) "Buscar barrio o ciudad" else if (flights) "Buscar vuelo o país" else "Buscar localidad o país"
+            minimumHeight = dp(48)
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setTextSize(TypedValue.COMPLEX_UNIT_SP,15f)
+            setTextColor(ink)
+            setHintTextColor(secondary)
+            setPadding(dp(13),dp(8),dp(13),dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(0x65020812)
+                setStroke(dp(1),0x665f9cae)
+            }
+            setOnEditorActionListener { _,_,_ -> hideKeyboard(); true }
+        }
+        val status = text("Cargando destinos…",13f,cyan,true).apply {
+            tag = "city-status"
+            setPadding(dp(8),dp(10),dp(8),dp(6))
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val rows = object : BaseAdapter() {
+            var places = emptyList<Place>()
+            override fun getCount() = places.size
+            override fun getItem(position: Int) = places[position]
+            override fun getItemId(position: Int) = getItem(position).line.toLong()
+            override fun hasStableIds() = true
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = convertView as? LinearLayout ?: LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    minimumHeight = dp(56)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10),dp(7),dp(10),dp(7))
+                    addView(text("",16f,ink,true),MATCH,WRAP)
+                    addView(text("",13f,secondary),MATCH,WRAP)
+                }
+                val item = getItem(position)
+                row.tag = (if (flights) "flight-" else "city-") + item.line
+                (row.getChildAt(0) as TextView).text = item.name
+                (row.getChildAt(1) as TextView).text = item.country
+                return row
+            }
+        }
+        val results = ListView(context).apply {
+            tag = "city-results"
+            adapter = rows
+            divider = android.graphics.drawable.ColorDrawable(0x253d718e)
+            dividerHeight = dp(1)
+            setOnItemClickListener { _,_,_,id ->
+                if (!isEnabled || dismissed) return@setOnItemClickListener
+                val offset = if (blocks) 200000 else if (flights) 100000 else 0
+                send(30,(id + offset).toFloat(),0f)
+                dismiss()
+            }
+        }
+        body.addView(query,MATCH,WRAP)
+        body.addView(status,MATCH,WRAP)
+        body.addView(results,MATCH,MATCH)
+        page(if (blocks) "Barrios cartografiados" else if (flights) "Vuelos de dron" else "Modelos urbanos",selector=body)
+
+        val app = context.applicationContext
+        var revision = 0
+        fun filter(value: String) {
+            val request = ++revision
+            results.isEnabled = false
+            Places.worker.execute {
+                val words = Places.fold(value).split(' ').filter(String::isNotBlank)
+                val matches = try {
+                    val all = Places.load(app,flights,blocks)
+                    if (words.isEmpty()) all else all.filter { place -> words.all { it in place.key } }
+                } catch (_: IOException) { null }
+                activity.runOnUiThread {
+                    if (revision != request || !body.isAttachedToWindow) return@runOnUiThread
+                    rows.places = matches.orEmpty()
+                    rows.notifyDataSetChanged()
+                    results.setSelection(0)
+                    results.isEnabled = true
+                    status.text = when {
+                        matches == null && flights -> "Este paquete no incluye vuelos de dron."
+                        matches == null -> "No se pudo abrir el catálogo local."
+                        matches.isEmpty() -> "Sin resultados. Prueba con otro nombre."
+                        matches.size == 1 -> "1 destino"
+                        else -> "${matches.size} destinos"
+                    }
+                }
+            }
+        }
+        query.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = filter(s.toString())
+        })
+        filter("")
+    }
+
     private fun skies() {
         page("Cielos")
         section("Luz y nubes")

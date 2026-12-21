@@ -1,0 +1,22 @@
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=49.6083 median_ms=39.7736 p95_ms=46.4733 fps=20.1579 peak_rss_kib=420192 vma_bytes=106261304 t=1.7 disruption=0 output=build/city/metrics/manzana.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=44.9617 median_ms=39.2462 p95_ms=93.4648 fps=22.2411 peak_rss_kib=371904 vma_bytes=106261304 t=1.7 disruption=0 output=build/city/metrics/fachada.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=32.9374 median_ms=32.2016 p95_ms=35.647 fps=30.3607 peak_rss_kib=426108 vma_bytes=103464504 t=1.7 disruption=0 output=build/city/metrics/alaska.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=41.1773 median_ms=35.2016 p95_ms=81.6898 fps=24.2852 peak_rss_kib=436340 vma_bytes=104518080 t=1.7 disruption=0 output=build/city/metrics/avenida.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=53.2046 median_ms=47.6539 p95_ms=53.4671 fps=18.7954 peak_rss_kib=437348 vma_bytes=110252880 t=1.7 disruption=0 output=build/city/metrics/torre.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=19.5246 median_ms=17.9378 p95_ms=32.7461 fps=51.2175 peak_rss_kib=380520 vma_bytes=109911244 t=1.7 disruption=0 output=build/city/metrics/flatiron.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=34.5992 median_ms=32.8227 p95_ms=41.2833 fps=28.9024 peak_rss_kib=382692 vma_bytes=113510140 t=1.7 disruption=0 output=build/city/metrics/montgomery.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=32.6452 median_ms=24.7692 p95_ms=94.0011 fps=30.6323 peak_rss_kib=396208 vma_bytes=113726776 t=1.7 disruption=0 output=build/city/metrics/centro.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=34.9249 median_ms=31.6122 p95_ms=50.2409 fps=28.6329 peak_rss_kib=385180 vma_bytes=113726776 t=1.7 disruption=0 output=build/city/metrics/obras.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=12.3048 median_ms=10.8802 p95_ms=17.2194 fps=81.2689 peak_rss_kib=376628 vma_bytes=113726776 t=1.7 disruption=0 output=build/city/metrics/baldosas.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=22.1863 median_ms=21.9271 p95_ms=25.4215 fps=45.0728 peak_rss_kib=409716 vma_bytes=115048408 t=1.7 disruption=0 output=build/city/metrics/bosque.png

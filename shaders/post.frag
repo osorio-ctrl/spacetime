@@ -42,7 +42,7 @@ vec3 blur(float level) {
 void main(){
     vec4 scene=textureLod(hdr,uv,0.);
     vec3 c=resolve(scene);
-    if(f.sky.x>0.){
+    if(f.sky.x>0.&&f.geo.x!=30.){
         // The first HDR mip averages the stratified samples along shallow
         // sight lines. Preserve ground detail and the silhouette.
         float elevation=centreRay(uv).y;

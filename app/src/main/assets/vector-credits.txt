@@ -1,0 +1,23 @@
+SPACETIME · Cartografía urbana
+Reconstrucciones independientes de huellas, ejes, parques y arbolado.
+Proyección local en metros, recorte, extrusión de cubiertas, triangulación y materiales ilustrativos.
+NYC Open Data · NYC Administrative Code § 23-502(d). Sin respaldo ni garantía de la ciudad.
+DataSF · Open Data Commons PDDL 1.0 https://opendatacommons.org/licenses/pddl/1-0/
+
+1. Flatiron · Nueva York (40.7422, -73.9881)
+2026-12-21  https://data.cityofnewyork.us/d/5zhs-2jue
+2026-12-21  https://data.cityofnewyork.us/d/inkn-q76z
+2026-12-21  https://data.cityofnewyork.us/d/enfh-gkve
+2026-12-21  https://data.cityofnewyork.us/d/uvpi-gqnh
+
+2. Financial District · San Francisco (37.7944, -122.4022)
+2026-12-21  https://data.sfgov.org/d/ynuv-fyni
+2026-12-21  https://data.sfgov.org/d/3psu-pn9h
+2026-12-21  https://data.sfgov.org/d/gtr9-ntp6
+2026-12-21  https://data.sfgov.org/d/tkzw-k3nq
+
+3. Washington Square · Nueva York (40.7316, -73.9973)
+2026-12-21  https://data.cityofnewyork.us/d/5zhs-2jue
+2026-12-21  https://data.cityofnewyork.us/d/inkn-q76z
+2026-12-21  https://data.cityofnewyork.us/d/enfh-gkve
+2026-12-21  https://data.cityofnewyork.us/d/uvpi-gqnh
