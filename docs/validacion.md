@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+Consulta el [vestuario de Ellen y sus pruebas de movimiento](vestuario26.md) de la versión 0.1.26.
+
 Consulta el [estudio de personajes y la validación de ambas versiones](personajes25.md) de la versión 0.1.25.
 
 Consulta el [Atlas libre, las pruebas de viaje y los límites de la versión 0.1.24](atlas24.md).

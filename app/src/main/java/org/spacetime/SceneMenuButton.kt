@@ -45,8 +45,9 @@ internal class SceneMenuButton(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
     // This button lasts as long as the native engine, unlike each transient
-    // menu. Index 1..7 mirrors the studio's controls, with idle motion at 4.
-    val studioSelection = intArrayOf(0,0,0,0,1,0,0,0)
+    // menu. Indices match the studio commands, with separate wardrobes at
+    // 3 and 9. The default motion is idle. Both outfits start at index zero.
+    val studioSelection = IntArray(10).apply { this[4] = 1 }
     var studioScroll = 0
     var inStudio = false
         set(value) {

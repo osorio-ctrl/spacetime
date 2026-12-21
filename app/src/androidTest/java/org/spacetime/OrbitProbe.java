@@ -26,11 +26,12 @@ public final class OrbitProbe extends Instrumentation {
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
     private boolean skies, quickSkies, evening;
-    private boolean city, living, atlas, characters;
+    private boolean city, living, atlas, characters, fashion;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         characters = args != null && "yes".equals(args.getString("characters"));
+        fashion = args != null && "yes".equals(args.getString("fashion"));
         atlas = args != null && "yes".equals(args.getString("atlas"));
         city = args != null && "yes".equals(args.getString("city"));
         living = args != null && "yes".equals(args.getString("living"));
@@ -220,7 +221,7 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(characters ? 180 : (nebulae || skies || city || evening || living || atlas ? 120 : 90),java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(characters || fashion ? 180 : (nebulae || skies || city || evening || living || atlas ? 120 : 90),java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
@@ -448,6 +449,48 @@ public final class OrbitProbe extends Instrumentation {
         }
     }
 
+    private void expectEllenControls() {
+        expectSelections("char-sex-2");
+        boolean[] valid = {false};
+        runOnMainSync(() -> {
+            View decor = activity.getWindow().getDecorView();
+            valid[0] = decor.findViewWithTag("char-ellen-credit") != null
+                && decor.findViewWithTag("char-hair-0") == null
+                && decor.findViewWithTag("char-wardrobe") != null;
+        });
+        if (!valid[0]) throw new IllegalStateException("Unexpected V2 controls or missing attribution");
+    }
+
+    private void fashionSequence() throws Exception {
+        SystemClock.sleep(30000);
+        for (String tag : new String[]{"menu-characters","char-sex-2","char-motion-0"}) {
+            openAtlasAction(tag);
+            clickTag(tag);
+        }
+        for (int index=0; index<6; ++index) {
+            openAtlasAction("char-wardrobe");
+            expectEllenControls();
+            expectSelections("char-motion-0","char-display-0");
+            if (index>0) expectSelections("char-frame-1");
+            clickTag("char-wardrobe");
+            expectSelections("char-fashion-" + Math.max(0,index-1));
+            String tag = "char-fashion-" + index;
+            revealDestination(tag);
+            if (index==0) save("menu-fashion-list",1500);
+            choose(tag,"fashion-" + index);
+        }
+        openAtlasAction("char-wardrobe");
+        expectSelections("char-frame-1");
+        clickTag("char-wardrobe");
+        expectSelections("char-fashion-5");
+        clickTag("menu-back");
+        revealDestination("char-atlas");
+        choose("char-atlas","fashion-return");
+        openAtlasAction("atlas-free");
+        clickTag("menu-close");
+        expectMenu(false);
+    }
+
     private void characterSequence() throws Exception {
         SystemClock.sleep(35000);
         tapMenu();
@@ -485,30 +528,45 @@ public final class OrbitProbe extends Instrumentation {
         expectSelections("char-outfit-21");
         clickTag("menu-back");
 
-        // Reset the viewing conditions before changing models so both
-        // captures show the supplied outfit under the same lighting.
+        // Use the same viewing conditions in both V2 captures.
         revealDestination("char-display-0");
         clickTag("char-display-0");
         for (String tag : new String[]{"char-motion-0","char-environment-0","char-sex-2"}) {
             openAtlasAction(tag);
             clickTag(tag);
         }
-        openAtlasAction("char-frame-0");
-        expectSelections("char-sex-2","char-motion-0","char-environment-0","char-display-0");
-        boolean[] original = {false};
-        runOnMainSync(() -> {
-            View decor = activity.getWindow().getDecorView();
-            original[0] = decor.findViewWithTag("char-ellen-credit") != null
-                && decor.findViewWithTag("char-hair-0") == null
-                && decor.findViewWithTag("char-wardrobe") == null;
-        });
-        if (!original[0]) throw new IllegalStateException("Unexpected V2 controls or missing attribution");
+        openAtlasAction("char-wardrobe");
+        expectEllenControls();
+        expectSelections("char-motion-0","char-environment-0","char-display-0");
+        clickTag("char-wardrobe");
+        expectSelections("char-fashion-0");
+        clickTag("menu-back");
+        revealDestination("char-frame-0");
         choose("char-frame-0","char-ellen");
         openAtlasAction("char-frame-1");
         expectSelections("char-sex-2","char-frame-0");
         choose("char-frame-1","char-ellen-body");
-        openAtlasAction("char-atlas");
+        openAtlasAction("char-wardrobe");
         expectSelections("char-sex-2","char-frame-1","char-motion-0","char-display-0");
+        // The second model has a separate wardrobe. Changing it must not
+        // discard the original wardrobe or the selected hairstyle.
+        clickTag("char-wardrobe");
+        revealDestination("char-fashion-4");
+        clickTag("char-fashion-4");
+        openAtlasAction("char-sex-0");
+        clickTag("char-sex-0");
+        openAtlasAction("char-wardrobe");
+        expectSelections("char-sex-0","char-hair-2");
+        clickTag("char-wardrobe");
+        expectSelections("char-outfit-21");
+        clickTag("menu-back");
+        revealDestination("char-sex-2");
+        clickTag("char-sex-2");
+        openAtlasAction("char-wardrobe");
+        clickTag("char-wardrobe");
+        expectSelections("char-fashion-4");
+        clickTag("menu-back");
+        revealDestination("char-atlas");
         choose("char-atlas","char-return");
         openAtlasAction("atlas-free");
         clickTag("menu-close");
@@ -618,6 +676,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(fashion){
+                fashionSequence();
+                report.putString("stream","Fashion sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(characters){
                 characterSequence();

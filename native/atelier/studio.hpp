@@ -14,6 +14,7 @@
 namespace atelier {
 struct Studio {
     bool active=false,male=false,paused=false,dirty=true;
+    int fashion=0;
     int outfit=0,style=0,motion=1,env=0,view=0,framing=0;
     std::unique_ptr<Ellen> ellen;
     Mesh model;
@@ -50,6 +51,7 @@ struct Studio {
         case 5:env=std::clamp(y,0,3);if(env==3)frame(1);break;
         case 6:view=std::clamp(y,0,3);break;
         case 7:frame(y);break;
+        case 9:fashion=std::clamp(y,0,5);frame(1);break;
         case 8:draw={};model={};points={};normals={};dirty=true;break;
         }
     }
@@ -90,7 +92,7 @@ struct Studio {
         wind+=((env==1?1.:env==2?.56:.04)-wind)*(-std::expm1(-dt*2.8));
         wet+=((env>=2?1.:0.)-wet)*(-std::expm1(-dt*(env>=2?1.2:.19)));
         if(ellen){
-            ellen->evaluate(draw,rig,motion,view,clock,wind,water);
+            ellen->evaluate(draw,rig,motion,view,clock,wind,water,fashion,wet);
             return;
         }
         draw.ellen=false;
@@ -164,18 +166,8 @@ struct Studio {
         double d=(framing==1?4.7:framing==2?.65:1.53)/std::sqrt(zoom);
         if(ellen){
             if(framing==1){
-                // Keep the full tail in the turntable view. Fit a stationary
-                // envelope, so footfalls and tail oscillations never pump zoom.
                 d=5.8/std::sqrt(zoom);
-                double w=.53*std::abs(right.x)+.25*std::abs(right.z);
-                double left=-w,last=w;
-                for(double x:{-.25,.25}){
-                    Vec3 tip{x,0,-1.355};
-                    double u=dot(right,tip)*5.8/(5.8-dot(back,tip));
-                    left=std::min(left,u);last=std::max(last,u);
-                }
-                target+=right*((left+last)*.5);
-                h=std::max(1.07*h,(last-left)*.565/(zoom*aspect));
+                h=std::max(.96*h,.54/(zoom*aspect));
             }
             else if(framing!=2)h*=1.10;
         }

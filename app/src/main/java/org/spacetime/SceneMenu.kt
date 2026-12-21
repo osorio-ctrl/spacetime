@@ -198,6 +198,12 @@ private val wardrobe = listOf(
     "Pista de hielo" to 0x6DAFC8, "Ópera" to 0x20334A
 )
 
+private val ellenWardrobe = listOf(
+    "Gato estelar" to 0xC9AC95, "Cuentos del bosque" to 0x424330,
+    "Monarca" to 0xDA702C, "Roble" to 0x435932,
+    "Hojas de otoño" to 0x64553C, "Original sin cola" to 0x292830
+)
+
 private enum class PlaceSource(val file: String, val offset: Int, val prefix: String, val title: String, val hint: String) {
     TOWNS("towns.bin",0,"city","Modelos urbanos","Buscar localidad o país"),
     FLIGHTS("flights.tsv",100000,"flight","Vuelos de dron","Buscar vuelo o país"),
@@ -472,23 +478,28 @@ internal class SceneMenu(
 
     private fun characterCommand(control: Int, choice: Int = 0) {
         launcher.inStudio = control != 8
-        if (control in 1..7) launcher.studioSelection[control] = choice
-        if (control == 3 || control == 4 && choice >= 2 || control == 5 && choice == 3)
+        if (control in 1..7 || control == 9) launcher.studioSelection[control] = choice
+        if (control == 3 || control == 9 || control == 4 && choice >= 2 || control == 5 && choice == 3)
             launcher.studioSelection[7] = 1
         if (control == 1 || control == 8) launcher.studioScroll = 0
         send(34,control.toFloat(),choice.toFloat())
         dismiss()
     }
 
-    private fun swatch(index: Int) = View(context).apply {
+    private fun swatch(rgb: Int) = View(context).apply {
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(wardrobe[index].second or Color.BLACK)
+            setColor(rgb or Color.BLACK)
             setStroke(dp(1),0x66ffffff)
         }
     }
 
     private fun characterOptions(control: Int, key: String, labels: List<String>, columns: Int = 2) {
+        val outfits = when (control) {
+            3 -> wardrobe
+            9 -> ellenWardrobe
+            else -> null
+        }
         labels.indices.chunked(columns).forEach { group ->
             val row = LinearLayout(context)
             for (index in group) {
@@ -500,7 +511,7 @@ internal class SceneMenu(
                     setPadding(dp(7),dp(9),dp(7),dp(9))
                     contentDescription = labels[index]
                     isSelected = active
-                    if (control == 3) addView(swatch(index),dp(13),dp(13))
+                    if (outfits != null) addView(swatch(outfits[index].second),dp(13),dp(13))
                     val label = if (active) "✓  " + labels[index] else labels[index]
                     val tint = when {
                         active -> cyan
@@ -508,8 +519,8 @@ internal class SceneMenu(
                         else -> ink
                     }
                     val caption = text(label,14f,tint,true).apply {
-                        gravity = if (control == 3) Gravity.START else Gravity.CENTER
-                        if (control == 3) setPadding(dp(8),0,0,0)
+                        gravity = if (outfits != null) Gravity.START else Gravity.CENTER
+                        if (outfits != null) setPadding(dp(8),0,0,0)
                     }
                     addView(caption,LinearLayout.LayoutParams(0,WRAP,1f))
                 }
@@ -531,20 +542,27 @@ internal class SceneMenu(
 
     private fun clothes() {
         page("Vestuario",parentTitle="Personajes",back=::characters)
-        section("Conjuntos")
-        characterOptions(3,"outfit",wardrobe.map { it.first })
-        val selected = list.findViewWithTag<View>("char-outfit-${launcher.studioSelection[3]}")
+        val ellen = launcher.studioSelection[1] == 2
+        val control = if (ellen) 9 else 3
+        val key = if (ellen) "fashion" else "outfit"
+        val outfits = if (ellen) ellenWardrobe else wardrobe
+        section(if (ellen) "Ellen · V2" else "Conjuntos")
+        characterOptions(control,key,outfits.map { it.first })
+        val selected = list.findViewWithTag<View>("char-$key-${launcher.studioSelection[control]}")
         selected?.post {
             selected.requestRectangleOnScreen(android.graphics.Rect(0,0,selected.width,selected.height),true)
         }
     }
 
     private fun characterStyling(selected: IntArray) {
-        section("Peinado")
-        val styles = if (selected[1] == 0) listOf("Coleta baja","Bob recto","Ondas largas")
-            else listOf("Flequillo lateral","Corto en punta","Moño alto")
-        characterOptions(2,"hair",styles,3)
-        val outfit = wardrobe[selected[3]].first
+        val ellen = selected[1] == 2
+        if (!ellen) {
+            section("Peinado")
+            val styles = if (selected[1] == 0) listOf("Coleta baja","Bob recto","Ondas largas")
+                else listOf("Flequillo lateral","Corto en punta","Moño alto")
+            characterOptions(2,"hair",styles,3)
+        }
+        val (outfit,rgb) = if (ellen) ellenWardrobe[selected[9]] else wardrobe[selected[3]]
         val outfitLink = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(54)
@@ -556,7 +574,7 @@ internal class SceneMenu(
                 gravity = Gravity.END
             }
             addView(label,LinearLayout.LayoutParams(0,WRAP,1f))
-            addView(swatch(selected[3]),dp(15),dp(15))
+            addView(swatch(rgb),dp(15),dp(15))
             addView(Emblem(context,Mark.NEXT,cyan),dp(24),dp(24))
         }
         pressable(outfitLink,"char-wardrobe",0x8533475a.toInt(),::clothes)
@@ -570,16 +588,12 @@ internal class SceneMenu(
         val selected = launcher.studioSelection
         section("Modelo")
         characterOptions(1,"sex",listOf("Mujer · V1","Hombre","Ellen · V2"))
+        characterStyling(selected)
         if (selected[1] == 2) {
-            list.addView(text("Atuendo y peinado originales",14f,ink,true).apply {
-                setPadding(dp(9),dp(12),dp(9),dp(4))
-            },MATCH,WRAP)
             list.addView(text("Ellen Joe v3 (maid) ZZZ SFM · Someone · Sketchfab CC BY 4.0",13f,secondary).apply {
                 tag = "char-ellen-credit"
-                setPadding(dp(9),0,dp(9),dp(4))
+                setPadding(dp(9),dp(8),dp(9),dp(4))
             },MATCH,WRAP)
-        } else {
-            characterStyling(selected)
         }
         section("Encuadre")
         characterOptions(7,"frame",listOf("Retrato","Cuerpo","Mano","Perfil"))

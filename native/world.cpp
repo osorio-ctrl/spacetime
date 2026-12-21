@@ -374,7 +374,11 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
 void World::gesture(int kind,float x,float y){
     if(kind==34){
         if(!studio)studio=std::make_shared<atelier::Studio>();
-        if(int(x)==1&&int(y)==2&&!studio->ellen)studio->ellen=std::make_unique<atelier::Ellen>(studioAssets("ellen.bin"));
+        if(int(x)==1&&int(y)==2&&!studio->ellen){
+            auto model=std::make_unique<atelier::Ellen>(studioAssets("ellen.bin"));
+            model->dress(studioAssets("looks.bin"));
+            studio->ellen=std::move(model);
+        }
         studio->choose(int(x),int(y));
         if(!studio->active){atlasDestination(0);reset=true;}
         return;

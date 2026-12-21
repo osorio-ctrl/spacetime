@@ -46,6 +46,14 @@ void main(){
         float parity=mod(floor(tile.x)+floor(tile.y),2.);
         c=mix(vec3(.15,.4,.46),vec3(.94,.85,.67),parity)*(.75+.25*soft);
     }
+    else if(mat>=27u&&mat<=29u){
+        float silk=mat==29u?1.-smoothstep(.623,.625,tint.r):mat==27u?1.:0.;
+        vec3 dye=mat==29u?mix(vec3(1.,.871,.812),vec3(.157,.149,.204),silk):tint;
+        vec3 shade=mix(vec3(.99,.805,.79),vec3(.724,.689,.767),silk);
+        c=dye*mix(shade,vec3(1.06,1.048,1.034),.66*soft+.34*smoothstep(-.1,.045,l));
+        c+=vec3(.055,.058,.073)*rim+.042*pow(sheen,20.);
+        c=mix(c,c*.76+vec3(.235)*pow(sheen,55.),wet*silk);
+    }
     else if(mat>=20u){
         // Full-resolution quadrants, unchanged source UVs. GLB base color is sRGB.
         vec2 offset=mat==23u?vec2(1,0):mat>=24u?vec2(0,1):vec2(0);

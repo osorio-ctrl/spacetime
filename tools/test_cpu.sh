@@ -37,3 +37,4 @@ compile body25
 compile rig25
 compile studio25
 compile ellen25
+compile wardrobe26

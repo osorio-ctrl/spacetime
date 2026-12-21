@@ -1,6 +1,8 @@
 #pragma once
 #include "ellen_pose.hpp"
 #include "draw.hpp"
+#include "garments.hpp"
+#include "ellen_parts.hpp"
 #include <cstring>
 #include <stdexcept>
 namespace atelier {
@@ -16,6 +18,9 @@ struct Ellen {
     std::array<Vec3,263> rest;
     std::array<int,263> parent;
     EllenPose pose;
+    Wardrobe26 wardrobe;
+    std::array<std::vector<uint32_t>,6> visible;
+    std::vector<uint8_t> regions;
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
     explicit Ellen(const std::vector<uint8_t>& bytes){
@@ -60,10 +65,27 @@ struct Ellen {
         }
         if(base!=vertices.size()||indices.size()!=106050||offset!=bytes.size())throw std::runtime_error("Incomplete GLB");
     }
-    void evaluate(Draw& draw,const Rig& rig,int motion,int view,double time,double wind,double water){
+    void dress(const std::vector<uint8_t>& bytes){
+        wardrobe.load(bytes);
+        regions.resize(vertices.size());
+        for(size_t i=0;i<indices.size();i+=3){
+            int tag=parts::part(i/3);
+            if(tag==1)continue;
+            // Only mask triangles wholly inside both fitted short patterns.
+            bool insideShorts=tag==3;
+            for(int k=0;k<3;++k)insideShorts&=vertices[indices[i+k]].p.y>.793;
+            for(int k=0;k<3;++k){
+                auto j=indices[i+k];regions[j]=uint8_t(tag);
+                visible[5].push_back(j);
+                if(tag)for(int style=0;style<5;++style)
+                    if((tag!=5||style==2)&&!(insideShorts&&(style==0||style==3)))visible[style].push_back(j);
+            }
+        }
+    }
+    void evaluate(Draw& draw,const Rig& rig,int motion,int view,double time,double wind,double water,int style=-1,double wet=0){
         pose.update(rig,rest,parent,motion,time,wind,water);
         draw.ellen=true;
-        draw.samples.clear();draw.order=indices;draw.solid=uint32_t(indices.size());
+        draw.samples.clear();draw.order=style<0?indices:visible.at(style);
         draw.samples.reserve(vertices.size()+263);
         for(const auto& v:vertices){
             Vec3 p{},n{};
@@ -76,20 +98,32 @@ struct Ellen {
                 n+=pose.rotation[j].apply(v.n)*w;
             }
             if(!motion){p=v.p;n=v.n;}
+            uint32_t color=v.material<<24;
+            if(style>=0&&style<5){
+                int region=regions[draw.samples.size()];
+                if(region==3){
+                    color=style==4?0x1b46201e:0x1cffdecf;
+                    // Continuous stocking edge, interpolated in the rest frame.
+                    if(!style&&v.p.x<0)color=0x1d000000|(uint32_t(v.p.y*255.+.5)<<16);
+                }else if(region==5||(v.material==25&&v.p.y>.95&&v.p.y<1.04))color=0x1cffdecf;
+            }
             draw.samples.push_back({float(p.x),float(p.y),float(p.z),v.u,v.v,
-                v.material<<24,float(n.x),float(n.y),float(n.z),float(v.joints[best])});
+                color,float(n.x),float(n.y),float(n.z),float(v.joints[best])});
         }
+        if(style>=0&&style<5)wardrobe.sew(draw,pose,rest,style,time,wind,water,wet,motion);
+        draw.solid=uint32_t(draw.order.size());
         if(view==1){
-            draw.order.reserve(indices.size()*3);
-            for(size_t i=0;i<indices.size();i+=3){
-                auto a=indices[i],b=indices[i+1],c=indices[i+2];
+            draw.order.reserve(draw.solid*3);
+            for(size_t i=0;i<draw.solid;i+=3){
+                auto a=draw.order[i],b=draw.order[i+1],c=draw.order[i+2];
                 draw.order.insert(draw.order.end(),{a,b,b,c,c,a});
             }
         }else if(view==2){
-            auto first=uint32_t(vertices.size());
+            auto first=uint32_t(draw.samples.size());
             for(uint32_t j=0;j<263;++j){
                 auto p=pose.position[j];
                 draw.samples.push_back({float(p.x),float(p.y),float(p.z),0,0,0,0,0,1,0});
+                if(j>=212&&j<=222)continue;
                 if(parent[j]>0)draw.order.insert(draw.order.end(),{first+uint32_t(parent[j]),first+j});
             }
         }

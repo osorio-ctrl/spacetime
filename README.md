@@ -2,6 +2,14 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Ellen · Vestuario 0.1.26** · [Vídeo del motor](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/vestuario26/vestuario.mp4) · [Modelos, pruebas y límites](docs/vestuario26.md)
+
+En **☰ → Personajes**, selecciona **Ellen · V2**. Vuelve a abrir ☰ y elige **Vestuario**. Los cinco conjuntos nuevos y el traje original se muestran sin cola.
+
+| Gato estelar | Cuentos del bosque | Monarca | Roble | Hojas de otoño |
+|---|---|---|---|---|
+| ![Gato](docs/capturas/vestuario26/000000.png) | ![Bosque](docs/capturas/vestuario26/000001.png) | ![Monarca](docs/capturas/vestuario26/000002.png) | ![Roble](docs/capturas/vestuario26/000003.png) | ![Parka](docs/capturas/vestuario26/000004.png) |
+
 **Personajes · 0.1.25** · [Ver Ellen V2 en movimiento](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/personajes/ellen.mp4) · [Modelos, capturas, créditos y verificación](docs/personajes25.md)
 
 Entra en **☰ → Personajes** y abre ☰ otra vez para seleccionar **Ellen · V2**. Usa **Estático** para ver la postura original o **Malla** para revisar los triángulos.
