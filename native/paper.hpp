@@ -4,8 +4,8 @@
 #include <initializer_list>
 
 namespace paper {
-// Both actors share the same 6 sheets of 12 frames. Negative addresses play
-// the opposite lead foot. Only poses marked with a sign are reflected.
+// Each actor has 126 tiles. Front and rear phases are authored separately.
+// Only the profile reverses when moving left.
 struct Clip {
     const char* label;
     double fps;
@@ -53,17 +53,23 @@ inline constexpr Clip actions[]={
     {"Levantarse",9,{15,14,13,12}},
     {"Parry alto",11,{20,21,21,21,20,20,12}},
     {"Parry bajo",11,{22,23,23,23,22,22,15}},
-    {"Saltar",9,{13,70,70,70,70,71,13,12}},
+    {"Saltar",9,{13,122,122,122,122,123,13,12}},
     {"Amago",8,{20,20,20,20,43,45,45,20,12}}
 };
 constexpr int count=sizeof(actions)/sizeof(actions[0]);
 constexpr int down=31,up=32,high=33,low=34,jump=35,feint=36;
-inline constexpr int stride[][8]={
-    {0,1,2,3,0,-1,-2,-3}, {4,5,6,7,-4,-5,-6,-7},
-    {8,9,-8,-9,8,9,-8,-9},{10,11,-10,-11,10,11,-10,-11},
-    {60,61,62,63,60,61,62,63},{64,65,66,67,64,65,66,67},
-    {16,17,18,19,16,17,18,19}
+// The same limb supports weight at any viewing angle. Contact on 0 / 6,
+// loading on 1 / 7. Choose a phase by distance rather than wall clock.
+inline constexpr int stride[][12]={
+    {0,1,2,3,4,5,6,7,8,9,10,11},
+    {60,61,62,63,64,65,66,67,68,69,70,71},
+    {72,73,74,75,76,77,78,79,80,81,82,83},
+    {84,85,86,87,88,89,90,91,92,93,94,95},
+    {96,97,98,99,100,101,102,103,104,105,106,107},
+    {108,109,110,111,112,113,114,115,116,117,118,119},
+    {16,16,17,124,18,18,19,125,125,18,18,16}
 };
+constexpr int cells=126;
 struct Actor {
     Vec3 feet{}, heading{};
     double phase=0, clock=0, flash=0;
@@ -92,16 +98,16 @@ struct Actor {
         if(!moving){
             if(crouched)return 15;
             if(length(heading)<.1)return 24;
-            if(std::abs(dot(heading,right))>.71)return dot(heading,right)<0?-68:68;
-            return dot(heading,ahead)>.1?69:24;
+            if(std::abs(dot(heading,right))>.71)return dot(heading,right)<0?-120:120;
+            return dot(heading,ahead)>.1?121:24;
         }
         const double x=dot(heading,right),z=dot(heading,ahead);
         bool side=std::abs(x)>.71;
         int track=crouched?6:((side?4:z<0?2:0)+int(running));
-        int key=stride[track][int(phase*8)&7];
+        int key=stride[track][int(phase*12)%12];
         return (side||crouched)&&x<0?-key:key;
     }
-    void move(const city::Mesh& m,const city::Walls& walls,Vec3 delta,bool sprint){
+    void move(const city::Mesh& m,const city::Walls& walls,Vec3 delta,bool sprint,double scale){
         moving=false;
         if(length(delta)<1.e-6)return;
         if(action>=down)return;
@@ -114,7 +120,9 @@ struct Actor {
         end.y=m.ground(float(end.x),float(end.z));
         if(std::abs(end.y-feet.y)>.48)return;
         moving=true;running=sprint&&!crouched;
-        phase=std::fmod(phase+travelled/(crouched?1.05:running?2.92:1.51),1.);
+
+        const double strideLength=crouched?1.05:scale*12.*(running?30.:19.)/320.;
+        phase=std::fmod(phase+travelled/strideLength,1.);
         feet=end;heading=normalized(allowed);
     }
 };
@@ -147,7 +155,7 @@ struct Street {
         double strength=std::min(1.,std::hypot(dx,dz));
         bool sprint=strength>.76;
         auto wish=normalized(right*dx+ahead*dz);
-        luna.move(m,walls,wish*(dt*(luna.crouched?.88:sprint?4.7:1.55)*std::min(1.,strength*2)),sprint);
+        luna.move(m,walls,wish*(dt*(luna.crouched?.88:sprint?4.7:1.55)*std::min(1.,strength*2)),sprint,1.90);
         auto to=luna.feet-partner.feet;to.y=0;
         double distance=length(to);
         if(response>=0&&(delay-=dt)<=0){
@@ -169,7 +177,7 @@ struct Street {
         if(partner.action<0&&gap>.26){
             bool run=luna.running&&luna.moving;
             run=run||gap>2.2;
-            partner.move(m,walls,normalized(path)*std::min(gap-.26,dt*(run?5.4:1.8)),run);
+            partner.move(m,walls,normalized(path)*std::min(gap-.26,dt*(run?5.4:1.8)),run,1.96);
         }
         luna.advance(dt);partner.advance(dt);
     }

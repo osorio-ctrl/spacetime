@@ -11,32 +11,49 @@ int main(){
         return std::vector<uint8_t>(std::istreambuf_iterator<char>(f),{});
     };
     auto compressed=files("reparto.rgba.z");
-    std::vector<uint8_t> rgba(3072*3840*4);
+    std::vector<uint8_t> rgba(4032*3920*4);
     uLongf n=rgba.size();
     assert(uncompress(rgba.data(),&n,compressed.data(),compressed.size())==Z_OK&&n==rgba.size());
     std::set<uLong> unique;
-    for(int i=0;i<144;i++){
+    for(int i=0;i<252;i++){
         int ink=0,base=0;
         uLong crc=0;
-        for(int y=0;y<320;y++){
-            auto p=rgba.data()+((i/12*320+y)*3072+i%12*256)*4;
-            crc=crc32(crc,p,256*4);
-            for(int x=0;x<256;x++){
+        for(int y=0;y<280;y++){
+            auto p=rgba.data()+((i/18*280+y)*4032+i%18*224)*4;
+            crc=crc32(crc,p,224*4);
+            for(int x=0;x<224;x++){
                 if(p[4*x+3]<120)continue;
                 ++ink;base=y;
-                assert(x>0&&x<255&&y>0&&y<319);
+                assert(x>0&&x<223&&y>0&&y<279);
             }
         }
-        assert(base>=307&&ink>2000);
+        assert(base>=241&&ink>2000);
         assert(unique.insert(crc).second);
     }
     std::ifstream titles("app/src/main/assets/acciones.txt");
     std::string text;
     for(auto& action:paper::actions){
         assert(std::getline(titles,text)&&text==action.label);
-        for(int i=0;i<action.count;++i)assert(std::abs(action.frames[i])<72);
+        for(int i=0;i<action.count;++i)assert(std::abs(action.frames[i])<126);
     }
     assert(!std::getline(titles,text));
+    for(bool sprint : {false,true}){
+        paper::Actor a;
+        a.moving=true;
+        a.running=sprint;
+        Vec3 right{1,0,0},forward{0,0,-1};
+        for(int i=0;i<12;i++){
+            a.phase=(i+.5)/12.;
+            a.heading=forward;
+            assert(a.tile(right,forward)==(sprint?60:0)+i);
+            a.heading=-forward;
+            assert(a.tile(right,forward)==(sprint?84:72)+i);
+            a.heading=right;
+            assert(a.tile(right,forward)==(sprint?108:96)+i);
+            a.heading=-right;
+            assert(a.tile(right,forward)==-(sprint?108:96)-i);
+        }
+    }
     World world;world.load(files);
     auto tick=[&](int times=1){
         Frame f{};
@@ -45,7 +62,7 @@ int main(){
     };
     world.gesture(35);
     auto spawn=tick();
-    assert(spawn.cityMesh&&spawn.geoView[3]==1&&spawn.obj[1].info[0]>=72);
+    assert(spawn.cityMesh&&spawn.geoView[3]==1&&spawn.obj[1].info[0]>=126);
     auto street=spawn.cityMesh;
     world.gesture(36,0,.5);
     auto walk=tick(10);
@@ -60,7 +77,7 @@ int main(){
     assert(tick(10).obj[0].info[0]==15);
     world.gesture(36,-.4,0);
     auto low=tick(4);
-    assert(low.obj[0].info[0]>=16&&low.obj[0].info[0]<=19);
+    assert((low.obj[0].info[0]>=16&&low.obj[0].info[0]<=19)||low.obj[0].info[0]>=124);
     world.gesture(36,0,0);
     world.gesture(37,-2);
     assert(tick(3).obj[0].info[0]==23);
@@ -76,7 +93,7 @@ int main(){
         assert(f.cityMesh==street&&f.obj[0].info[0]==paper::actions[i].frames[0]);
         for(int j=0;j<88;j++){
             auto view=tick();
-            for(int k:{0,1})assert(view.obj[k].info[0]>=k*72&&view.obj[k].info[0]<(k+1)*72);
+            for(int k:{0,1})assert(view.obj[k].info[0]>=k*126&&view.obj[k].info[0]<(k+1)*126);
         }
     }
     world.gesture(3,-8);

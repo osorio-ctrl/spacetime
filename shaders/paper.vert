@@ -21,7 +21,7 @@ void main(){
         p+=right*(q.x-.5)*.8*actor.pos.w;
         p.y+=(1.-q.y-.0125)*actor.pos.w+actor.info.w;
         if(actor.info.y<0.)q.x=1.-q.x;
-        uv=(vec2(tile%12,tile/12)+q)/12.;
+        uv=(vec2(tile%18,tile/18)+q)/vec2(18.,14.);
     }
     p.y-=dot(p.xz,p.xz)/12742000.;
     gl_Position=projectPoint(p-f.eye.xyz);

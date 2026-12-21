@@ -1061,11 +1061,11 @@ bool Renderer::Impl::draw(const Frame& given, float scale) {
     if(given.cityMesh && given.geoView[3]>0.f && !photo.view){
         VK_TRY(vkDeviceWaitIdle(device));
         auto pixels=readSprites("reparto.rgba.z");
-        std::vector<uint8_t> raw(3072*3840*4);
+        std::vector<uint8_t> raw(4032*3920*4);
         uLongf n=raw.size();
         if(uncompress(raw.data(),&n,pixels.data(),pixels.size())!=Z_OK||n!=raw.size())
             throw std::runtime_error("Invalid character frames");
-        sendPixels(photo,{3072,3840},VK_FORMAT_R8G8B8A8_UNORM,4,raw);
+        sendPixels(photo,{4032,3920},VK_FORMAT_R8G8B8A8_UNORM,4,raw);
         bindCityImages();
     }
     resize(scale,given.state[3]!=0);

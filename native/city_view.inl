@@ -315,9 +315,9 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
             auto& o=f.obj[index];
             int key=a.tile(right,ahead);
             bool faceLeft=dot(other.feet-a.feet,right)<0;
-            bool mirror=(a.moving||std::abs(key)==68)&&a.action<0?key<0:faceLeft;
+            bool mirror=(a.moving||std::abs(key)==120)&&a.action<0?key<0:faceLeft;
             put(o.pos,a.feet,index?1.96:1.9);
-            put(o.info,{double(index*72+std::abs(key)),mirror?-1.:1.,a.flash*3.},a.lift());
+            put(o.info,{double(index*paper::cells+std::abs(key)),mirror?-1.:1.,a.flash*3.},a.lift());
         };
         actor(0,cast.luna,cast.partner);
         actor(1,cast.partner,cast.luna);
