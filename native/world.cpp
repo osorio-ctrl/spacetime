@@ -154,6 +154,7 @@ void World::refresh(){
     }
 }
 void World::scene(int id){
+    sky={};
     int next=(id%22+22)%22;
     if((current==1||current==2)&&next!=1&&next!=2)
         saved={current,locked,tour,event,eye,pivot,drift,pan,anchorOffset,anchorVelocity,orientation,
@@ -263,7 +264,89 @@ void World::settle(){
     eye=pivot+orientation.apply(Z)*distance;
     reset=true;
 }
+void World::openSky(int profile,int destination){
+    sky={};
+    reset=true;
+    if(profile<=0)return;
+    if(destination==-1)gesture(17,1);
+    else if(destination>=3&&destination<=9)gesture(15,float(destination));
+    const Entity* b=find(locked);
+    // Worlds without an atmosphere keep their vacuum horizon. The menu
+    // explains that the five sky studies open on Earth in this case.
+    bool solar=current==1&&b&&b->type>=3&&b->type<=9;
+    bool extrasolar=current==2&&b&&locked>=exoId&&locked<starId&&b->type!=1&&b->type!=13;
+    if(!solar&&!extrasolar){
+        gesture(15,4);
+        b=find(locked);
+    }
+    if(!b)return;
+    if(horizon||region||event||archive){
+        const int slot=current==1?b->type:0;
+        if(slot)gesture(15,float(slot));
+        else gesture(25);
+        b=find(locked);
+        if(!b)return;
+    }
+    sky.profile=std::clamp(profile,1,5);
+    sky.kind=extrasolar && (b->type<6||b->type>9)?14:b->type;
+    sky.flux=current==1?radiation::flux(1.,b->p):b->flux;
+    sky.seed=sky.kind==4?0.:1.+double((uint64_t(locked)*2654435761ULL+
+        (generated?address*2246822519ULL:0))%65521)/4096.;
+    constexpr double elevation[]={0.,.126,.226,.365,.18,.348};
+    sky.view=Rotation::axis(X,elevation[sky.profile]);
+}
+
+Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
+    auto& s=sky;
+    double k=1.-std::exp(-dt*16.);
+    auto step=[k](double& v){double change=k*v;v-=change;return change;};
+    s.view=s.view*Rotation::axis(Y,step(s.yaw))*Rotation::axis(X,step(s.pitch))*Rotation::axis(Z,step(s.roll));
+    s.position+=s.pan*k;
+    s.pan*=1.-k;
+    s.magnification+=(s.desired-s.magnification)*k;
+    s.time+=sim;
+    // Equatorial reference for the preset local time. A model day is
+    // accelerated. The body's spin changes the direction and rate of travel.
+    constexpr double angle[]={0.,-2.,-6.,3.,24.,48.};
+    constexpr double bearing[]={0.,0.,.42,-.349,.314,1.047};
+    constexpr double period[]={1.,1.,58.65,-243.02,.99727,1.02596,.41354,.444,-.718,.671};
+    double rotation=s.kind<10?period[s.kind]:1.+.25*std::sin(s.seed);
+    double a=angle[s.profile]*.01745329251994;
+    double az=bearing[s.profile];
+    double phase=std::remainder(s.time*.00066/rotation,6.28318530718);
+    a+=s.profile==5?phase:-phase;
+    Vec3 sun{sin(az)*cos(a),sin(a),-cos(az)*cos(a)};
+    Frame f{};
+    put(f.sky,{double(s.profile),double(s.kind),s.seed},s.time);
+    put(f.skySun,sun,s.flux);
+    put(f.eye,s.position,(.64/std::max(1.,aspect*.78))/s.magnification);
+    put(f.right,s.view.apply(X));put(f.up,s.view.apply(Y));put(f.forward,s.view.apply(-Z));
+    put(f.screen,{double(width),double(height),s.time},sim);
+    put(f.params,{0.,0.,.81},elapsed);
+    f.eventData[3]=float(night);
+    f.state[0]=current;f.state[1]=reset;f.state[2]=frameNumber++;f.state[3]=quality;
+    reset=false;
+    return f;
+}
 void World::gesture(int kind,float x,float y){
+    if(kind==29){openSky(int(x),int(y));return;}
+    if(sky.profile){
+        switch(kind){
+        case 1:sky.yaw-=x;sky.pitch-=y;return;
+        case 2:{
+            Vec3 shift=sky.view.apply({-x,0.,y})*.16;
+            shift.y=0;sky.pan+=shift;return;
+        }
+        case 3:sky.desired=std::clamp(sky.desired*std::exp(double(x)),.62,7.);return;
+        case 4:sky.roll-=x;return;
+        case 11:sky.yaw+=x;return;
+        case 5:case 22:case 25:sky={};reset=true;return;
+        case 8:sky.paused=false;sky.rate=std::clamp(sky.rate*std::exp(double(x)),.01,1024.);return;
+        case 9:sky.paused=!sky.paused;return;
+        case 6:case 13:break;
+        default:sky={};reset=true;break;
+        }
+    }
     if(region){
         if(kind==1||kind==2||kind==4||kind==11){
             azimuth+=kind==11?x:-x;
@@ -507,6 +590,7 @@ Frame World::step(double dt,int width,int height,int quality){
     elapsed+=dt;
     night+=(nightTarget-night)*(-std::expm1(-dt*11.));
     double sim=paused?0.:dt*rate;
+    if(sky.profile)return skyFrame(dt,sky.paused?0.:dt*sky.rate,width,height,quality);
     animation+=sim;
     if(region){
         double elapsedGeo=std::min(.1,sim)*(region==3||region==4?1.5:1.);

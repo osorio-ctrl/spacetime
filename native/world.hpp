@@ -64,6 +64,19 @@ private:
     int region=0,skyStep=0;
     unsigned cloudIndex=0;
     double regionTime=0,azimuth=0,elevation=0,range=1;
+    // The local observer has its own clock and orientation. Keep the
+    // original orbital pose and ephemeris epoch intact during a visit.
+    struct LocalSky {
+        int profile=0, kind=0;
+        bool paused=false;
+        double rate=1.;
+        double seed=0, time=0, flux=1., magnification=1., desired=1.;
+        double yaw=0,pitch=0,roll=0;
+        Vec3 position{}, pan{};
+        Rotation view{};
+    } sky;
+    void openSky(int profile,int destination);
+    Frame skyFrame(double dt,double sim,int width,int height,int quality);
     Landscape land;
     std::unique_ptr<WaterGrid> gridData;
     std::vector<uint8_t> weatherMap;

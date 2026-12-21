@@ -1,0 +1,20 @@
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=0 particles=0 stars=0 frames=24 warmup=10 mean_ms=16.5561 median_ms=16.4129 p95_ms=18.0477 fps=60.4008 peak_rss_kib=310984 vma_bytes=86325600 t=1.7 disruption=0 output=build/skies/metrics/0-1.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=0 particles=0 stars=0 frames=24 warmup=10 mean_ms=16.9253 median_ms=16.7137 p95_ms=17.7826 fps=59.0832 peak_rss_kib=310852 vma_bytes=86325600 t=1.7 disruption=0 output=build/skies/metrics/0-2.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=0 particles=0 stars=0 frames=24 warmup=10 mean_ms=18.3696 median_ms=17.5328 p95_ms=22.6042 fps=54.4377 peak_rss_kib=310880 vma_bytes=86325600 t=1.7 disruption=0 output=build/skies/metrics/0-3.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=0 particles=0 stars=0 frames=24 warmup=10 mean_ms=16.9573 median_ms=16.9053 p95_ms=17.664 fps=58.9717 peak_rss_kib=310856 vma_bytes=86325600 t=1.7 disruption=0 output=build/skies/metrics/0-4.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=0 particles=0 stars=0 frames=24 warmup=10 mean_ms=22.8441 median_ms=17.6357 p95_ms=42.8864 fps=43.775 peak_rss_kib=310880 vma_bytes=86325600 t=1.7 disruption=0 output=build/skies/metrics/0-5.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=32.6514 median_ms=31.1687 p95_ms=40.1386 fps=30.6265 peak_rss_kib=311024 vma_bytes=88801120 t=1.7 disruption=0 output=build/skies/metrics/2-1.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=31.0105 median_ms=30.906 p95_ms=32.2819 fps=32.2471 peak_rss_kib=310760 vma_bytes=88801120 t=1.7 disruption=0 output=build/skies/metrics/2-2.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=41.4465 median_ms=39.4384 p95_ms=47.688 fps=24.1275 peak_rss_kib=310824 vma_bytes=88801120 t=1.7 disruption=0 output=build/skies/metrics/2-3.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=34.0998 median_ms=33.8632 p95_ms=35.307 fps=29.3256 peak_rss_kib=310972 vma_bytes=88801120 t=1.7 disruption=0 output=build/skies/metrics/2-4.png
+Vulkan: llvmpipe (LLVM 19.1.7, 256 bits)
+scene=1 size=360x640 scale=1 quality=2 particles=0 stars=0 frames=24 warmup=10 mean_ms=41.0288 median_ms=37.1146 p95_ms=59.0707 fps=24.3731 peak_rss_kib=310472 vma_bytes=88801120 t=1.7 disruption=0 output=build/skies/metrics/2-5.png

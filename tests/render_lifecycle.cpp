@@ -189,6 +189,55 @@ int main(int argc,char** argv) try {
     std::cout<<"13 catalogue volumes and 2 generated clouds, orbit, interior and M87* rendered\n";
     std::cout<<"Galactic rotation and 50 kpc to 14 Gpc round trip rendered\n";
     std::cout<<"12 geographic views, 4 Earth overlays, weather, virtual systems and 5 cosmic tours rendered\n";
+    auto skyView=[&](int profile,int type,int choice=0){
+        viewName="sky profile "+std::to_string(profile)+" on type "+std::to_string(type);
+        world.gesture(29,float(profile),float(choice));
+        render(2,1);
+        const auto f=render(2,1);
+        if(f.sky[0]!=profile || f.sky[1]!=type || !(f.sky[3]>0) ||
+           f.counts[0] || f.counts[1] || f.counts[2] || f.water)
+            throw std::runtime_error("Incorrect "+viewName);
+        return pixels();
+    };
+    // Compare profiles at a fixed location, then worlds at a fixed profile.
+    std::vector<Image> profiles,worlds;
+    for(int p=1;p<=5;++p){
+        auto sky=skyView(p,4,4);
+        checkDistinct(profiles,std::move(sky),viewName);
+    }
+    worlds.push_back(profiles.front());
+    for(int worldType:{3,5,6,7,8,9}){
+        if(worldType>6)world.gesture(15,float(worldType));
+        auto sky=skyView(1,worldType,worldType>6?0:worldType);
+        checkDistinct(worlds,std::move(sky),viewName);
+    }
+    for(int slot:{14,15}){
+        world.gesture(16,float(slot));
+        auto sky=skyView(1,14);
+        checkDistinct(worlds,std::move(sky),"Exoplanet "+std::to_string(slot));
+    }
+    checkDistinct(worlds,skyView(1,14,-1),"Procedural atmosphere");
+    std::vector<Image> camera{skyView(2,4,4)};
+    world.gesture(9);
+    const auto held=render(2,1);
+    world.gesture(1,.81f,-.20f);
+    for(int j=0;j<6;++j)render(2,1);
+    checkDistinct(camera,pixels(),"Looking around while paused");
+    world.gesture(3,.61f);
+    for(int j=0;j<6;++j)render(2,1);
+    const auto zoom=render(2,1);
+    if(zoom.sky[3]!=held.sky[3] || !(zoom.eye[3]<held.eye[3]))
+        throw std::runtime_error("Sky clock or zoom changed incorrectly");
+    checkDistinct(camera,pixels(),"Local sky zoom");
+    world.gesture(9);
+    world.gesture(29,0);
+    viewName="Earth orbit after local sky";
+    render(1,.68f);
+    const auto orbit=render(2,1);
+    if(orbit.sky[0]!=0 || !orbit.counts[3] || world.anchor()!=3)
+        throw std::runtime_error("Failed to leave local sky");
+    checkDistinct(camera,pixels(),viewName);
+    std::cout<<"5 sky profiles, 7 Solar atmospheres, 2 exoplanets, procedural sky and paused camera rendered\n";
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";
     return 0;
 } catch (const std::exception& e) {

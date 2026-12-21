@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -28,7 +29,7 @@ private val secondary = Color.rgb(160, 184, 205)
 private val cyan = Color.rgb(131, 225, 218)
 private val gold = Color.rgb(248, 205, 142)
 
-private enum class Mark { SUN, GALAXY, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
+private enum class Mark { SUN, GALAXY, SKIES, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
 
 /** Small stroked astronomical symbols, normalized to a 32-unit square. */
 private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context) {
@@ -38,6 +39,15 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
         strokeWidth = 1.65f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
+    }
+    private val cloud by lazy {
+        Path().apply {
+            moveTo(-7.5f,9f)
+            cubicTo(-13.6f,9f,-13.6f,.4f,-7.3f,.4f)
+            cubicTo(-5.5f,-7.1f,5.6f,-6.4f,6.7f,1f)
+            cubicTo(13.6f,.4f,13.6f,9f,7.7f,9f)
+            close()
+        }
     }
     override fun onDraw(c: Canvas) {
         val unit = minOf(width, height) / 32f
@@ -64,6 +74,14 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
                     dot(10f, 5f, 1.35f)
                     c.rotate(120f)
                 }
+            }
+            Mark.SKIES -> {
+                c.drawArc(-10f,-9f,-1f,0f,126f,191f,false,pen)
+                c.drawLine(-12f,-4.5f,-14f,-4.5f,pen)
+                c.drawLine(-10.2f,-9.2f,-11.7f,-10.7f,pen)
+                c.drawLine(-5.5f,-11f,-5.5f,-13f,pen)
+                c.drawLine(-.8f,-9.2f,.7f,-10.7f,pen)
+                c.drawPath(cloud,pen)
             }
             Mark.ORBIT -> {
                 c.rotate(-34f)
@@ -269,6 +287,7 @@ internal class SceneMenu(
         val color = when (mark) {
             Mark.SUN -> gold
             Mark.GALAXY -> Color.rgb(160,197,250)
+            Mark.SKIES -> Color.rgb(253,183,153)
             Mark.LAND -> Color.rgb(155,220,175)
             Mark.ORBIT -> Color.rgb(194,181,250)
             else -> cyan
@@ -290,6 +309,7 @@ internal class SceneMenu(
         page("Explorar",root=true)
         category(Mark.SUN,"solar","Sistema Solar","Planetas, Luna y cuerpos menores",::solar)
         category(Mark.GALAXY,"atlas","Atlas","Estrellas, galaxias y exoplanetas",::atlas)
+        category(Mark.SKIES,"skies","Cielos","Crepúsculos, nubes y lluvia",::skies)
         category(Mark.LAND,"land","Tierra dinámica","Océanos, atmósfera y relieve",::land)
         category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
         category(Mark.ORBIT,"lab","Laboratorio","Formación, impactos y fusiones",::laboratory)
@@ -411,6 +431,22 @@ internal class SceneMenu(
             Destination("up","Arriba",1,0f,.23f),Destination("down","Abajo",1,0f,-.23f))
         section("Espacio-tiempo")
         choices(Destination("grid","Mostrar u ocultar la cuadrícula",6))
+    }
+    private fun skies() {
+        page("Cielos")
+        section("Luz y nubes")
+        list.addView(text("Elige un cielo simulado para el planeta anclado. Si no hay uno compatible, verás el cielo de la Tierra.",13f,secondary).apply {
+            setPadding(dp(7),0,dp(7),dp(7))
+        })
+        tour("sky",29,1,"Crepúsculo azul con horizonte naranja")
+        tour("sky",29,2,"Hora violeta","Nubes doradas","Frente de lluvia","Cúmulos en cielo azul")
+        section("Accesos rápidos")
+        choices(Destination("sky-earth","Tierra",29,1f,4f),
+            Destination("sky-mars","Marte",29,3f,5f),
+            Destination("sky-venus","Venus",29,3f,3f),
+            Destination("sky-jupiter","Júpiter",29,4f,6f),
+            Destination("sky-world","Mundo procedural",29,5f,-1f))
+        choices(Destination("sky-orbit","Volver a órbita",29))
     }
     private fun land() {
         page("Tierra dinámica")

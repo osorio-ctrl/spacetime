@@ -47,13 +47,14 @@ vec3 geoAir(vec3 rd,vec3 sun,bool coast,bool fullSky){
     float glow=pow(mu,12.);
     vec3 horizon=mix(vec3(.43,.58,.70),vec3(1.18,.64,.31),glow);
     vec3 zenith=coast?vec3(.063,.196,.39):vec3(.061,.15,.245);
-    vec3 sky=mix(horizon,zenith,1.-exp(-4.5*h));
+    int profile=coast?5:4;
+    vec3 sky=panoramaAir(rd,sun,profile,4);
     if(fullSky){
-        vec2 q=rd.xz/(.13+h)*1.65;
-        q-=.0022*f.geo.y*vec2(f.meteo.y,-f.meteo.z);
-        float c=geoField(q*vec2(.84,1.74));
-        float cover=smoothstep(.44,.71,c)*smoothstep(.006,.095,h);
-        sky=mix(sky,vec3(.8,.84,.87)*(1.47-c)+glow*vec3(.73,.46,.23),cover);
+        if(rd.y>.012){
+            // Match the advection in the local weather grid (m/s to km/s).
+            vec3 offset=vec3(.0174-.001*f.meteo.y,0.,.0063+.001*f.meteo.z)*f.geo.y;
+            sky=panoramaClouds(offset,rd,sun,profile,4,0.,f.geo.y,min(1,int(f.state.w)));
+        }
         // Distant relief outside the simulated patch.
         vec2 r=normalize(rd.xz+vec2(0.,1e-6))*4.;
         for(int i=0;i<2;i++){
@@ -64,7 +65,7 @@ vec3 geoAir(vec3 rd,vec3 sun,bool coast,bool fullSky){
             sky=mix(sky,mountain,smoothstep(0.,.009,crest-rd.y));
         }
     }
-    return sky+vec3(1.,.72,.40)*(.27*pow(mu,32.)+.98*pow(mu,420.)+8.*smoothstep(.99972,.99994,mu));
+    return sky;
 }
 
 // Short wind waves superposed on the finite-volume solution. Each term

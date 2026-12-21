@@ -13,7 +13,7 @@ struct alignas(16) UniformFrame {
     float gas[4], wake[16][4];
     float surface[32][4], environment[4];
     float geo[4],geoView[4],meteo[4],rotors[8][4];
-    float nebula[4];
+    float nebula[4], sky[4], skySun[4];
 };
 struct WaterGrid {
     float cells[96*96][4],extra[96*96][4];
@@ -22,4 +22,4 @@ struct WaterGrid {
 struct Frame : UniformFrame {
     const WaterGrid* water=nullptr;
 };
-static_assert(sizeof(UniformFrame)==144+32*48+32+32*32+88*16);
+static_assert(sizeof(UniformFrame)==144+32*48+32+32*32+90*16);

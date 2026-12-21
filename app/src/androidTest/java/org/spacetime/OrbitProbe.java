@@ -21,9 +21,13 @@ public final class OrbitProbe extends Instrumentation {
     private long start;
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
+    private boolean skies, quickSkies;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        String skyMode = args == null ? null : args.getString("skies");
+        quickSkies = "quick".equals(skyMode);
+        skies = quickSkies || "yes".equals(skyMode);
         String nebulaMode = args == null ? null : args.getString("nebulae");
         extendedNebulae = "extended".equals(nebulaMode);
         handOnly = "hand".equals(nebulaMode);
@@ -202,13 +206,13 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(nebulae ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(nebulae || skies ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
 
     // performClick alone can activate a button outside the viewport. Scroll
-    // the actual Atlas list and require a fully visible target before clicking.
+    // the menu list and require a fully visible target before clicking.
     private void revealDestination(String tag) {
         boolean[] visible = {false};
         long deadline = SystemClock.uptimeMillis() + 10000;
@@ -229,6 +233,23 @@ public final class OrbitProbe extends Instrumentation {
             SystemClock.sleep(100);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new IllegalStateException("Cannot scroll to " + tag);
+    }
+
+    private void skiesSequence() throws Exception {
+        SystemClock.sleep(30000);
+        String[] destinations = quickSkies
+            ? new String[]{"sky-1","sky-3","sky-5"}
+            : new String[]{"sky-1","sky-2","sky-3","sky-4","sky-5","sky-mars"};
+        for (String tag : destinations) {
+            expectMenu(false);
+            clickTag("scene-menu");
+            revealDestination("menu-skies");
+            clickTag("menu-skies");
+            expectMenu(true);
+            revealDestination(tag);
+            if ("sky-1".equals(tag)) save("menu-skies",3000);
+            choose(tag,tag);
+        }
     }
 
     private void nebulaSequence() throws Exception {
@@ -363,6 +384,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(skies){
+                skiesSequence();
+                report.putString("stream","Skies sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(nebulae){
                 nebulaSequence();

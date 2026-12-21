@@ -42,6 +42,14 @@ vec3 blur(float level) {
 void main(){
     vec4 scene=textureLod(hdr,uv,0.);
     vec3 c=resolve(scene);
+    if(f.sky.x>0.){
+        // The first HDR mip averages the stratified samples along shallow
+        // sight lines. Preserve ground detail and the silhouette.
+        float elevation=centreRay(uv).y;
+        if(f.sky.y>=6.&&f.sky.y<=9.)elevation=abs(elevation);
+        float blend=smoothstep(.010,.076,elevation)*(1.-smoothstep(.115,.46,elevation));
+        c=mix(c,textureLod(hdr,uv,1.24).rgb,.79*blend);
+    }
     vec3 glow=.10*blur(2.)+.16*blur(3.)+.24*blur(4.);
     c+=max(glow-.008,vec3(0.))*mix(.002,1.,max(scene.a,smoothstep(.0,.022,dot(c,vec3(.333)))));
     vec2 q=uv-.5;

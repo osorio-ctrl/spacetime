@@ -90,6 +90,143 @@ void cosmicFlight(World& w){
     std::cout<<"cosmic flight 50 kpc to 14 Gpc and back, rotation and zoom bounds OK\n";
 }
 
+void localSkies(World& w){
+    auto tick=[&](double dt=0.){return w.step(dt,360,640);};
+    auto check=[](const Frame& f,int profile,int type){
+        assert(f.sky[0]==profile && f.sky[1]==type && std::isfinite(f.sky[2]));
+        assert(!f.counts[0] && !f.counts[1] && !f.counts[2]);
+        assert(!f.water && !f.geo[0] && !f.environment[3]);
+        assert(f.eye[3]>0 && std::isfinite(f.eye[3]));
+        assert(f.skySun[3]>0 && std::isfinite(f.skySun[3]));
+        assert(relative(length({f.skySun[0],f.skySun[1],f.skySun[2]}),1.));
+    };
+    auto enter=[&](int profile,int type,int choice=0){
+        w.gesture(29,float(profile),float(choice));
+        auto f=tick();
+        check(f,profile,type);
+        assert(f.sky[3]==0 && f.state[1]);
+        return f;
+    };
+    auto orbit=[&](){
+        int mode=w.mode(),key=w.anchor();
+        w.gesture(29,0);
+        auto f=tick();
+        assert(w.mode()==mode && w.anchor()==key && key>=0 && (mode!=1 || key<32));
+        assert(!f.sky[0] && f.counts[3] && f.state[1]);
+        const auto& body=f.obj[mode==1?key:0];
+        assert(body.pos[3]>0 && f.focus[3]>2.*body.pos[3]);
+    };
+    // Reusing the current anchor must not turn Mars or a giant into Earth.
+    for(int type=3;type<=9;++type){
+        w.gesture(15,float(type));
+        const Vec3 position=w.catalog.solar(w.epoch()).at(type-1).p;
+        for(int profile=1;profile<=5;++profile){
+            auto initial=enter(profile,type);
+            assert(w.mode()==1 && w.anchor()==type-1);
+            assert(relative(initial.skySun[3],1./dot(position,position)));
+            if(profile==1){
+                // Solar altitude decreases at sunset except on retrograde worlds.
+                for(int i=0;i<9;++i)tick(.1);
+                const auto later=tick(.1);
+                const double sign=type==3 || type==8 ? 1. : -1.;
+                assert(sign*(later.skySun[1]-initial.skySun[1])>0);
+            }
+            orbit();
+        }
+    }
+    for(int slot:{14,15}){
+        w.gesture(16,float(slot));
+        int key=w.anchor();
+        enter(2,14);
+        assert(w.mode()==2 && w.anchor()==key && key>=5000);
+        orbit();
+    }
+    w.gesture(17,1);
+    int seedKey=w.anchor();
+    auto generated=enter(5,14);
+    assert(w.mode()==2 && w.anchor()==seedKey && seedKey>=20000);
+    orbit();
+    assert(enter(5,14).sky[2]==generated.sky[2]);
+    orbit();
+    assert(enter(5,14,-1).sky[2]!=generated.sky[2]);
+    assert(w.mode()==2 && w.anchor()>=20000);
+    orbit();
+    for(int type:{4,5,3,6}){
+        enter(1,type,type);
+        assert(w.mode()==1 && w.anchor()==type-1);
+        orbit();
+    }
+    for(int source:{1,2,10}){ // Sun, Mercury, Moon
+        w.gesture(15,float(source));
+        enter(3,4);
+        assert(w.mode()==1 && w.anchor()==3);
+        orbit();
+    }
+    for(int source:{0,8,21}){
+        w.scene(source);
+        enter(4,4);
+        assert(w.mode()==1 && w.anchor()==3);
+        orbit();
+    }
+    w.gesture(27,2); // Leave the river and its grid behind.
+    assert(tick().water);
+    const auto start=enter(2,4);
+    Frame f{};
+    for(int i=1;i<=8;++i){
+        f=tick(.05);
+        check(f,2,4);
+        assert(relative(f.sky[3],.05*i) && f.sky[2]==start.sky[2]);
+    }
+    w.gesture(9);
+    const float held=f.sky[3];
+    const auto frozen=tick(.1);
+    assert(frozen.sky[3]==held && frozen.skySun[1]==f.skySun[1]);
+    w.gesture(1,.65f,-.22f);
+    for(int i=0;i<5;++i)f=tick(.1);
+    double cosine=0;
+    for(int i=0;i<3;++i)cosine+=start.forward[i]*f.forward[i];
+    assert(cosine<.99 && f.sky[3]==held);
+    w.gesture(3,.65f);
+    for(int i=0;i<5;++i)f=tick(.1);
+    check(f,2,4);
+    assert(f.eye[3]<start.eye[3] && f.sky[3]==held);
+    const float zoomed=f.eye[3];
+    w.gesture(3,-.65f);
+    for(int i=0;i<5;++i)f=tick(.1);
+    assert(f.eye[3]>zoomed && f.sky[3]==held);
+    w.gesture(2,.4f,-.3f);
+    w.gesture(4,.35f);
+    auto moved=tick(.1);
+    assert(moved.sky[3]==held && moved.eye[1]==f.eye[1]);
+    assert(std::hypot(moved.eye[0]-f.eye[0],moved.eye[2]-f.eye[2])>.01);
+    const Vec3 up{moved.up[0],moved.up[1],moved.up[2]};
+    const Vec3 right{moved.right[0],moved.right[1],moved.right[2]};
+    const Vec3 forward{moved.forward[0],moved.forward[1],moved.forward[2]};
+    assert(dot(up,{f.up[0],f.up[1],f.up[2]})<.99);
+    assert(length(cross(right,up)+forward)<1.e-5);
+    w.gesture(9);
+    assert(relative(tick(.1).sky[3],held+.1));
+    const double epoch=w.epoch();
+    w.gesture(8,std::log(4.));
+    assert(relative(tick(.1).sky[3],held+.5) && w.epoch()==epoch);
+    w.gesture(9);
+    orbit();
+    w.gesture(15,5);
+    w.gesture(25);
+    auto horizon=tick();
+    assert(!horizon.sky[0] && w.anchor()==4 && relative(horizon.focus[3]/horizon.obj[4].pos[3],1.005));
+    w.gesture(25);
+    assert(!tick().sky[0] && w.anchor()==4);
+    enter(3,5);
+    w.gesture(25);
+    auto returned=tick();
+    assert(!returned.sky[0] && w.anchor()==4 && returned.focus[3]>4.*returned.obj[4].pos[3]);
+    enter(3,5);
+    w.gesture(28,14);
+    assert(!tick().sky[0] && w.anchor()==4013);
+    std::cout<<"5 local sky profiles, 7 Solar atmospheres, exoplanets, generated worlds, fallback, time, zoom and orbit OK\n";
+}
+
 void driftPose(const Frame& f,int epoch){
     assert(f.geo[0]==10 && std::abs(f.geoView[2]-epoch)<1.e-4);
     for(int i=0;i<8;++i){
@@ -334,4 +471,5 @@ int main(){
     assert(w.epoch()==-649.);
     w.gesture(26);assert(frame().environment[1]==1);
     std::cout<<"14 solar, 16 atlas, 22 scenes, 5 scales, 12 regions, 4 layers, return pose, generated travel, drift, pause, reset and weather OK\n";
+    localSkies(w);
 }

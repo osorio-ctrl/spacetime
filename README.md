@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Cielos planetarios** · [Ver el recorrido de 23 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/cielos/viaje.mp4) · [Cámara, planetas y pruebas](docs/cielos.md)
+
+Abre **☰ → Cielos**. Elige la hora violeta, la luz dorada sobre el mar o un frente de nubes sobre la pradera. Para probar la misma luz en otro planeta, ancla primero la cámara a ese mundo y vuelve a **Cielos**.
+
+| Crepúsculo | Hora violeta | Nubes doradas | Frente de lluvia | Cúmulos |
+| --- | --- | --- | --- | --- |
+| ![Crepúsculo](docs/capturas/cielos/azul.png) | ![Hora violeta](docs/capturas/cielos/violeta.png) | ![Mar](docs/capturas/cielos/oro.png) | ![Frente](docs/capturas/cielos/frente.png) | ![Cúmulos](docs/capturas/cielos/cumulos.png) |
+
+Vistas locales simuladas. Los fotogramas provienen del motor Vulkan en Linux.
+
 **Mano de Dios, Pilares de la Creación y viaje al fondo de microondas** · [Ver el vídeo de 35 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/cosmos/viaje.mp4) · [Galería, controles y pruebas](docs/viaje.md)
 
 Abre **☰ → Atlas → Nebulosas, remanentes y cuásares**. La **Mano de Dios** de Chandra y los **Pilares de la Creación** de Webb tienen entradas independientes. Pulsa **Otra nebulosa procedural** para generar una variante. En **Atlas → Escalas del universo → Viaje al fondo de microondas**, separa los dedos para pasar de la Vía Láctea a la red cósmica y la última dispersión. Júntalos para volver.

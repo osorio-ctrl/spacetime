@@ -30,6 +30,8 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 geo, geoView, meteo;
     vec4 rotors[8]; // inverse spherical plate transformations
     vec4 nebula; // slot + 1, volume LOD, near-field background dimming, reserved
+    vec4 sky; // local sky profile, atmosphere class, seed and local seconds
+    vec4 skySun; // solar direction in horizon basis and relative irradiance
 } f;
 // Complementary samples on opposite sides of the pixel centre. The ray
 // marcher and the rasterized mesh must use the same displaced pixel grid.

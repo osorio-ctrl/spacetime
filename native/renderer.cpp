@@ -81,7 +81,7 @@ struct Renderer::Impl {
     VkDescriptorSetLayout descriptors{};
     VkPipelineLayout layout{};
     VkRenderPass hdrPass{}, outputPass{};
-    VkPipeline scene{}, landscape{}, nebulae{}, grid{}, particles{}, post{}, density{}, update{};
+    VkPipeline scene{}, skies{}, landscape{}, nebulae{}, grid{}, particles{}, post{}, density{}, update{};
     VkSampler sampler{}, globeSampler{};
     std::array<VkImageView,2> hdrChain{};
     std::array<Target,2> radiance{};
@@ -679,6 +679,7 @@ void Renderer::Impl::pipelines(Reader& reader) {
         compute(update,"particles.comp.spv");
         graphics(scene,hdrPass,"fullscreen.vert.spv","scene.frag.spv");
         graphics(nebulae,hdrPass,"fullscreen.vert.spv","nebulae.frag.spv",true);
+        graphics(skies,hdrPass,"fullscreen.vert.spv","skies.frag.spv");
         graphics(landscape,hdrPass,"fullscreen.vert.spv","landscape.frag.spv");
         graphics(grid,hdrPass,"grid.vert.spv","grid.frag.spv",true);
         graphics(particles,hdrPass,"particles.vert.spv","particles.frag.spv",true);
@@ -739,7 +740,7 @@ Renderer::Impl::~Impl() {
     if (device) {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device,commandPool,nullptr);
-        for (auto p : {scene,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
+        for (auto p : {scene,skies,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
         vkDestroyPipelineLayout(device,layout,nullptr);
         vkDestroyDescriptorPool(device,pool,nullptr);
         vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
@@ -827,7 +828,7 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
         vkCmdSetScissor(cmd,0,1,&info.renderArea);
     };
     begin(hdrPass,hdr.fb,internal);
-    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.water?landscape:scene);
+    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.sky[0]>0?skies:frame.water?landscape:scene);
     vkCmdDraw(cmd,3,1,0,0);
     if (frame.counts[2]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,grid);
