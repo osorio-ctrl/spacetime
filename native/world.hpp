@@ -25,6 +25,7 @@ struct Rotation {
     Vec3 apply(Vec3 a) const {return a+cross(v,cross(v,a)+a*w)*2.;}
 };
 
+namespace atelier {struct Studio;}
 class World {
 public:
     Catalog catalog;
@@ -38,6 +39,8 @@ public:
     int mode() const {return current;}
     double epoch() const {return days;}
 private:
+    std::shared_ptr<atelier::Studio> studio;
+    Catalog::Reader studioAssets;
     struct Entity {Vec3 p,v; double radius,mass; int type,key; double kelvin=0; Vec3 light{}; double flux=0;};
     std::vector<Entity> bodies;
     physics::Sandbox sandbox;

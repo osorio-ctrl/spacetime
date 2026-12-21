@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "atelier/studio.hpp"
 #include "rotation.hpp"
 #include "nebula_catalog.hpp"
 #include "cloud_population.hpp"
@@ -31,6 +32,7 @@ void put(float* dst,Vec3 v,double w=0) {
 }
 void World::load(Catalog::Reader reader) {
     catalog.load(reader);
+    studioAssets=reader;
     places.load(reader);
     airfields.load(reader);
     // Conservative distance at which the entire Gaia prefix fails the
@@ -370,6 +372,17 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
 }
 #include "city_view.inl"
 void World::gesture(int kind,float x,float y){
+    if(kind==34){
+        if(!studio)studio=std::make_shared<atelier::Studio>();
+        if(int(x)==1&&int(y)==2&&!studio->ellen)studio->ellen=std::make_unique<atelier::Ellen>(studioAssets("ellen.bin"));
+        studio->choose(int(x),int(y));
+        if(!studio->active){atlasDestination(0);reset=true;}
+        return;
+    }
+    if(studio&&studio->active){
+        if(kind!=33){studio->control(kind,x,y);return;}
+        studio->choose(8,0);
+    }
     if(kind==2||kind==5||kind==22||(kind==3&&x<0))approaching=false;
     if(kind==33){atlasDestination(int(x));return;}
     if(kind==1||kind==2||kind==5||kind==11||kind==22)trackingEarth=false;
@@ -724,6 +737,7 @@ void World::gesture(int kind,float x,float y){
 Frame World::step(double dt,int width,int height,int quality){
     dt=std::clamp(dt,0.,.1);
     aspect=double(std::max(width,1))/std::max(height,1);
+    if(studio&&studio->active)return studio->step(dt,aspect);
     fov=.58/std::min(1.,aspect*1.8);
     elapsed+=dt;
     night+=(nightTarget-night)*(-std::expm1(-dt*11.));

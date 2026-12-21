@@ -32,3 +32,8 @@ compile landscape
 compile destinations "${core[@]}"
 compile coast "${core[@]}"
 compile journey "${core[@]}"
+compile face25
+compile body25
+compile rig25
+compile studio25
+compile ellen25

@@ -1,3 +1,4 @@
+#include "atelier/draw.hpp"
 #include "renderer.hpp"
 #include "frame.hpp"
 #include "city_shadows.hpp"
@@ -22,6 +23,7 @@
 #include <cmath>
 #include <cstring>
 #include <sstream>
+#include <zlib.h>
 #include <stdexcept>
 
 namespace {
@@ -47,7 +49,7 @@ struct Flight {
     VkCommandBuffer commands{};
     VkSemaphore acquired{};
     VkFence fence{};
-    Buffer uniform, previous, indirect, water;
+    Buffer uniform, previous, indirect, water, model;
     VkDescriptorSet set{};
 };
 
@@ -89,9 +91,10 @@ struct Renderer::Impl {
     std::array<Target,2> radiance{};
     bool temporal = false, historyValid = false;
     UniformFrame previousFrame{};
-    Target depth, photo, sunlight;
+    Target depth, photo, sunlight, faceAtlas, ellenAtlas;
+    std::vector<uint8_t> ellenPixels;
     Buffer geometry, elements;
-    VkPipeline buildings{};
+    VkPipeline buildings{}, backdrop{}, figure{}, edges{};
     std::weak_ptr<int> loadedCity;
     void setCity(const city::Mesh* m);
     void bindCityImages();
@@ -537,6 +540,7 @@ void Renderer::Impl::setCity(const city::Mesh* m){
 void Renderer::Impl::bindCityImages(){
     for(auto& flight:flights)for(int slot:{14,15}){
         auto view=(slot==14?sunlight:photo).view;
+        if(slot==15&&!view)view=ellenAtlas.view?ellenAtlas.view:faceAtlas.view;
         VkDescriptorImageInfo img{sampler,view?view:sites.view,sampledLayout};
         VkWriteDescriptorSet d{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         d.dstSet=flight.set;d.dstBinding=slot;d.descriptorCount=1;
@@ -601,6 +605,10 @@ void Renderer::Impl::upload(Reader& reader) {
     pixels=reader("sites.rgba");
     if(pixels.size()!=512*512*4)throw std::runtime_error("Invalid SRTM tiles");
     sendMap(sites,{512,512},VK_FORMAT_R8G8B8A8_UNORM,1);
+    ellenPixels=reader("ellen.rgba.z");
+    pixels=reader("onizaki.rgba");
+    if(pixels.size()!=1024*1024*4)throw std::runtime_error("Invalid character atlas");
+    sendMap(faceAtlas,{1024,1024},VK_FORMAT_R8G8B8A8_UNORM,11);
 
 }
 
@@ -767,6 +775,19 @@ void Renderer::Impl::pipelines(Reader& reader) {
             vertex.vertexAttributeDescriptionCount=4;
             vertex.pVertexAttributeDescriptions=fields;
         }
+        VkVertexInputAttributeDescription modelFields[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
+            {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20},
+            {3,0,VK_FORMAT_R32G32B32_SFLOAT,24},{4,0,VK_FORMAT_R32_SFLOAT,36}};
+        if(&pipeline==&figure||&pipeline==&edges){
+            stream.stride=sizeof(atelier::Sample);
+            test.depthTestEnable=test.depthWriteEnable=VK_TRUE;
+            test.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;
+            vertex.vertexBindingDescriptionCount=1;
+            vertex.pVertexBindingDescriptions=&stream;
+            vertex.vertexAttributeDescriptionCount=5;
+            vertex.pVertexAttributeDescriptions=modelFields;
+            if(&pipeline==&edges)assembly.topology=VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+        }
         ci.pDepthStencilState=&test;
         ci.pVertexInputState = &vertex;
         ci.pInputAssemblyState = &assembly;
@@ -784,6 +805,9 @@ void Renderer::Impl::pipelines(Reader& reader) {
         compute(update,"particles.comp.spv");
         graphics(scene,hdrPass,"fullscreen.vert.spv","scene.frag.spv");
         graphics(nebulae,hdrPass,"fullscreen.vert.spv","nebulae.frag.spv",true);
+        graphics(backdrop,hdrPass,"fullscreen.vert.spv","studio.frag.spv");
+        graphics(figure,hdrPass,"model.vert.spv","model.frag.spv");
+        graphics(edges,hdrPass,"model.vert.spv","model.frag.spv");
         graphics(buildings,hdrPass,"city.vert.spv","city.frag.spv");
         graphics(skies,hdrPass,"fullscreen.vert.spv","skies.frag.spv");
         graphics(landscape,hdrPass,"fullscreen.vert.spv","landscape.frag.spv");
@@ -847,7 +871,7 @@ Renderer::Impl::~Impl() {
     if (device) {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device,commandPool,nullptr);
-        for (auto p : {scene,skies,buildings,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
+        for (auto p : {scene,skies,buildings,backdrop,figure,edges,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
         vkDestroyPipelineLayout(device,layout,nullptr);
         vkDestroyDescriptorPool(device,pool,nullptr);
         vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
@@ -856,7 +880,7 @@ Renderer::Impl::~Impl() {
         for (auto v : hdrChain) vkDestroyImageView(device,v,nullptr);
         for (auto& image : radiance) release(image);
         release(depth);
-        release(photo);release(sunlight);release(globe); release(relief); release(environment); release(daily); release(meteorology); release(sites);
+        release(photo);release(sunlight);release(faceAtlas);release(ellenAtlas);release(globe); release(relief); release(environment); release(daily); release(meteorology); release(sites);
         for (auto& t : targets) release(t);
         vkDestroyRenderPass(device,hdrPass,nullptr);
         vkDestroyRenderPass(device,outputPass,nullptr);
@@ -865,6 +889,7 @@ Renderer::Impl::~Impl() {
             vkDestroyFence(device,f.fence,nullptr);
             if (f.uniform.handle) vmaDestroyBuffer(allocator,f.uniform.handle,f.uniform.allocation);
             if (f.previous.handle) vmaDestroyBuffer(allocator,f.previous.handle,f.previous.allocation);
+            if (f.model.handle) vmaDestroyBuffer(allocator,f.model.handle,f.model.allocation);
             if (f.water.handle) vmaDestroyBuffer(allocator,f.water.handle,f.water.allocation);
             if (f.indirect.handle) vmaDestroyBuffer(allocator,f.indirect.handle,f.indirect.allocation);
         }
@@ -890,6 +915,18 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
             auto* bytes=reinterpret_cast<const uint8_t*>(frame.water);
             for(size_t offset=0;offset<sizeof(WaterGrid);offset+=65536)
                 vkCmdUpdateBuffer(cmd,flight.water.handle,offset,std::min<size_t>(65536,sizeof(WaterGrid)-offset),bytes+offset);
+        }
+        if(frame.portrait){
+            auto updateModel=[&](size_t base,const void* data,size_t bytes){
+                for(size_t pos=0;pos<bytes;pos+=65536)
+                    vkCmdUpdateBuffer(cmd,flight.model.handle,base+pos,std::min<size_t>(65536,bytes-pos),
+                                      static_cast<const uint8_t*>(data)+pos);
+            };
+            auto& model=*frame.portrait;
+            updateModel(0,model.samples.data(),model.vertexBytes());
+            updateModel(model.vertexBytes(),model.order.data(),model.bytes()-model.vertexBytes());
+            dependency(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT|VK_ACCESS_INDEX_READ_BIT);
         }
         vkCmdUpdateBuffer(cmd,flight.uniform.handle,0,sizeof(UniformFrame),&frame);
         vkCmdUpdateBuffer(cmd,flight.previous.handle,0,sizeof previousFrame,&previousFrame);
@@ -938,8 +975,20 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
         vkCmdSetScissor(cmd,0,1,&info.renderArea);
     };
     begin(hdrPass,hdr.fb,internal);
-    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.sky[0]>0?skies:frame.water?landscape:scene);
+    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.portrait?backdrop:frame.sky[0]>0?skies:frame.water?landscape:scene);
     vkCmdDraw(cmd,3,1,0,0);
+    if(frame.portrait){
+        const auto& m=*frame.portrait;
+        VkDeviceSize offset=0;
+        vkCmdBindVertexBuffers(cmd,0,1,&flight.model.handle,&offset);
+        vkCmdBindIndexBuffer(cmd,flight.model.handle,m.vertexBytes(),VK_INDEX_TYPE_UINT32);
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,figure);
+        vkCmdDrawIndexed(cmd,m.solid,1,0,0,0);
+        if(m.order.size()>m.solid){
+            vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,edges);
+            vkCmdDrawIndexed(cmd,uint32_t(m.order.size()-m.solid),1,m.solid,0,1);
+        }
+    }
     if(frame.cityMesh && frame.transit[1]<7000.f){
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,buildings);
         VkDeviceSize offset=0;
@@ -980,10 +1029,41 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
 }
 
 bool Renderer::Impl::draw(const Frame& given, float scale) {
+    const bool useEllen=given.portrait&&given.portrait->ellen;
+    if(useEllen!=bool(ellenAtlas.view)){
+        VK_TRY(vkDeviceWaitIdle(device));
+        if(useEllen){
+            std::vector<uint8_t> rgba(4096*4096*4);
+            uLongf n=rgba.size();
+            if(uncompress(rgba.data(),&n,ellenPixels.data(),ellenPixels.size())!=Z_OK||n!=rgba.size())
+                throw std::runtime_error("Invalid Ellen atlas");
+            sendPixels(ellenAtlas,{4096,4096},VK_FORMAT_R8G8B8A8_UNORM,13,rgba);
+        }else release(ellenAtlas);
+        bindCityImages();
+    }
     setCity(given.cityMesh);
     resize(scale,given.state[3]!=0);
     Flight& flight = flights[serial % flights.size()];
     VK_TRY(vkWaitForFences(device,1,&flight.fence,VK_TRUE,UINT64_MAX));
+    // Only mutate the buffer belonging to the completed flight. No device-wide
+    // wait when changing pose, garment, or view.
+    auto& model=flight.model;
+    if(model.handle&&(!given.portrait||given.portrait->bytes()>model.size)){
+        vmaDestroyBuffer(allocator,model.handle,model.allocation);
+        model={};
+    }
+    if(given.portrait){
+        const auto& src=*given.portrait;
+        if(!model.handle)allocate(model,(src.bytes()+65535)&~size_t(65535),
+            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+        if(!commandUploads){
+            std::memcpy(model.mapped,src.samples.data(),src.vertexBytes());
+            std::memcpy(static_cast<uint8_t*>(model.mapped)+src.vertexBytes(),
+                        src.order.data(),src.bytes()-src.vertexBytes());
+            VK_TRY(vmaFlushAllocation(allocator,model.allocation,0,VK_WHOLE_SIZE));
+        }
+    }
     uint32_t image = 0;
     if (swap) {
         VkResult acquired = vkAcquireNextImageKHR(device,swap,UINT64_MAX,flight.acquired,VK_NULL_HANDLE,&image);

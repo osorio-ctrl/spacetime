@@ -40,7 +40,7 @@ private val secondary = Color.rgb(160, 184, 205)
 private val cyan = Color.rgb(131, 225, 218)
 private val gold = Color.rgb(248, 205, 142)
 
-private enum class Mark { SUN, GALAXY, SKIES, CITY, DRONE, AIRPORT, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
+private enum class Mark { SUN, GALAXY, SKIES, CITY, DRONE, AIRPORT, ORBIT, PORTRAIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
 
 /** Small stroked astronomical symbols, normalized to a 32-unit square. */
 private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context) {
@@ -131,6 +131,12 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
                 dot(0f, 0f, 2f)
                 dot(13f, 0f, 2f)
             }
+            Mark.PORTRAIT -> {
+                c.drawCircle(-1f,-5f,5.1f,pen)
+                c.drawArc(-11f,3f,9f,19f,180f,180f,false,pen)
+                c.drawLine(10f,-9f,10f,-3f,pen)
+                c.drawLine(7f,-6f,13f,-6f,pen)
+            }
             Mark.PLANET -> {
                 c.rotate(-25f)
                 c.drawCircle(0f, 0f, 9f, pen)
@@ -175,6 +181,22 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
 
 private data class Destination(val tag: String, val label: String, val command: Int,
                                val x: Float = 0f, val y: Float = 0f)
+
+// Stable order shared with the wardrobe shader. Swatches show the main or
+// accent fabric; they are not affected by lighting in the 3D scene.
+private val wardrobe = listOf(
+    "Campus" to 0x33497B, "Café de otoño" to 0xA25C36,
+    "Medianoche" to 0x292B46, "Día de campo" to 0x498869,
+    "Paseo marítimo" to 0x457DAD, "Metro" to 0x39394B,
+    "Pastelería" to 0xB65772, "Béisbol" to 0xA3343E,
+    "Biblioteca" to 0x655446, "Sakura" to 0xB96082,
+    "Cumbre" to 0xE17A32, "Bajo la lluvia" to 0xE3AC35,
+    "Galería" to 0x466165, "Jardín de té" to 0x3D887F,
+    "Festival" to 0x51498C, "Estudio" to 0x4F77A1,
+    "Aeropuerto" to 0x8D9B9A, "Atletismo" to 0x258B90,
+    "Invierno" to 0x932F46, "Escenario" to 0x59398D,
+    "Pista de hielo" to 0x6DAFC8, "Ópera" to 0x20334A
+)
 
 private enum class PlaceSource(val file: String, val offset: Int, val prefix: String, val title: String, val hint: String) {
     TOWNS("towns.bin",0,"city","Modelos urbanos","Buscar localidad o país"),
@@ -228,6 +250,7 @@ internal class SceneMenu(
     private val send: (Int, Float, Float) -> Unit,
     private val close: () -> Unit
 ) : FrameLayout(activity) {
+    private val launcher = requireNotNull(activity.window.decorView.findViewWithTag<SceneMenuButton>("scene-menu"))
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
     private val card = object : LinearLayout(activity) {
@@ -275,7 +298,7 @@ internal class SceneMenu(
         }
         card.clipToOutline = true
         addView(card, LayoutParams(MATCH,WRAP,Gravity.CENTER))
-        home()
+        if (launcher.inStudio) characters() else home()
     }
 
     override fun onAttachedToWindow() {
@@ -338,7 +361,8 @@ internal class SceneMenu(
             pressable(this,key,action = action)
         }
 
-    private fun page(title: String, root: Boolean = false, selector: View? = null) {
+    private fun page(title: String, root: Boolean = false, selector: View? = null,
+                     parentTitle: String = "Atlas", back: () -> Unit = ::home) {
         card.removeAllViews()
         card.accessibilityPaneTitle = title
         val heading = LinearLayout(context).apply {
@@ -349,7 +373,7 @@ internal class SceneMenu(
             hideKeyboard()
             cities()
         },dp(48),dp(48))
-        else if (!root) heading.addView(headerButton(Mark.BACK,"menu-back","Atlas",::home),dp(48),dp(48))
+        else if (!root) heading.addView(headerButton(Mark.BACK,"menu-back",parentTitle,back),dp(48),dp(48))
         val titles = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(text("SPACETIME",10.5f,cyan,true).apply { letterSpacing = .23f })
@@ -393,6 +417,7 @@ internal class SceneMenu(
             Mark.CITY -> gold
             Mark.LAND -> Color.rgb(155,220,175)
             Mark.ORBIT -> Color.rgb(194,181,250)
+            Mark.PORTRAIT -> Color.rgb(242,182,206)
             else -> cyan
         }
         line.addView(Emblem(context,mark,color),dp(29),dp(29))
@@ -428,6 +453,9 @@ internal class SceneMenu(
         })
         section("Puntos de interés")
         tour("poi",33,1,"Tierra","Saturno","Galaxia","Nebulosa","Encuentros")
+        category(Mark.PORTRAIT,"characters","Personajes","Peinados, vestuario y movimiento") {
+            characterCommand(0)
+        }
         category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
         section("Destinos")
         category(Mark.GALAXY,"atlas","Catálogo celeste","Estrellas, nebulosas y galaxias",::atlas)
@@ -440,6 +468,143 @@ internal class SceneMenu(
         category(Mark.WEATHER,"weather","Clima y mapas","Atmósferas y registros terrestres",::weather)
         visit()
         phenomena()
+    }
+
+    private fun characterCommand(control: Int, choice: Int = 0) {
+        launcher.inStudio = control != 8
+        if (control in 1..7) launcher.studioSelection[control] = choice
+        if (control == 3 || control == 4 && choice >= 2 || control == 5 && choice == 3)
+            launcher.studioSelection[7] = 1
+        if (control == 1 || control == 8) launcher.studioScroll = 0
+        send(34,control.toFloat(),choice.toFloat())
+        dismiss()
+    }
+
+    private fun swatch(index: Int) = View(context).apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(wardrobe[index].second or Color.BLACK)
+            setStroke(dp(1),0x66ffffff)
+        }
+    }
+
+    private fun characterOptions(control: Int, key: String, labels: List<String>, columns: Int = 2) {
+        labels.indices.chunked(columns).forEach { group ->
+            val row = LinearLayout(context)
+            for (index in group) {
+                val active = launcher.studioSelection[control] == index
+                val featured = control == 1 && index == 2
+                val option = LinearLayout(context).apply {
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(48)
+                    setPadding(dp(7),dp(9),dp(7),dp(9))
+                    contentDescription = labels[index]
+                    isSelected = active
+                    if (control == 3) addView(swatch(index),dp(13),dp(13))
+                    val label = if (active) "✓  " + labels[index] else labels[index]
+                    val tint = when {
+                        active -> cyan
+                        featured -> Color.rgb(249,195,215)
+                        else -> ink
+                    }
+                    val caption = text(label,14f,tint,true).apply {
+                        gravity = if (control == 3) Gravity.START else Gravity.CENTER
+                        if (control == 3) setPadding(dp(8),0,0,0)
+                    }
+                    addView(caption,LinearLayout.LayoutParams(0,WRAP,1f))
+                }
+                val fill = when {
+                    active -> 0xcc185156.toInt()
+                    featured -> 0x99532e48.toInt()
+                    else -> 0x711b354c
+                }
+                pressable(option,"char-$key-$index",fill) {
+                    characterCommand(control,index)
+                }
+                row.addView(option,LinearLayout.LayoutParams(0,MATCH,1f).apply {
+                    setMargins(dp(3),dp(3),dp(3),dp(3))
+                })
+            }
+            list.addView(row,MATCH,WRAP)
+        }
+    }
+
+    private fun clothes() {
+        page("Vestuario",parentTitle="Personajes",back=::characters)
+        section("Conjuntos")
+        characterOptions(3,"outfit",wardrobe.map { it.first })
+        val selected = list.findViewWithTag<View>("char-outfit-${launcher.studioSelection[3]}")
+        selected?.post {
+            selected.requestRectangleOnScreen(android.graphics.Rect(0,0,selected.width,selected.height),true)
+        }
+    }
+
+    private fun characterStyling(selected: IntArray) {
+        section("Peinado")
+        val styles = if (selected[1] == 0) listOf("Coleta baja","Bob recto","Ondas largas")
+            else listOf("Flequillo lateral","Corto en punta","Moño alto")
+        characterOptions(2,"hair",styles,3)
+        val outfit = wardrobe[selected[3]].first
+        val outfitLink = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(54)
+            setPadding(dp(14),dp(9),dp(10),dp(9))
+            contentDescription = "Vestuario. $outfit"
+            addView(text("Vestuario",15f,ink,true))
+            val label = text(outfit,14f,secondary).apply {
+                setPadding(dp(8),0,dp(8),0)
+                gravity = Gravity.END
+            }
+            addView(label,LinearLayout.LayoutParams(0,WRAP,1f))
+            addView(swatch(selected[3]),dp(15),dp(15))
+            addView(Emblem(context,Mark.NEXT,cyan),dp(24),dp(24))
+        }
+        pressable(outfitLink,"char-wardrobe",0x8533475a.toInt(),::clothes)
+        list.addView(outfitLink,LinearLayout.LayoutParams(MATCH,WRAP).apply {
+            setMargins(dp(3),dp(11),dp(3),dp(3))
+        })
+    }
+
+    private fun characters() {
+        page("Personajes",parentTitle="Volver al Atlas",back={ characterCommand(8) })
+        val selected = launcher.studioSelection
+        section("Modelo")
+        characterOptions(1,"sex",listOf("Mujer · V1","Hombre","Ellen · V2"))
+        if (selected[1] == 2) {
+            list.addView(text("Atuendo y peinado originales",14f,ink,true).apply {
+                setPadding(dp(9),dp(12),dp(9),dp(4))
+            },MATCH,WRAP)
+            list.addView(text("Ellen Joe v3 (maid) ZZZ SFM · Someone · Sketchfab CC BY 4.0",13f,secondary).apply {
+                tag = "char-ellen-credit"
+                setPadding(dp(9),0,dp(9),dp(4))
+            },MATCH,WRAP)
+        } else {
+            characterStyling(selected)
+        }
+        section("Encuadre")
+        characterOptions(7,"frame",listOf("Retrato","Cuerpo","Mano","Perfil"))
+        section("Movimiento")
+        characterOptions(4,"motion",listOf("Estático","Reposo","Caminar","Correr","Prueba articular"))
+        section("Entorno")
+        characterOptions(5,"environment",listOf("Calma","Viento","Lluvia","En el agua"))
+        section("Visualización")
+        characterOptions(6,"display",listOf("Color","Malla","Pesos y esqueleto","UV"))
+        if (selected[1] != 2) {
+            list.addView(text("Base femenina de David Onizaki · Sketchfab · CC BY 4.0\nMalla y rig adaptados para SPACETIME",13f,secondary).apply { setPadding(dp(14),dp(12),dp(14),0) })
+        }
+        list.addView(text("Arrastra para girar. Con dos dedos, ajusta el zoom o desplaza la cámara. Toca con cuatro dedos para pausar.",13f,secondary).apply {
+            setPadding(dp(8),dp(12),dp(8),dp(12))
+        },MATCH,WRAP)
+        val leave = text("Volver al Atlas",15f,ink,true).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+        }
+        pressable(leave,"char-atlas",0x711b354c) { characterCommand(8) }
+        list.addView(leave,MATCH,WRAP)
+        val scroll = list.parent as ScrollView
+        val position = launcher.studioScroll
+        scroll.setOnScrollChangeListener { _,_,y,_,_ -> launcher.studioScroll = y }
+        if (position > 0) scroll.post { scroll.scrollTo(0,position) }
     }
 
     private fun section(label: String) {

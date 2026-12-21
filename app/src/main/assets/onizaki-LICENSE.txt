@@ -1,0 +1,6 @@
+Genshin Style Anime Female Base Mesh For Blender
+David Onizaki (https://sketchfab.com/donizaki)
+https://sketchfab.com/3d-models/genshin-style-anime-female-base-mesh-for-blender-c2d6727e8c9742feb9a4a3bccac6e0e0
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+SPACETIME adaptation: selected head, neck, arms and hands, scaled and positioned,
+repacked texture and UV data, fitted A-pose, adjusted skin tint and new rig and weights.

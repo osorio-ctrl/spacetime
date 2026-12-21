@@ -2,6 +2,14 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Personajes · 0.1.25** · [Ver Ellen V2 en movimiento](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/personajes/ellen.mp4) · [Modelos, capturas, créditos y verificación](docs/personajes25.md)
+
+Entra en **☰ → Personajes** y abre ☰ otra vez para seleccionar **Ellen · V2**. Usa **Estático** para ver la postura original o **Malla** para revisar los triángulos.
+
+| Ellen · V2 | Perfil | Topología | Mujer · V1 | Hombre |
+|---|---|---|---|---|
+| ![Ellen](docs/capturas/personajes/e0.png) | ![Perfil](docs/capturas/personajes/e1.png) | ![Triángulos](docs/capturas/personajes/e5.png) | ![V1](docs/capturas/personajes/f00.png) | ![Hombre](docs/capturas/personajes/f10.png) |
+
 **Atlas libre · 0.1.24** · [Vídeo del motor Vulkan · 39 s](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/atlas24/viaje.mp4) · [Guía, capturas de Android, pruebas y límites](docs/atlas24.md)
 
 Al abrir verás la Tierra. Separa los dedos sin girarla para descender a São Paulo. Júntalos para volver al espacio. Haz doble toque en el vacío para volar libremente y sobre un cuerpo para seguirlo. En **☰ → Nebulosa**, acércate al centro de Orión hasta ver su sistema estelar simulado. Vuelve a acercarte para seguir un planeta.

@@ -21,8 +21,10 @@ struct WaterGrid {
 };
 // Samples are borrowed until the next World::step. Only uniform data reaches the UBO.
 namespace city {struct Mesh;}
+namespace atelier {struct Draw;}
 struct Frame : UniformFrame {
     const WaterGrid* water=nullptr;
     const city::Mesh* cityMesh=nullptr;
+    const atelier::Draw* portrait=nullptr;
 };
 static_assert(sizeof(UniformFrame)==144+32*48+32+32*32+320*16);

@@ -41,6 +41,21 @@ vec3 blur(float level) {
 }
 void main(){
     vec4 scene=textureLod(hdr,uv,0.);
+    if(f.state.x==34u){
+        // The studio palette lives in display space. Use the coverage
+        // channel for a narrow outer contour, independent of face seams.
+        vec2 stepUV=1./vec2(textureSize(hdr,0));
+        vec4 a=textureLod(hdr,uv+vec2(stepUV.x,0.),0.);
+        vec4 b=textureLod(hdr,uv-vec2(stepUV.x,0.),0.);
+        vec4 d=textureLod(hdr,uv+vec2(0.,stepUV.y),0.);
+        vec4 e=textureLod(hdr,uv-vec2(0.,stepUV.y),0.);
+        vec4 avg=.25*(a+b+d+e);
+        float edge=smoothstep(.055,.4,length(scene.rgb-avg.rgb));
+        vec3 c=mix(scene.rgb,avg.rgb,.32*edge);
+        if(f.geo.x==0.)c=mix(c,vec3(.19,.135,.154),.48*max(scene.a-avg.a,0.)*2.);
+        result=vec4(c,1.);
+        return;
+    }
     vec3 c=resolve(scene);
     if(f.sky.x>0.&&f.geo.x!=30.){
         // The first HDR mip averages the stratified samples along shallow
