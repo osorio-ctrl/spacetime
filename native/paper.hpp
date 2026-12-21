@@ -117,7 +117,7 @@ struct Actor {
         if(travelled<1.e-5)return;
         Vec3 end=feet+allowed;
         if(std::abs(end.x)>395||std::abs(end.z)>395)return;
-        end.y=m.ground(float(end.x),float(end.z));
+        end.y=m.footHeight(float(end.x),float(end.z));
         if(std::abs(end.y-feet.y)>.48)return;
         moving=true;running=sprint&&!crouched;
 
@@ -133,11 +133,11 @@ struct Street {
     int response=-1;
     void enter(const city::Mesh& m,Vec3 floor){
         *this={};active=true;
-        floor.y=m.ground(floor.x,floor.z);
+        floor.y=m.footHeight(floor.x,floor.z);
         luna.feet=floor;
         partner.feet=floor+Vec3{.97,0,-.65};
         auto& b=partner.feet;
-        b.y=m.ground(b.x,b.z);
+        b.y=m.footHeight(b.x,b.z);
     }
     void command(int id,bool npc){
         if(id<0||id>=count)return;

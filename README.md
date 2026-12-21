@@ -2,17 +2,19 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Luna y Sol · 0.1.36** · [Ciclos de cuerpo entero y controles](docs/luna31.md)
+
+La caminata y la carrera de ambos personajes tienen 12 dibujos completos por vista. En **☰ → Jugar con Luna**, desliza el mando hasta la mitad para caminar o hasta el borde para correr. Arrastra el fondo para ver el cambio de apoyo desde otro ángulo.
+
+![Luna y Sol en cuatro fases de la caminata](docs/capturas/luna36/paso.jpg)
+
 **El Atlas de papel · 0.1.35** · [Recorrido, física y pruebas](docs/papel35.md)
 
 Entra en **☰ → Ciudades → Puente y canal** para ver el cielo ilustrado y sus reflejos. En **Interior de una casa** busca el libro desplegable sobre la mesa. En **Jugar con Luna** puedes recorrer la avenida entre autos y banderolas de papel.
 
 ![La plaza vista junto a la banderola de papel](docs/capturas/papel35/pennant.jpg)
 
-**Luna en el Atlas · 0.1.34** · [Controles, hojas de animación y pruebas](docs/luna31.md)
-
-La marcha y la carrera usan 144 cuadros 2D en tres vistas. Luna cruza los pasos al caminar y el mafioso avanza con una mano en el bolsillo.
-
-Entra en **☰ → Jugar con Luna**. Desliza el mando para caminar, llévalo al borde para correr y arrastra el fondo para girar la cámara. En **Acciones** puedes dirigir los gestos de ambos personajes o practicar la defensa contra el amago del mafioso. Aleja la cámara con dos dedos para volver al vuelo.
+En **Acciones** puedes dirigir los gestos de ambos personajes o practicar la defensa contra el amago del mafioso. Aleja la cámara con dos dedos para volver al vuelo.
 
 ![Luna y el mafioso conversan en una calle del Atlas](docs/capturas/luna31/atlas.png)
 

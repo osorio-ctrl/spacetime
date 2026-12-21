@@ -16,16 +16,27 @@ int main(){
     assert(uncompress(rgba.data(),&n,compressed.data(),compressed.size())==Z_OK&&n==rgba.size());
     std::set<uLong> unique;
     for(int i=0;i<252;i++){
-        int ink=0,base=0;
+        const int cel=i%126;
+        const bool moving=cel<12||(cel>=60&&cel<120);
+        int ink=0,base=0,top=280;
         uLong crc=0;
         for(int y=0;y<280;y++){
             auto p=rgba.data()+((i/18*280+y)*4032+i%18*224)*4;
             crc=crc32(crc,p,224*4);
+            int line=0;
             for(int x=0;x<224;x++){
                 if(p[4*x+3]<120)continue;
-                ++ink;base=y;
+                ++ink;++line;base=y;top=std::min(top,y);
                 assert(x>0&&x<223&&y>0&&y<279);
             }
+            // Full figure through the waist and hips, including airborne poses.
+            if(moving&&y>=120&&y<=155)assert(line>=12);
+        }
+        if(moving){
+            const bool running=cel>=60&&(cel-60)%24<12;
+            const bool airborne=running&&cel%6>=4;
+            assert(airborne?(base>=259&&base<=267):std::abs(base-274)<=2);
+            assert(base-top>220);
         }
         assert(base>=241&&ink>2000);
         assert(unique.insert(crc).second);
@@ -64,6 +75,19 @@ int main(){
     auto spawn=tick();
     assert(spawn.cityMesh&&spawn.geoView[3]==1&&spawn.obj[1].info[0]>=126);
     auto street=spawn.cityMesh;
+    assert(!street->pavements.empty());
+    const auto& pavement=street->pavements.front();
+    const double edge=pavement.right,z=(pavement.nearZ+pavement.farZ)/2.;
+    paper::Street pair;
+    pair.enter(*street,{edge-.45,0,z});
+    auto rise=[&](Vec3 p){return p.y-street->ground(p.x,p.z);};
+    assert(std::abs(rise(pair.luna.feet)-.14)<1.e-4);
+    assert(std::abs(rise(pair.partner.feet))<1.e-4);
+    city::Walls empty;
+    pair.luna.move(*street,empty,{.6,0,0},false,1.90);
+    pair.partner.move(*street,empty,{-.6,0,0},true,1.96);
+    assert(std::abs(rise(pair.luna.feet))<1.e-4);
+    assert(std::abs(rise(pair.partner.feet)-.14)<1.e-4);
     world.gesture(36,0,.5);
     auto walk=tick(10);
     double pace=spawn.obj[0].pos[2]-walk.obj[0].pos[2];

@@ -32,18 +32,18 @@ Se estudiaron las fotografías secuenciales de Eadweard Muybridge conservadas en
 
 ## Dibujo 2D de la marcha y la carrera
 
-En la versión 0.1.34, la [hoja de exposición](../tools/paper/gait.cjs) combina el arte 2D original con dibujos vectoriales. Cada fase tiene una silueta continua desde la cintura hasta el calzado en [perfil](../tools/paper/profile.cjs) y en las [vistas frontal y posterior](../tools/paper/facing.cjs). Los dibujos de [las mangas](../tools/paper/sleeves.cjs) acompañan el paso. Los pliegues, el cruce, las solapas y la sombra de la pierna que queda detrás se componen antes de empaquetar los sprites. El juego solo selecciona una celda completa de la textura. Los personajes se animan sin objetos 3D ni cálculos de articulaciones en tiempo real.
+En 0.1.36, [las doce hojas de desplazamiento](../tools/paper/ciclos) contienen un dibujo completo por fase. Se ilustraron con ayuda de generación de imágenes a partir de las poses 2D y del diseño de los personajes. Las dos secuencias fotográficas de perfil aportadas para esta revisión guiaron el contacto, la bajada, el cruce y la subida. Luna mantiene la mirada al frente. Sus pasos siguen una línea estrecha, con un leve balanceo lateral. Sol conserva una mano en el bolsillo al caminar y usa ambos brazos al correr.
 
-Luna cruza los pies al caminar y acompaña el cambio de peso con un balanceo. El mafioso camina con una base más ancha, la mano derecha en el bolsillo y la izquierda libre. En carrera, los dos se inclinan hacia adelante y usan ambos brazos. Se reutilizan dibujos del torso, vestuario y calzado para mantener el diseño. El perfil izquierdo es el reflejo del derecho, por lo que los accesorios asimétricos también se reflejan en esa vista.
+Cada hoja se lee de izquierda a derecha y de arriba abajo en cuatro columnas y tres filas. El [empaquetador](../tools/paper/gait.cjs) copia cada celda entera. El trazo del pantalón, los pliegues de la chaqueta, las botas y los zapatos forman parte de la misma ilustración. Las otras 54 celdas por personaje se siguen extrayendo de la fuente anterior. El perfil izquierdo refleja el derecho, incluidos los accesorios asimétricos.
 
 | Cuadro del ciclo | Acción |
 | --- | --- |
 | 1 y 2 | Apoyo y flexión de la pierna derecha |
-| 3 a 6 | Transferencia de peso, impulso y avance de la izquierda |
+| 3 a 6 | Transferencia de peso, cruce y avance de la izquierda |
 | 7 y 8 | Apoyo y flexión de la pierna izquierda |
-| 9 a 12 | Transferencia de peso, impulso y avance de la derecha |
+| 9 a 12 | Transferencia de peso, cruce y avance de la derecha |
 
-Las tres vistas comparten fase según la distancia recorrida. Solo al correr hay vuelo, en los cuadros 5, 6, 11 y 12. El movimiento agachado conserva su propia serie breve.
+Las tres vistas comparten fase según la distancia recorrida. Solo al correr hay vuelo, en los cuadros 5, 6, 11 y 12. El movimiento agachado conserva su propia serie breve. En las manzanas del Atlas el apoyo y la sombra de ambos personajes siguen los 14 cm de altura del bordillo. La altura se toma en el centro del personaje. Durante el cruce del borde una punta del calzado puede quedar a distinta altura del suelo.
 
 Para reproducir las hojas, desde la raíz ejecuta `npm install --prefix tools/paper` y `node tools/paper/gait.cjs build/gait`. Se obtienen los dos PNG y la textura `reparto.rgba.z`. El programa verifica márgenes, continuidad de la silueta y contacto con el suelo en la textura final de los 144 cuadros de desplazamiento.
 

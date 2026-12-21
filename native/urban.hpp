@@ -87,6 +87,7 @@ struct Builder {
     void plaza(float x,float z,int i,int j,bool park,bool works){
         float xx[]={x-45+streetX(i),x-41+streetX(i),x,x+41-streetX(i+1),x+45-streetX(i+1)};
         float zz[]={z-45+streetZ(j),z-41+streetZ(j),z,z+41-streetZ(j+1),z+45-streetZ(j+1)};
+        m.pavements.push_back({xx[0],xx[4],zz[0],zz[4],curb});
         for(int u=0;u<4;u++)for(int v=0;v<4;v++){
             bool walk=(u==0||u==3||v==0||v==3);
             bool green=park||(!works&&density<.43f);

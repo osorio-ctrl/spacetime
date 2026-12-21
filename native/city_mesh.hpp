@@ -32,6 +32,16 @@ struct Mesh {
     int key=0;
     float radius=380, target=0;
     float ground(float x,float z)const{return height?height(x,z):0.f;}
+    // Keep raised pedestrian surfaces separate from the terrain used for
+    // generating foundations, roadway and curb geometry.
+    struct Pavement {float left,right,nearZ,farZ,rise;};
+    std::vector<Pavement> pavements;
+    float footHeight(float x,float z)const{
+        float y=ground(x,z);
+        for(const auto& p:pavements)
+            if(x>=p.left&&x<=p.right&&z>=p.nearZ&&z<=p.farZ)return y+p.rise;
+        return y;
+    }
     size_t triangles()const{return indices.size()/3;}
     void face(P a,P b,P c,P d,uint32_t rgb,Material mat,bool four){
         auto start=uint32_t(vertices.size());
