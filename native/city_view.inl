@@ -8,6 +8,7 @@
 void World::openCity(int key){
     auto& v=district;
     if(key < -14)return;
+    v.party={};
     if(key==-12||key==-14){
         if(!v.mesh)openCity(-4);
         if(!v.mesh||!v.location.located)return;
@@ -213,10 +214,14 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
         v.focus={x,height+v.mesh->ground(float(x),float(z)),z};
         v.distance=v.desired=1.;v.orbit=false;
         v.focus-=basis().apply(Z);
-        if(height<=1.851){v.landing=false;v.walking=v.mesh->key>0&&v.mesh->key<100000;}
+        if(height<=1.851){
+            v.landing=false;v.walking=v.mesh->key>0&&v.mesh->key<100000;
+            if(v.walking){v.party.enter(*v.mesh,{x,0,z});v.tilt=-.18;}
+        }
     }
     Vec3 old=basis().apply(Z);
     v.bearing+=ease(v.turn);v.tilt=std::clamp(v.tilt+ease(v.pitch),-1.56,1.56);v.roll+=ease(v.bank);
+    if(v.party.active)v.tilt=std::clamp(v.tilt,-.53,.06);
     auto view=basis();
     Vec3 back=view.apply(Z);
     if(!v.orbit)v.focus+=(old-back)*v.distance;
@@ -233,6 +238,22 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
     v.distance+=(v.desired-v.distance)*k;
     Vec3 pos=v.focus+back*v.distance;
     auto& m=*v.mesh;
+    auto& cast=v.party;
+    auto right=Rotation::axis(Y,v.bearing).apply(X);
+    auto ahead=Rotation::axis(Y,v.bearing).apply(-Z);
+    if(cast.active){
+        cast.update(m,v.walls,right,ahead,v.paused?0.:dt);
+        Vec3 to=cast.partner.feet-cast.luna.feet;
+        double separation=length(to);
+        // Frame the conversation while close. Let the camera follow Luna alone
+        // when her companion is out of range.
+        double weight=.44*std::clamp(3.-separation,0.,1.);
+        v.focus=cast.luna.feet+to*weight+Y*.93;
+        double boom=cast.range*std::clamp(.56/aspect,1.,1.8);
+        auto allowed=v.walls.sweep(m,v.focus+Y*.65,back*boom);
+        v.distance=v.desired=std::max(.44,length(allowed));
+        pos=v.focus+back*v.distance;
+    }
     double floor=m.ground(float(pos.x),float(pos.z))+.33;
     if(pos.y<floor){v.focus.y+=floor-pos.y;pos.y=floor;}
     double sim=v.paused?0:dt*v.speed;
@@ -288,6 +309,20 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
     }
     put(f.geo,{30,v.location.lat,v.location.lon},m.key);
     f.geoView[0]=v.location.pixel;
+    if(cast.active){
+        f.geoView[3]=1+(cast.luna.crouched?2:0)+(length(cast.partner.feet-cast.luna.feet)<2.3&&cast.partner.action==paper::feint&&cast.partner.clock>=.22&&cast.partner.clock<.58?4:0);
+        auto actor=[&](int index,const paper::Actor& a,const paper::Actor& other){
+            auto& o=f.obj[index];
+            int key=a.tile(right,ahead);
+            bool faceLeft=dot(other.feet-a.feet,right)<0;
+            bool mirror=(a.moving||std::abs(key)==68)&&a.action<0?key<0:faceLeft;
+            put(o.pos,a.feet,index?1.96:1.9);
+            put(o.info,{double(index*72+std::abs(key)),mirror?-1.:1.,a.flash*3.},a.lift());
+        };
+        actor(0,cast.luna,cast.partner);
+        actor(1,cast.partner,cast.luna);
+        f.geoView[1]=dot(back,cast.luna.feet-cast.partner.feet)>0?1.f:0.f;
+    }
     put(f.params,{0,0,m.key>100000&&m.key<200000?.68:.76},elapsed);
     f.eventData[3]=float(night);
     f.state[0]=1;f.state[1]=reset;f.state[2]=frameNumber++;f.state[3]=quality;

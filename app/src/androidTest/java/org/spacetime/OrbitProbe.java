@@ -26,10 +26,11 @@ public final class OrbitProbe extends Instrumentation {
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
     private boolean skies, quickSkies, evening;
-    private boolean city, living, atlas, characters, fashion, paper;
+    private boolean city, living, atlas, characters, fashion, paper, luna;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        luna = args != null && "yes".equals(args.getString("luna"));
         paper = args != null && "yes".equals(args.getString("paper"));
         characters = args != null && "yes".equals(args.getString("characters"));
         fashion = args != null && "yes".equals(args.getString("fashion"));
@@ -222,7 +223,7 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(characters || fashion ? 180 : (nebulae || skies || city || evening || living || atlas ? 120 : 90),java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(characters || fashion || luna ? 180 : (nebulae || skies || city || evening || living || atlas ? 120 : 90),java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
@@ -701,6 +702,18 @@ public final class OrbitProbe extends Instrumentation {
             intent.setClassName(getTargetContext(),paper ? "org.spacetime.PaperActivity" : "org.spacetime.MainActivity");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);
+            if (luna) {
+                clickTag("scene-menu");
+                revealDestination("menu-luna");
+                choose("menu-luna","street-player");
+                clickTag("player-low");
+                afterChoice("player-low","street-low");
+                clickTag("player-guard");
+                clickTag("player-menu");
+                report.putString("stream","Atlas street controls ready.");
+                finish(Activity.RESULT_OK,report);
+                return;
+            }
             if (paper) {
                 paperSequence();
                 report.putString("stream","Paper scene, dialogue and character sheets verified.");

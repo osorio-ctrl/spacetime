@@ -458,6 +458,10 @@ internal class SceneMenu(
         list.addView(flight,LinearLayout.LayoutParams(MATCH,WRAP).apply {
             setMargins(dp(3),dp(6),dp(3),dp(3))
         })
+        category(Mark.CITY,"luna","Jugar con Luna","Atlas · Mando, carrera y parry") {
+            send(35,0f,0f)
+            dismiss()
+        }
         section("Puntos de interés")
         tour("poi",33,1,"Tierra","Saturno","Galaxia","Nebulosa","Encuentros")
         category(Mark.PORTRAIT,"characters","Personajes","Peinados, vestuario y movimiento") {

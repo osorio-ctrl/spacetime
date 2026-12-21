@@ -323,6 +323,13 @@ void main(){
     float day=smoothstep(-.185,.162,sun.y);
     vec3 du=dFdx(p),dvScreen=dFdy(p);
     vec2 dp=max(fwidth(uv),vec2(.0003));
+    // Fade passing traffic along the short camera boom, including the
+    // inside of a vehicle when it crosses the third-person camera.
+    if(f.geoView.w>0. && groupId>0u && groupId<=48u){
+        float fade=smoothstep(f.focus.w-.2,f.focus.w+1.4,dot(dv,f.forward.xyz));
+        float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+        if(fade<=threshold)discard;
+    }
     float foot=max(.0003,max(length(du),length(dvScreen)));
     vec3 n=cross(du,dvScreen);
     n=dot(n,n)>1.e-25?normalize(n):vec3(0.,1.,0.);

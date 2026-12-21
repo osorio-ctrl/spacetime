@@ -4,6 +4,7 @@
 #include "weather_damage.hpp"
 #include "civic.hpp"
 #include "walking.hpp"
+#include "paper.hpp"
 #include <unordered_map>
 namespace city {
 struct Community {
@@ -16,6 +17,7 @@ struct View {
     std::unique_ptr<Mesh> mesh;
     Place location;
     Walls walls;
+    paper::Street party;
     bool walking=false;
     Vec3 focus{},offset{};
     double distance=0,desired=0,bearing=0,tilt=0,roll=0,turn=0,pitch=0,bank=0,time=0,solarPhase=0,speed=1;

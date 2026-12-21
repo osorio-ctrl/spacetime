@@ -66,6 +66,7 @@ void main(){
         c=mix(c,textureLod(hdr,uv,1.24).rgb,.79*blend);
     }
     vec3 glow=.10*blur(2.)+.16*blur(3.)+.24*blur(4.);
+    if(f.geo.x==30.&&f.geoView.w>0.)glow*=.28;
     c+=max(glow-.008,vec3(0.))*mix(.002,1.,max(scene.a,smoothstep(.0,.022,dot(c,vec3(.333)))));
     vec2 q=uv-.5;
     c=clamp(c*f.params.z*(1.-.50*dot(q,q)),vec3(0.),vec3(128.));

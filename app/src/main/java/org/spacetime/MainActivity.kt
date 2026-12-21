@@ -11,13 +11,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
     private external fun create(assets: AssetManager): Long
     private external fun attach(handle: Long, surface: Surface?)
     private external fun input(handle: Long, action: Int, x: Float, y: Float)
-    private external fun tick(handle: Long, heat: Int)
+    private external fun tick(handle: Long, heat: Int): Int
     private external fun destroy(handle: Long)
 
     private val worker = HandlerThread("Vulkan")
     private lateinit var render: Handler
     private lateinit var power: PowerManager
     private var engine = 0L
+    private lateinit var pad: StreetPad
+    private var status = 0
     private var playing = false
     private var ready = false
     private var lastFrame = 0L
@@ -67,10 +69,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
             send(13, if (nightVision) 1f else 0f, 0f)
         }
         val openMenu = SceneMenuButton(this)
+        pad = StreetPad(this, ::send)
         val simulation = FrameLayout(this).apply {
             // All contacts in an ongoing navigation gesture stay with its first target.
             isMotionEventSplittingEnabled = false
             addView(space)
+            addView(pad)
             addView(night)
             addView(openMenu)
         }
@@ -78,6 +82,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
         root.addView(simulation)
         setContentView(root)
         openMenu.setOnClickListener {
+            pad.stop()
             if (menu == null) {
                 val dialog = SceneMenu(this, ::send) {
                     menu?.let { root.removeView(it) }
@@ -116,7 +121,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
     }
     override fun onWindowFocusChanged(focus: Boolean) {
         super.onWindowFocusChanged(focus)
-        if (focus) immersive()
+        if (focus) immersive() else pad.stop()
     }
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -151,6 +156,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
         }
     }
     override fun onPause() {
+        pad.stop()
         render.post {
             playing = false
             Choreographer.getInstance().removeFrameCallback(this)
@@ -175,7 +181,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
         }
         if (ready && frameTimeNanos - lastFrame >= thermalLimit) {
             try {
-                tick(engine, heat)
+                val next = tick(engine, heat)
+                if (next != status) {
+                    status = next
+                    runOnUiThread {
+                        pad.display(next)
+                        (pad.parent as? FrameLayout)?.isMotionEventSplittingEnabled = next != 0
+                    }
+                }
                 lastFrame = frameTimeNanos
             } catch (error: IllegalStateException) {
                 ready = false

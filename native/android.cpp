@@ -45,8 +45,8 @@ struct Engine {
             render->deviceName().c_str(),render->width(),render->height(),
             (unsigned long long)render->allocatedBytes());
     }
-    void tick(int heat){
-        if(!render)return;
+    int tick(int heat){
+        if(!render)return 0;
         auto start=Clock::now();
         auto dt=last==Clock::time_point{}?.016:std::chrono::duration<double>(start-last).count();
         last=start;
@@ -58,6 +58,7 @@ struct Engine {
         }
         auto frame=world.step(dt,render->width(),render->height(),quality);
         if(!render->draw(frame,scale))setup();
+        return frame.cityMesh ? int(frame.geoView[3]) : 0;
     }
 };
 void report(JNIEnv* env,const std::exception& e) {
@@ -82,9 +83,9 @@ BRIDGE(attach)(JNIEnv* env,jobject,jlong handle,jobject surface){
         e->setup();
     }catch(const std::exception& ex){report(env,ex);}
 }
-BRIDGE(tick)(JNIEnv* env,jobject,jlong handle,jint heat){
-    try {reinterpret_cast<Engine*>(handle)->tick(heat);}
-    catch(const std::exception& ex){report(env,ex);}
+extern "C" JNIEXPORT jint JNICALL Java_org_spacetime_MainActivity_tick(JNIEnv* env,jobject,jlong handle,jint heat){
+    try {return reinterpret_cast<Engine*>(handle)->tick(heat);}
+    catch(const std::exception& ex){report(env,ex);return 0;}
 }
 BRIDGE(input)(JNIEnv* env,jobject,jlong handle,jint kind,jfloat x,jfloat y){
     try {reinterpret_cast<Engine*>(handle)->world.gesture(kind,x,y);}

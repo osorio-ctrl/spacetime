@@ -94,7 +94,8 @@ struct Renderer::Impl {
     Target depth, photo, sunlight, faceAtlas, ellenAtlas;
     std::vector<uint8_t> ellenPixels;
     Buffer geometry, elements;
-    VkPipeline buildings{}, backdrop{}, figure{}, edges{};
+    Reader readSprites;
+    VkPipeline buildings{}, paper{}, backdrop{}, figure{}, edges{};
     std::weak_ptr<int> loadedCity;
     void setCity(const city::Mesh* m);
     void bindCityImages();
@@ -552,6 +553,7 @@ void Renderer::Impl::bindCityImages(){
 
 void Renderer::Impl::upload(Reader& reader) {
     constexpr VkExtent2D extent{2048,2048};
+    readSprites=reader;
     auto pixels = reader("earth.rgba");
     auto lunar = reader("moon.rgba");
     if (pixels.size()!=extent.width*extent.height*2 || lunar.size()!=pixels.size())
@@ -767,6 +769,13 @@ void Renderer::Impl::pipelines(Reader& reader) {
         VkVertexInputBindingDescription stream{0,sizeof(city::Vertex),VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription fields[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
             {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20},{3,0,VK_FORMAT_R32_UINT,24}};
+        if(&pipeline==&paper){
+            test.depthTestEnable=VK_TRUE;
+            test.depthCompareOp=VK_COMPARE_OP_GREATER;
+            ba.srcColorBlendFactor=VK_BLEND_FACTOR_SRC_ALPHA;
+            ba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            ba.colorWriteMask=7;
+        }
         if(&pipeline==&buildings){
             test.depthTestEnable=test.depthWriteEnable=VK_TRUE;
             test.depthCompareOp=VK_COMPARE_OP_GREATER;
@@ -809,6 +818,7 @@ void Renderer::Impl::pipelines(Reader& reader) {
         graphics(figure,hdrPass,"model.vert.spv","model.frag.spv");
         graphics(edges,hdrPass,"model.vert.spv","model.frag.spv");
         graphics(buildings,hdrPass,"city.vert.spv","city.frag.spv");
+        graphics(paper,hdrPass,"paper.vert.spv","paper.frag.spv",true);
         graphics(skies,hdrPass,"fullscreen.vert.spv","skies.frag.spv");
         graphics(landscape,hdrPass,"fullscreen.vert.spv","landscape.frag.spv");
         graphics(grid,hdrPass,"grid.vert.spv","grid.frag.spv",true);
@@ -871,7 +881,7 @@ Renderer::Impl::~Impl() {
     if (device) {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device,commandPool,nullptr);
-        for (auto p : {scene,skies,buildings,backdrop,figure,edges,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
+        for (auto p : {scene,skies,buildings,paper,backdrop,figure,edges,landscape,nebulae,grid,particles,post,density,update}) vkDestroyPipeline(device,p,nullptr);
         vkDestroyPipelineLayout(device,layout,nullptr);
         vkDestroyDescriptorPool(device,pool,nullptr);
         vkDestroyDescriptorSetLayout(device,descriptors,nullptr);
@@ -995,6 +1005,10 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
         vkCmdBindVertexBuffers(cmd,0,1,&geometry.handle,&offset);
         vkCmdBindIndexBuffer(cmd,elements.handle,0,VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(cmd,uint32_t(frame.cityMesh->indices.size()),1,0,0,0);
+        if(frame.geoView[3]>0.f){
+            vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,paper);
+            vkCmdDraw(cmd,6,4,0,0);
+        }
     }
     if (frame.counts[2]) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,grid);
@@ -1042,6 +1056,18 @@ bool Renderer::Impl::draw(const Frame& given, float scale) {
         bindCityImages();
     }
     setCity(given.cityMesh);
+    // Only generated streets use the paper cast. Their photo slot is otherwise
+    // empty. Allocate on first street entry and release with this district.
+    if(given.cityMesh && given.geoView[3]>0.f && !photo.view){
+        VK_TRY(vkDeviceWaitIdle(device));
+        auto pixels=readSprites("reparto.rgba.z");
+        std::vector<uint8_t> raw(3072*3840*4);
+        uLongf n=raw.size();
+        if(uncompress(raw.data(),&n,pixels.data(),pixels.size())!=Z_OK||n!=raw.size())
+            throw std::runtime_error("Invalid character frames");
+        sendPixels(photo,{3072,3840},VK_FORMAT_R8G8B8A8_UNORM,4,raw);
+        bindCityImages();
+    }
     resize(scale,given.state[3]!=0);
     Flight& flight = flights[serial % flights.size()];
     VK_TRY(vkWaitForFences(device,1,&flight.fence,VK_TRUE,UINT64_MAX));

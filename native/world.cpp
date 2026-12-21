@@ -372,6 +372,27 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
 }
 #include "city_view.inl"
 void World::gesture(int kind,float x,float y){
+    if(kind==35){
+        if(studio&&studio->active)studio->choose(8,0);
+        if(!district.mesh||district.mesh->key<=0||district.mesh->key>=100000)openCity(5);
+        openCity(-1);
+        if(district.walking){
+            district.party.enter(*district.mesh,{3.65,0,15});
+            district.tilt=-.18;
+        }
+        return;
+    }
+    if(kind==36||kind==37){
+        auto& cast=district.party;
+        if(!cast.active)return;
+        if(kind==36){
+            cast.dx=std::clamp(double(x),-1.,1.);
+            cast.dz=std::clamp(double(y),-1.,1.);
+        }else if(x==-1)cast.command(cast.luna.crouched?paper::up:paper::down,false);
+        else if(x==-2)cast.command(cast.luna.crouched?paper::low:paper::high,false);
+        else cast.command(int(x),y>0);
+        return;
+    }
     if(kind==34){
         if(!studio)studio=std::make_shared<atelier::Studio>();
         if(int(x)==1&&int(y)==2&&!studio->ellen){
@@ -429,6 +450,13 @@ void World::gesture(int kind,float x,float y){
     if(kind==32){changeWeather(int(x));return;}
     if(district.mesh){
         auto& v=district;
+        if(v.party.active){
+            if(kind==3){
+                double next=v.party.range*std::exp(-double(x));
+                if(next<6.8){v.party.range=std::max(2.05,next);return;}
+                v.party={};
+            }else if(kind==2||kind==4)return;
+        }
         switch(kind){
         case 1:
             if(v.landing&&v.altitude>2000.){v.lateral-=x;return;}
