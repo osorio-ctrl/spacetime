@@ -2,11 +2,12 @@
 import bpy
 import json
 import struct
+import sys
 from collections import defaultdict
 from pathlib import Path
 from mathutils import Quaternion
 
-out=Path('build/v28').absolute()
+out=Path('build/v29').absolute()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.view_settings.view_transform='Standard'
@@ -79,7 +80,9 @@ def write_glb(name,parts):
     return count
 
 expected={}
-for name,xoffset in [('Luna',-.47),('Sol',.47)]:
+sol_only='--sol' in sys.argv
+figures=[('Sol',0.)] if sol_only else [('Luna',-.47),('Sol',.47)]
+for name,xoffset in figures:
     parts=defaultdict(list)
     for group,c,p in json.loads((out/(name.lower()+'.json')).read_text()):
         parts[group].append((c,p))
@@ -112,7 +115,7 @@ for a in bpy.context.screen.areas:
         space.region_3d.view_distance=3.46
         space.region_3d.view_rotation=Quaternion((1,0,0),1.5707963)
         space.region_3d.view_perspective='ORTHO'
-target=str(out/'SPACETIME-LowPoly.blend')
+target=str(out/('Sol.blend' if sol_only else 'SPACETIME-LowPoly.blend'))
 bpy.ops.wm.save_as_mainfile(filepath=target,compress=True)
 bpy.ops.wm.open_mainfile(filepath=target)
 for name,n in expected.items():

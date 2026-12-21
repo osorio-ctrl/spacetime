@@ -175,7 +175,7 @@ struct Studio {
         if(low){
             bool m=low->man;
             target=framing==1?Vec3{0,m?.884:.827,0}:framing==2?
-                (m?Vec3{.283,.825,.046}:Vec3{.257,.738,.046}):Vec3{0,m?1.565:1.438,m?0.:-.044};
+                (m?Vec3{.239,.896,.043}:Vec3{.257,.738,.046}):Vec3{0,m?1.641:1.438,m?0.:-.044};
         }
         target+=right*xoff+up*yoff;
         double h=height()*std::max(1.,(framing==1?.52:.745)/aspect);
@@ -189,7 +189,7 @@ struct Studio {
         }
         if(low){
             if(framing==1)h=std::max(low->man?.968:.902,.358/aspect)/zoom;
-            if(framing==0||framing==3)h*=1.32;
+            if(framing==0||framing==3)h*=(low->man?.97:1.32);
             d=(framing==1?10.:2.5)/std::sqrt(zoom);
         }
         put(f.eye,target+back*d,h/d);
@@ -199,7 +199,7 @@ struct Studio {
             put(f.primary[0],ellen->pose.position[225]);put(f.primary[1],ellen->pose.position[241]);
         }
         if(low){
-            double feet=low->man?.225:.222;
+            double feet=low->man?.121:.222;
             put(f.primary[0],{-feet,0,0});put(f.primary[1],{feet,0,0});
         }
         Vec3 origin=rig.transform(Head,{0,1.555,0});

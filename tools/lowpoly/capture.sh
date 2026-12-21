@@ -2,7 +2,7 @@
 # Rotate the camera only. The two meshes are static.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-d=build/v28
+d=build/v29
 export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
 for i in 3 4;do
     for frame in 0 1;do

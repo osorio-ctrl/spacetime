@@ -2,6 +2,14 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Sol · 0.1.29**
+
+En **☰ → Personajes → ☰ → Hombre low poly**, Sol tiene una silueta más recta, con hombros de 43,6 cm y caderas de 30,6 cm. La camiseta sigue el contorno del torso. Luna conserva su modelo y sus encuadres de la versión 0.1.28.
+
+![Sol de frente, de perfil y de espaldas en Blender](docs/capturas/sol29/sol.jpg)
+
+Para generar solo a Sol, ejecuta `python3 tools/lowpoly/build.py --sol` y después `blender -b --factory-startup --python-exit-code 1 -P tools/lowpoly/export.py -- --sol`. Los archivos `Sol.blend` y `Sol.glb` quedan en `build/v29/`.
+
 **Personajes low poly · 0.1.28** · [Luna y Sol, vistas y mallas](docs/lowpoly28.md)
 
 En **☰ → Personajes**, abre ☰ y elige **Mujer low poly** u **Hombre low poly**. Los dos modelos son estáticos.
