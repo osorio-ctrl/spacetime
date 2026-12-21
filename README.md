@@ -2,6 +2,14 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Hora punta · Personajes 2D · 0.1.30** · [Hoja de modelo y vestuario](app/src/main/assets/papel/modelos.png)
+
+Abre **☰ → Personajes 2D** para ver la discusión entre la policía y el mafioso. Pulsa **Diálogo** y toca el bocadillo para pasar a la siguiente réplica. Pulsa **Ficha** para ver las seis vistas o **Mafioso** y **Policía** para estudiar cada traje. Usa dos dedos para ampliar y arrastra para recorrer la imagen. La flecha superior izquierda regresa al menú.
+
+![Los protagonistas de papel en la avenida al atardecer](docs/capturas/papel30/calle.jpg)
+
+El escenario usa un [fondo](app/src/main/assets/papel/avenida.png) y un [recorte transparente de los dos protagonistas](app/src/main/assets/papel/duelo.png), con sombras y reflejos calculados en el lienzo. Las ilustraciones se generaron para esta escena a partir de las referencias facilitadas. La pose es fija y el diálogo es opcional. Esta vista local funciona sin conexión y pausa el motor 3D mientras está abierta.
+
 **Sol · 0.1.29**
 
 En **☰ → Personajes → ☰ → Hombre low poly**, Sol tiene una silueta más recta, con hombros de 43,6 cm y caderas de 30,6 cm. La camiseta sigue el contorno del torso. Luna conserva su modelo y sus encuadres de la versión 0.1.28.

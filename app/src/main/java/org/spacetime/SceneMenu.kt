@@ -2,6 +2,7 @@ package org.spacetime
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
@@ -462,6 +463,7 @@ internal class SceneMenu(
         category(Mark.PORTRAIT,"characters","Personajes","Peinados, vestuario y movimiento") {
             characterCommand(0)
         }
+        paperCharacters()
         category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
         section("Destinos")
         category(Mark.GALAXY,"atlas","Catálogo celeste","Estrellas, nebulosas y galaxias",::atlas)
@@ -587,8 +589,15 @@ internal class SceneMenu(
         })
     }
 
+    private fun paperCharacters() {
+        category(Mark.PORTRAIT,"paper","Personajes 2D","Hora punta · Escena y fichas de vestuario") {
+            activity.startActivity(Intent(activity, PaperActivity::class.java))
+        }
+    }
+
     private fun characters() {
         page("Personajes",parentTitle="Volver al Atlas",back={ characterCommand(8) })
+        paperCharacters()
         val selected = launcher.studioSelection
         section("Modelo")
         characterOptions(1,"sex",listOf("Mujer · V1","Hombre","Ellen · V2","Mujer low poly","Hombre low poly"))

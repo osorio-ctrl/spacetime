@@ -6,6 +6,8 @@
         android:theme="@style/Space" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:hardwareAccelerated="true">
         <receiver android:name=".InstallResult" android:exported="false"/>
+        <activity android:name=".PaperActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density|uiMode"/>
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density|uiMode">
             <intent-filter>

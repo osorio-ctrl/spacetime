@@ -26,10 +26,11 @@ public final class OrbitProbe extends Instrumentation {
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
     private boolean skies, quickSkies, evening;
-    private boolean city, living, atlas, characters, fashion;
+    private boolean city, living, atlas, characters, fashion, paper;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        paper = args != null && "yes".equals(args.getString("paper"));
         characters = args != null && "yes".equals(args.getString("characters"));
         fashion = args != null && "yes".equals(args.getString("fashion"));
         atlas = args != null && "yes".equals(args.getString("atlas"));
@@ -664,14 +665,48 @@ public final class OrbitProbe extends Instrumentation {
             if(!b.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IllegalStateException(name);
         } finally {b.recycle();}
     }
+    private boolean paperCheck(String script) throws Exception {
+        java.util.concurrent.ArrayBlockingQueue<String> result = new java.util.concurrent.ArrayBlockingQueue<>(1);
+        runOnMainSync(() -> {
+            android.webkit.WebView stage = activity.getWindow().getDecorView().findViewWithTag("paper-stage");
+            stage.evaluateJavascript(script, result::offer);
+        });
+        return "true".equals(result.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    private void paperSequence() throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 120000;
+        while (!paperCheck("!!document.getElementById('loading') && document.getElementById('loading').hidden")) {
+            if (SystemClock.elapsedRealtime() > deadline) throw new AssertionError("Paper images missing");
+            SystemClock.sleep(800);
+        }
+        save("paper-city",4500);
+        if (!paperCheck("$('talk').click(); $('speech').click(); $('speaker').textContent==='Mafioso'"))
+            throw new AssertionError("Dialogue did not advance");
+        save("paper-line",4000);
+        for (int i=1; i<=3; i++) {
+            if (!paperCheck("$('pages').children["+i+"].click(); $('speech').hidden && page==="+i))
+                throw new AssertionError("Sheet selection failed");
+            save("paper-view"+i,4000);
+        }
+        if (!paperCheck("$('in').click(); zoom>1") || !paperCheck("$('reset').click(); zoom===1"))
+            throw new AssertionError("Paper camera");
+    }
+
     @Override public void onStart() {
         Bundle report = new Bundle();
         try {
             if (update) ChannelFixture.enable(getTargetContext());
             Intent intent = new Intent(Intent.ACTION_MAIN);
-            intent.setClassName(getTargetContext(),"org.spacetime.MainActivity");
+            intent.setClassName(getTargetContext(),paper ? "org.spacetime.PaperActivity" : "org.spacetime.MainActivity");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);
+            if (paper) {
+                paperSequence();
+                report.putString("stream","Paper scene, dialogue and character sheets verified.");
+                finish(Activity.RESULT_OK,report);
+                return;
+            }
             if (update) {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);

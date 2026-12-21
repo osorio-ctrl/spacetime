@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Hora punta · SPACETIME</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#17141d;color:#fcf5e8;overflow:hidden;font:500 15px system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+[hidden]{display:none!important}
+main{flex:1;min-height:0;position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+main.sheet canvas{margin-top:54px;height:calc(100% - 54px)}
+main.sheet{background:#f4f2f1}
+main.sheet #actions,main.sheet #exit{top:5px}
+canvas:active{cursor:grabbing}
+button{border:0;min-height:44px;min-width:44px;padding:0 14px;color:inherit;font:inherit;background:transparent;cursor:pointer;border-radius:6px;touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:2px solid #ffd695;outline-offset:-3px}
+button[aria-pressed=true]{background:#fae6c3;color:#271a22;font-weight:700}
+button:active{opacity:.72}
+footer,nav{display:flex;align-items:center;justify-content:center}
+footer{background:#19151f;padding:6px 10px;border-top:1px solid #45313b;justify-content:space-between;gap:6px}
+nav{gap:4px}
+#title{font-size:12px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#ffcf93;margin:0 14px}
+#actions{position:absolute;top:10px;right:10px;border-radius:9px;background:#171320d9;gap:0}
+#actions button{font-size:21px;padding:0}
+#exit{position:absolute;left:10px;top:10px;background:#171320d9;font-size:20px;padding:0}
+#speech{position:absolute;left:50%;bottom:5%;transform:translateX(-50%);width:min(560px,92%);padding:11px 42px 14px 18px;background:#fff5df;color:#291929;text-align:left;box-shadow:4px 4px #211723;border:2px solid #261c29;font-weight:600;line-height:1.4}
+#speaker{display:block;font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:#0d626c;margin-bottom:4px}
+#speech::after{content:"›";position:absolute;right:18px;top:50%;transform:translateY(-50%);font-size:26px}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#17141d}
+#talk{color:#ffcf93}
+#talk[aria-pressed=true]{color:#271a22}
+@media(max-width:680px){#title{display:none}button{padding:0 9px;font-size:14px}footer{padding:5px 6px}nav{gap:1px}}
+@media(max-width:355px){button{font-size:12px;padding:0 6px}}
+@media(max-height:430px){footer{padding:1px 6px}#speech{bottom:4%;padding:6px 34px 7px 12px;font-size:14px}}
+</style>
+<main>
+<canvas id="art" tabindex="0" aria-label="Discusión entre el mafioso y la policía en una avenida al atardecer"></canvas>
+<div id="loading" role="status">Preparando el escenario…</div>
+<button id="exit" aria-label="Volver al menú" hidden>←</button>
+<nav id="actions" aria-label="Cámara">
+<button id="out" aria-label="Alejar">−</button>
+<button id="reset" aria-label="Restablecer vista">↺</button>
+<button id="in" aria-label="Acercar">+</button>
+</nav>
+<button id="speech" hidden aria-live="polite"><span id="speaker"></span><span id="line"></span></button>
+</main>
+<footer>
+<span id="title">Hora punta</span>
+<nav id="pages" aria-label="Láminas">
+<button aria-pressed="true">Escena</button><button aria-pressed="false">Ficha</button>
+<button aria-pressed="false">Mafioso</button><button aria-pressed="false">Policía</button>
+</nav>
+<button id="talk" aria-pressed="false">Diálogo</button>
+</footer>
+<script src="escena.js"></script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const canvas = $('art'), ctx = canvas.getContext('2d',{alpha:false})
+const assets = ['avenida.png','duelo.png','modelos.png']
+const lines = [
+    ['Policía','¡Te dije que no pisaras esta calle!'],
+    ['Mafioso','Y te hice caso. Mira mis zapatos.'],
+    ['Policía','¿Qué quieres que mire?'],
+    ['Mafioso','Estoy en la acera.'],
+    ['Policía','Perfecto. Desde ahí puedes explicarme qué hace mi placa en tu bolsillo.']
+]
+let page = 0, zoom = 1, dx = 0, dy = 0, step = -1, pictures, pending = false
+function limits(v, span) { return Math.min(span, Math.max(-span, v)) }
+function draw() {
+    pending = false
+    if (!pictures) return
+    const [city,duo,sheet] = pictures
+    const w = canvas.width, h = canvas.height
+    const sw = page > 1 ? sheet.width / 2 : sheet.width
+    const fit = Math.min(w / sw, h / sheet.height)
+    const fw = page ? fit * sw : w, fh = page ? fit * sheet.height : h
+    const mx = Math.max(0,(zoom * fw - w)/2), my = Math.max(0,(zoom * fh - h)/2)
+    dx = limits(dx,mx)
+    dy = limits(dy,my)
+    ctx.fillStyle = page ? '#f4f2f1' : '#17141d'
+    ctx.fillRect(0,0,w,h)
+    ctx.save()
+    ctx.translate(w/2 + dx,h/2 + dy)
+    ctx.scale(zoom,zoom)
+    ctx.translate(-fw/2,-fh/2)
+    if (page) ctx.drawImage(sheet,page === 3 ? sw : 0,0,sw,sheet.height,0,0,fw,fh)
+    else paperScene(ctx,city,duo,w,h,dx / Math.max(1,mx))
+    ctx.restore()
+}
+function update() {
+    if (!pending) { pending = true; requestAnimationFrame(draw) }
+}
+function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    const ratio = Math.min(window.devicePixelRatio || 1, 2560/Math.max(1,w,h))
+    canvas.width = Math.max(1,Math.round(w*ratio))
+    canvas.height = Math.max(1,Math.round(h*ratio))
+    reset()
+}
+function reset() { dx=dy=0;zoom=1;update() }
+function magnify(factor, x=0, y=0) {
+    const next = Math.min(6,Math.max(1,zoom*factor))
+    dx = x+(dx-x)*next/zoom
+    dy = y+(dy-y)*next/zoom
+    zoom = next
+    update()
+}
+function speak(i) {
+    step = i >= lines.length ? -1 : i
+    $('speech').hidden = step < 0
+    $('talk').setAttribute('aria-pressed',String(step >= 0))
+    if (step < 0) return
+    $('speaker').textContent = lines[step][0]
+    $('speaker').style.color = step % 2 ? '#802442' : '#0d626c'
+    $('line').textContent = lines[step][1]
+}
+function show(i) {
+    page = i
+    canvas.parentElement.classList.toggle("sheet",i !== 0)
+    speak(-1)
+    Array.from($('pages').children).forEach((button,n) => button.setAttribute('aria-pressed',String(n===page)))
+    canvas.setAttribute('aria-label',['La policía discute con el mafioso','Modelos de los dos protagonistas','Vistas y detalles del mafioso','Vistas y detalles de la policía'][i])
+    resize()
+}
+Array.from($('pages').children).forEach((button,i) => button.onclick=()=>show(i))
+$('talk').onclick=()=>{ if(page)show(0);speak(step<0?0:-1) }
+$('speech').onclick=()=>speak(step+1)
+$('in').onclick=()=>magnify(1.4)
+$('out').onclick=()=>magnify(1/1.4)
+$('reset').onclick=reset
+if (location.hostname==='papel.invalid') {
+    $('exit').hidden=false
+    $('exit').onclick=()=>location.assign('/salir')
+}
+const fingers = new Map()
+function relative(e) {
+    const b = canvas.getBoundingClientRect()
+    return [(e.clientX-b.left-b.width/2)*canvas.width/b.width,
+            (e.clientY-b.top-b.height/2)*canvas.height/b.height]
+}
+canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId,relative(e))
+}
+canvas.onpointermove=e=>{
+    const old = fingers.get(e.pointerId)
+    if(!old)return
+    const next = relative(e)
+    fingers.set(e.pointerId,next)
+    if (fingers.size>2)return
+    if (fingers.size===2) {
+        const anchor=Array.from(fingers.values()).find(p=>p!==next)
+        const span=p=>Math.max(2,Math.hypot(p[0]-anchor[0],p[1]-anchor[1]))
+        magnify(span(next)/span(old),...anchor)
+    } else {
+        dx+=next[0]-old[0]
+        dy+=next[1]-old[1]
+        update()
+    }
+}
+canvas.onpointercancel=canvas.onpointerup=canvas.onlostpointercapture=e=>fingers.delete(e.pointerId)
+canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-.0015*e.deltaY),...relative(e))}
+canvas.ondblclick=e=>zoom>1?reset():magnify(2.4,...relative(e))
+canvas.onkeydown=e=>{
+    const moves={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}
+    if(e.key in moves){
+        e.preventDefault()
+        dx+=moves[e.key][0]*canvas.width*.1
+        dy+=moves[e.key][1]*canvas.height*.1
+        update()
+    } else if(e.key==='+'||e.key==='=')magnify(1.4)
+    else if(e.key==='-')magnify(.714)
+    else if(e.key==='0')reset()
+    else if(e.key==='Enter' && !page)speak(step+1)
+}
+window.onresize=resize
+if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas)
+Promise.all(assets.map(src=>new Promise((resolve,reject)=>{
+    const img = new Image()
+    img.onload=()=>resolve(img)
+    img.onerror=reject
+    img.src=src
+}))).then(images=>{ pictures=images;resize();$('loading').hidden=true })
+.catch(()=>{ $('loading').textContent='No se pudieron cargar las láminas.' })
+</script>
+</html>
