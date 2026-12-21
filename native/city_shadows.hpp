@@ -7,11 +7,14 @@ namespace city {
 inline std::vector<uint8_t> visibility(const Mesh& mesh){
     constexpr int N=2048;
     std::vector<uint8_t> result(N*N*4);
+    for(int channel:{0,2}){
     auto project=[&](size_t i){
         auto p=mesh.vertices[mesh.indices[i]].pos;
+        if(channel)return P{1023.5f+2*p.x,p.y,1023.5f+2*p.z};
         return P{1023.5f+2*(p.x+p.y*(.53f/.73f)),p.y,1023.5f+2*(p.z-p.y*(.43f/.73f))};
     };
     for(size_t i=0;i<mesh.indices.size();i+=3){
+        if(mesh.vertices[mesh.indices[i]].group)continue;
         P a=project(i),b=project(i+1),c=project(i+2);
         int x0=std::max(0,int(std::ceil(std::min({a.x,b.x,c.x}))));
         int z0=std::max(0,int(std::ceil(std::min({a.z,b.z,c.z}))));
@@ -25,9 +28,10 @@ inline std::vector<uint8_t> visibility(const Mesh& mesh){
             float s=((z-a.z)*u.x-(x-a.x)*u.z)/det;
             if(r<-.00001f||s<-.00001f||r+s>1.00001f)continue;
             int h=std::clamp(int((128+a.y+u.y*r+v.y*s)*64),0,65535);
-            uint8_t* d=result.data()+(z*N+x)*4;
+            uint8_t* d=result.data()+(z*N+x)*4+channel;
             if(h>256*d[0]+d[1]){d[0]=uint8_t(h>>8);d[1]=uint8_t(h);}
         }
+    }
     }
     return result;
 }

@@ -288,6 +288,70 @@ void cycles(World& w){
     std::cout<<"Local day, pause, recovery, city night, Earth horizon, 19 GPU poles and tracking one lunation OK\n";
 }
 
+void living(World& w){
+    auto tick=[&](double dt=0.){return w.step(dt,360,640,2);};
+    auto go=[&](int id){w.gesture(30,id);return tick();};
+    auto shift=[](const Frame& f,int i){auto* p=f.shifts[i];return Vec3{p[0],p[1],p[2]};};
+    auto landing=go(5);
+    for(int id:{-7,-8,-9,-10}){
+        auto view=go(id);
+        assert(view.cityMesh==landing.cityMesh&&view.focus[3]==1);
+    }
+    auto first=go(-12);
+    assert(first.transit[1]>1.e7);
+    w.gesture(3,7.);
+    for(int i=0;i<90;i++){
+        auto next=tick(.1);
+        assert(next.transit[1]<=first.transit[1]+.20);
+        assert(next.cityMesh==landing.cityMesh);
+        first=next;
+    }
+    assert(first.transit[1]>.7&&first.transit[1]<3.);
+    go(0); // The optical axis is now over São Paulo, no destination argument.
+    w.gesture(3,12.);
+    for(int i=0;i<25;i++)first=tick(.1);
+    assert(first.cityMesh&&first.cityMesh->key==5&&first.eye[1]<4.);
+    w.gesture(32,1);
+    for(int i=0;i<25;i++)first=tick(.1);
+    assert(first.storm[0]>.72&&first.storm[1]==0.);
+    w.gesture(32,2);
+    int moved=0;
+    for(int i=0;i<80;i++){
+        first=tick(.1);
+        for(int j=64;j<128;++j)assert(std::isfinite(length(shift(first,j))));
+    }
+    for(int i=64;i<128;i++)if(length(shift(first,i))>.5)moved++;
+    assert(moved>=30);
+    w.gesture(9);
+    auto held=tick(.1);
+    assert(length(shift(first,80)-shift(held,80))<1e-6);
+    assert(held.screen[2]==first.screen[2]&&held.transit[3]==first.transit[3]);
+    w.gesture(9);w.gesture(32,0);w.gesture(32,4);
+    auto blackout=tick();
+    assert(blackout.eventData[0]==0.);
+    for(auto& r:blackout.energy)for(float x:r)assert(x==0);
+    go(0);
+    for(int i=0;i<250;++i)tick(.1);
+    auto restored=go(5);
+    for(auto& r:restored.energy)for(float x:r)assert(x>.95);
+    assert(restored.transit[3]!=blackout.transit[3]);
+    for(int id:{300689,305746}){
+        auto airport=go(id);
+        assert(airport.cityMesh->key==id&&airport.cityMesh->runwayLength>0);
+        go(-13);
+        for(int i=0;i<140;i++)first=tick(.1);
+        assert(shift(first,1).y>5);
+    }
+    city::Walls walls;
+    city::Mesh m;
+    m.box({-2,0,-2},{2,3,-1},0,city::Brick);walls.build(m);
+    assert(relative(length(walls.sweep(m,{0,1.8,0},{0,0,-5})),.79));
+    assert(relative(length(walls.sweep(m,{3,1.8,0},{0,0,-5})),5.));
+    go(0);
+    std::cout<<"Landing, automatic geolocation, wall sweep, rain, "<<moved
+             <<" moving parts, freeze, outage and recovery away from the city, two departures OK\n";
+}
+
 void cityDestinations(World& w){
     auto tick=[&](double dt=0.){return w.step(dt,640,360);};
     auto go=[&](int key){
@@ -362,12 +426,12 @@ void cityDestinations(World& w){
     leave();
     select(-6,tokyoLat,tokyoLon);
     leave();
-    for(int key:{-7,7293,100000,999999})assert(!go(key).cityMesh);
+    for(int key:{-15,7293,100000,999999})assert(!go(key).cityMesh);
     select(7292,25.233303,-11.583309);
     auto city=select(5,-23.556734,-46.626966);
     auto mesh=city.cityMesh;
     const double epoch=w.epoch();
-    for(int key:{-7,7293,100000,999999})assert(go(key).cityMesh==mesh);
+    for(int key:{-15,7293,100000,999999})assert(go(key).cityMesh==mesh);
 
     auto low=go(-5);
     local(low,5);
@@ -680,4 +744,5 @@ int main(){
     localSkies(w);
     cycles(w);
     cityDestinations(w);
+    living(w);
 }

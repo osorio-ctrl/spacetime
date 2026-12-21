@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**De la órbita a la calle · 0.1.23** · [Vídeo de 34,5 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/urbano/viaje.mp4) · [Guía, capturas Android y pruebas](docs/ciudad-viva.md)
+
+En **☰ → Ciudades → Modelos urbanos** busca São Paulo. Elige **Empezar en órbita** y separa los dedos para bajar, o prueba **Descenso automático**. Explora la plaza, la galería y una casa por dentro. Desde la avenida, activa la lluvia o un tornado. En **Aeropuertos** busca `LEMD` para visitar una pista de Barajas.
+
+| Plaza | Galería | Vivienda | Canal | Pista | Tormenta |
+| --- | --- | --- | --- | --- | --- |
+| ![Iglesia](docs/capturas/urbano/plaza.png) | ![Escultura](docs/capturas/urbano/galeria.png) | ![Sala](docs/capturas/urbano/casa.png) | ![Lanchas](docs/capturas/urbano/canal.png) | ![Despegue](docs/capturas/urbano/pista.png) | ![Viento](docs/capturas/urbano/tornado.png) |
+
+Fotogramas de Vulkan en Linux. Se usan coordenadas de localidades y datos de [16.355 pistas](docs/aeropuertos.md). Los barrios de estas vistas son interpretaciones procedurales. Las [rutinas de los habitantes invisibles](docs/vida.md) influyen en el tráfico y la demanda eléctrica durante la sesión.
+
 **Día y noche · 0.1.22** · [Vídeo de 31,5 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/ciclos/viaje.mp4) · [Cómo explorar y pruebas](docs/ciclos.md) · [Períodos y fuentes](docs/rotacion-datos.md)
 
 Abre **☰ → Cielos → Atardecer y noche** para probar los cinco cielos nuevos. En **Sistema Solar → Luna desde la Tierra**, observa cómo cambia la iluminación de la misma cara a lo largo del mes. Elige **Controles → Día y noche** para recorrer un día solar medio del cuerpo seleccionado en un minuto de simulación.

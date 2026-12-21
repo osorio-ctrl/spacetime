@@ -7,9 +7,12 @@ layout(location=0) in vec3 p;
 layout(location=1) in vec3 tint;
 layout(location=2) in vec2 uv;
 layout(location=3) flat in uint mat;
+layout(location=4) flat in uint groupId;
 layout(location=0) out vec4 radiant;
 layout(binding=15) uniform sampler2D photo;
 #include "city_shadow.glsl"
+layout(binding=4) uniform sampler2D eveningGlobe;
+#include "arrival.glsl"
 
 // All dimensions in metres. Derivatives are evaluated once on entry, before
 // branching on material or distance. Use the same thresholds for both edges
@@ -48,6 +51,57 @@ vec3 mirrorSky(vec3 r,vec3 sun,float day){
     return mix(vec3(.035,.041,.05),sky,smoothstep(-.19,.1,r.y))*(.025+.975*day);
 }
 
+// Trace the reflected sightline through the vertical height field of the
+// current neighbourhood. It resolves building silhouettes outside the
+// camera frustum. Wall colour and window interiors are a lighting proxy.
+vec3 waterView(vec3 dir,vec3 sun,float day,float wet,float foot){
+    vec3 sky=mirrorSky(dir,sun,day);
+    if(!poweredCity())return sky;
+    float cloud=.46+cloudlet(dir.xz*4.7-f.sky.w*.003);
+    sky=mix(sky,vec3(.27,.306,.35)*(.71+.41*cloud)*(.045+.955*day),wet*.81);
+    if(dir.y>.94||foot>2.7)return sky;
+    float d=.86;
+    vec3 q=p;
+    int steps=5+int(f.state.w)*2;
+    for(int i=0;i<steps;i++){
+        float stepM=.97+d*.62;
+        d+=stepM;
+        q=p+dir*d;
+        float h=roofAt(q.xz);
+        if(q.y+.52>h)continue;
+        // Refine the first hit for a sharper, more stable reflected edge.
+        for(int k=0;k<2;k++){
+            stepM*=.5;
+            vec3 test=q-dir*stepM;
+            if(roofAt(test.xz)>test.y+.52)q=test;
+        }
+        float along=abs(dir.x)>abs(dir.z)?q.z:q.x;
+        vec2 block=vec2(along*.4,q.y/3.2);
+        float lit=step(.62,dice(floor(block),.42).y);
+        float frame=panel(fract(block)-.5,vec2(.31,.28),vec2(.062+foot*.34));
+        vec3 room=vec3(1.,.613,.265)*frame*lit*districtPower(q.xz);
+        vec3 wall=vec3(.119,.105,.099)*(.52+.35*cloud);
+        wall*=1.-.44*frame;
+        vec3 surface=wall*(.085+day)+room*(1.03-.98*day);
+        return mix(surface,sky,.085+.66*smoothstep(48.,156.,d));
+    }
+    return sky;
+}
+
+// The expanding ring vanishes before the next droplet in the cell. Its
+// radial slope distorts specular and environment reflections together.
+vec2 rainRipple(float foot){
+    if(foot>.089)return vec2(0.);
+    vec2 grid=p.xz*1.41;
+    vec4 random=dice(floor(grid),.267);
+    float age=fract(f.sky.w*(1.3+.38*random.x)+random.y);
+    vec2 q=fract(grid)-.5+(random.zw-.5)*.38;
+    float d=length(q);
+    float ring=d-age*.32;
+    float slope=sin(97.*ring)*exp(-185.*ring*ring)*(1.-age);
+    return q/max(.001,d)*slope*(1.-smoothstep(.011,.078,foot));
+}
+
 // Staggered masonry, with thin courses fading into their mean coverage.
 float blocks(vec2 st,vec2 size,vec2 dp,float joint,float stagger,float seed){
     vec2 q=st/size;
@@ -58,7 +112,7 @@ float blocks(vec2 st,vec2 size,vec2 dp,float joint,float stagger,float seed){
     float brick=dice(floor(q),seed).x-.5;
     return (1.-mortar*.41)*(1.+brick*finite*.27);
 }
-void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec3 sun,float day,float seed){
+void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec3 sun,float day,float seed,float power){
     const vec2 bay=vec2(2.50,3.20);
     vec2 cell=floor(uv/bay);
     vec2 q=uv-cell*bay;
@@ -152,7 +206,7 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
             float light=stripe(rear.y-.96,.035,dp.y)*stripe(rear.x,.83,dp.x);
             float display=dice(floor(rear*vec2(4.,2.35)),variation.w).x;
             room+=opening*vec3(.19,.127,.064)*(.29+.44*display-.25*shelf);
-            emit+=glow*pane*detail*opening*(.76*light+.026*display);
+            emit+=power*glow*pane*detail*opening*(.76*light+.026*display);
         }
     }
     room=mix(vec3(.047,.063,.077),room,detail);
@@ -160,8 +214,8 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
     float drape=1.-.50*cover;
     float shade=1.-.48*smoothstep(.67,1.12,local.y)*detail;
     emit+=pane*(gleam*mix(.22,reflectance*(1.-.57*cover),detail)
-       +glow*(mix(.17,lit,detail)*.015+strength*shade*(shop?1.52:1.04))*drape);
-    emit+=glow*strength*.021*frame*detail;
+       +glow*(mix(.17,lit,detail)*.015+strength*shade*(shop?1.52:1.04))*drape*power);
+    emit+=glow*strength*.021*frame*detail*power;
 }
 
 // Match Block::lamp in street.hpp. The two lamps on each side of the
@@ -186,7 +240,10 @@ vec3 lampRow(vec2 xz,vec2 reflected,float offset,float avenueIndex,
         float pool=beam*beam*(1.-smoothstep(148.,343.,d2));
         vec2 highlight=delta-aim;
         float glint=exp(-dot(highlight,highlight)/(blur+.65*foot*foot));
-        total+=pool*(.77+normalY*.21)+glint*.29*beam;
+        vec2 lamp=xz+delta;
+        float energy=districtPower(offset==0.?lamp:lamp.yx);
+        float streak=exp(-dot(highlight,highlight)/(.58+.18*blur+foot*foot));
+        total+=energy*(pool*(.77+normalY*.21)+glint*.29*beam+streak*f.storm.x*2.4);
     }
     float led=.5+.5*sin(dot(center,vec2(.0163,.0481)));
     return total*mix(vec3(1.,.52,.175),vec3(1.,.82,.59),led);
@@ -210,9 +267,9 @@ vec3 groundLights(vec3 reflection,vec3 base,vec3 n,float foot,float night){
     if(pavement){
         float patches=.5+cloudlet(p.xz*.059);
         vec3 spill=mix(vec3(.28,.54,.95),vec3(1.,.52,.23),patches);
-        illumination+=base*spill*(.052+.066*patches);
+        illumination+=districtPower(p.xz)*base*spill*(.052+.066*patches);
         // Retroreflective road paint under low ambient and vehicle light.
-        if(painted)illumination+=base*vec3(.12,.125,.13);
+        if(painted)illumination+=base*vec3(.12,.125,.13)*districtPower(p.xz);
     }
     return illumination*night;
 }
@@ -237,9 +294,9 @@ void asphalt(inout vec3 base,inout vec3 emit,vec3 reflected,vec3 sun,float day,f
             float rim=1.-smoothstep(.012,.081+w,abs(d-.96));
             float hole=1.-smoothstep(.81-w,.96+w,d);
             base*=1.+lod*(.43*rim-.61*hole);
-            if(pick.y>.55){
+            if(pick.y>.55&&f.storm.x>.01){
                 float pool=1.-smoothstep(.47-w,.58+w,d);
-                emit+=mirrorSky(reflected,sun,day)*(.105*pool*lod);
+                emit+=mirrorSky(reflected,sun,day)*(.105*pool*lod*f.storm.x);
             }
         }
     }
@@ -303,9 +360,12 @@ void main(){
         return;
     }
     vec3 base=pow(clamp(tint,0.,1.),vec3(2.2));
+    float power=groupId>0u&&groupId<64u?1.:districtPower(p.xz);
+    if(groupId>=64u&&abs(f.shifts[groupId].w)>.001)power=0.;
+    float wet=poweredCity()&&f.transit.x==0.?sat(f.storm.x):0.;
     vec3 emit=vec3(0.);
     vec3 reflection=reflect(ray,n);
-    float visibility=cityShadow(p,n);
+    float visibility=cityShadow(p,n)*(1.-.73*wet);
     float ao=1.;
     float spec=.018;
     float gloss=22.;
@@ -321,7 +381,7 @@ void main(){
         base*=1.+(wall?.24:.74)*grit.w;
     }
     if(wall){
-        facade(base,emit,dp,reflection,n,sun,day,seed);
+        facade(base,emit,dp,reflection,n,sun,day,seed,power);
         ao*=.63+.37*smoothstep(-.1,2.1,uv.y);
     }else if(mat==4u){
         float seams=periodic(uv.x,.66,.017,dp.x);
@@ -367,9 +427,11 @@ void main(){
     }else if(mat==13u){
         vec3 wave=vec3(p.x,.47*f.sky.w,p.z);
         vec3 ripples=microBands(wave,foot,.27,4.,vec3(.0)).xyz;
-        n=normalize(n+.143*vec3(ripples.x,0.,ripples.z));
+        vec2 wind=ripples.xz*(.143+.21*f.transit.z)+rainRipple(foot)*wet*.082;
+        n=normalize(n+vec3(wind.x,0.,wind.y));
         float fresnel=.034+.82*pow(1.-sat(-dot(n,ray)),4.);
-        emit+=mirrorSky(reflect(ray,n),sun,day)*fresnel;
+        if(poweredCity())fresnel=.17+.71*pow(1.-sat(-dot(n,ray)),2.8);
+        emit+=waterView(reflect(ray,n),sun,day,wet,foot)*fresnel;
         base*=1.-fresnel;
         spec=.60;
         gloss=260.;
@@ -383,7 +445,24 @@ void main(){
         base*=1.+.22*cloudlet(uv*3.);
     }else if(mat==17u){
         float light=1.-smoothstep(-.061,.117,sun.y);
-        emit+=base*(1.3+light*(tint.g>.85&&tint.r>.85?9.7:3.8));
+        emit+=power*base*(1.3+light*(tint.g>.85&&tint.r>.85?9.7:3.8));
+        base*=mix(.023,1.,power);
+    }
+    if(wet>.001&&groupId==0u&&(mat==5u||mat==6u||mat==10u)&&n.y>.72){
+        float field=cloudlet(p.xz*.55)+.24*cloudlet(p.xz*2.03)+.11*cloudlet(p.xz*9.);
+        float pond=wet*smoothstep(.34-.51*wet,.425-.51*wet,field);
+        if(mat==6u)pond*=.42;
+        base*=1.-.36*wet-.28*pond;
+        if(pond>.018){
+            vec2 slope=rainRipple(foot)*.104;
+            vec3 mirrorNormal=normalize(mix(n,vec3(0.,1.,0.),.91)+vec3(slope.x,0.,slope.y));
+            reflection=reflect(ray,mirrorNormal);
+            float sheen=.072+.73*pow(1.-sat(-dot(ray,mirrorNormal)),3.);
+            emit+=pond*sheen*waterView(reflection,sun,day,wet,foot);
+            n=normalize(mix(n,mirrorNormal,pond));
+            gloss=mix(gloss,347.,pond);
+            spec+=.38*pond;
+        }
     }
     float night=1.-smoothstep(-.083,.147,sun.y);
     if(night>.001 && !wall && mat!=17u && mat!=13u && mat!=4u)
@@ -401,5 +480,13 @@ void main(){
     if(f.geo.w<0.)lunar*=vec3(2.05,2.14,2.76); // Dark forests receive stronger sky fill.
     float solar=smoothstep(-.04,.143,sun.y);
     vec3 color=base*mix(lunar,fill,day)+(base+specular)*sunlight*direct*solar+emit;
-    radiant=vec4(max(vec3(0.),atmosphere(color,ray,distanceM,sun,day)),.0);
+    color=atmosphere(color,ray,distanceM,sun,day);
+    color=cityWeather(color,ray,distanceM);
+    if(f.transit.y>700.){
+        float outside=smoothstep(570.,2100.,length(p.xz));
+        float altitude=smoothstep(1150.,6900.,f.transit.y);
+        float alpha=mix(altitude,1.,outside*smoothstep(700.,1100.,f.transit.y));
+        if(alpha>0.)color=mix(color,descentSurface(f.eye.xyz,ray,sun,color),alpha);
+    }
+    radiant=vec4(max(vec3(0.),color),.0);
 }

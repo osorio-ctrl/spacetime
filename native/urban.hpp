@@ -327,10 +327,24 @@ inline void Builder::building(Lot lot,float w,float d,int level,float business,i
     }
 }
 
+} // namespace urban
+} // namespace city
+#include "civic_arch.hpp"
+namespace city {
+namespace urban {
 inline void Builder::block(int i,int j){
     float x=90.f*i+45,z=90.f*j+90;
     float radial=std::hypot(x,z);
     int level=radial<72?3:radial<188?2:radial<325?1:0;
+    if((i==-1&&j==-1)||(j==0&&(i==-1||i==0))){
+        plaza(x,z,i,j,true,false);
+        // Separate random stream keeps changes in the interior from
+        // affecting footprints throughout the other districts.
+        Builder local{m,Dice{rng()},style,density,coreX,coreZ};
+        Civic precinct{local,m,{x,m.ground(x,z)+.54f,z}};
+        precinct.build();
+        return;
+    }
     bool works=i==0&&j==-1;
     bool park=(i==-1&&j==-2)||(radial>110&&rng.unit()<.068f);
     plaza(x,z,i,j,park,works);
@@ -472,7 +486,7 @@ inline void town(Mesh& m,double latitude,double longitude,int population,std::ui
     float size=std::clamp((std::log10(float(std::max(1,population)))-3.25f)/3.55f,.0f,1.f);
     urban::Builder builder{m,d,urban::vernacular(latitude,longitude),size,d.between(-80,80),d.between(-226,-101)};
     builder.streets();
-    for(int i=-5;i<5;++i)for(int j=-5;j<4;++j)builder.block(i,j);
+    for(int i=-5;i<5;++i)for(int j=-5;j<4;++j)if(i!=2)builder.block(i,j);
     builder.outskirts();
 }
 } // namespace city

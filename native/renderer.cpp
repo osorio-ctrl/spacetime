@@ -94,6 +94,7 @@ struct Renderer::Impl {
     VkPipeline buildings{};
     std::weak_ptr<int> loadedCity;
     void setCity(const city::Mesh* m);
+    void bindCityImages();
     void sendPixels(Target&,VkExtent2D,VkFormat,uint32_t,const std::vector<uint8_t>&);
     Target globe, relief, environment, daily, meteorology, sites;
     uint32_t mipCount{};
@@ -515,7 +516,7 @@ void Renderer::Impl::setCity(const city::Mesh* m){
     }
     release(photo);release(sunlight);
     loadedCity.reset();
-    if(!m)return;
+    if(!m){bindCityImages();return;}
     constexpr auto write=VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
     allocate(geometry,m->vertices.size()*sizeof(city::Vertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,write);
     allocate(elements,m->indices.size()*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,write);
@@ -527,6 +528,13 @@ void Renderer::Impl::setCity(const city::Mesh* m){
         uint32_t n=uint32_t(std::sqrt(m->texture.size()/4));
         sendPixels(photo,{n,n},VK_FORMAT_R8G8B8A8_UNORM,1+uint32_t(std::log2(n)),m->texture);
     }
+    bindCityImages();
+    loadedCity=m->identity;
+}
+
+// The sky pipeline statically references the city shadow sampler even on
+// other planets. Keep a valid 2D fallback before the first visit and on exit.
+void Renderer::Impl::bindCityImages(){
     for(auto& flight:flights)for(int slot:{14,15}){
         auto view=(slot==14?sunlight:photo).view;
         VkDescriptorImageInfo img{sampler,view?view:sites.view,sampledLayout};
@@ -536,7 +544,6 @@ void Renderer::Impl::setCity(const city::Mesh* m){
         d.pImageInfo=&img;
         vkUpdateDescriptorSets(device,1,&d,0,nullptr);
     }
-    loadedCity=m->identity;
 }
 
 void Renderer::Impl::upload(Reader& reader) {
@@ -751,13 +758,13 @@ void Renderer::Impl::pipelines(Reader& reader) {
         VkPipelineDepthStencilStateCreateInfo test{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
         VkVertexInputBindingDescription stream{0,sizeof(city::Vertex),VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription fields[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
-            {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20}};
+            {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20},{3,0,VK_FORMAT_R32_UINT,24}};
         if(&pipeline==&buildings){
             test.depthTestEnable=test.depthWriteEnable=VK_TRUE;
             test.depthCompareOp=VK_COMPARE_OP_GREATER;
             vertex.vertexBindingDescriptionCount=1;
             vertex.pVertexBindingDescriptions=&stream;
-            vertex.vertexAttributeDescriptionCount=3;
+            vertex.vertexAttributeDescriptionCount=4;
             vertex.pVertexAttributeDescriptions=fields;
         }
         ci.pDepthStencilState=&test;
@@ -832,6 +839,7 @@ void Renderer::Impl::init(ANativeWindow* window, Reader& reader, uint32_t w, uin
     writeStatic(gridIndices,indices,sizeof(indices),VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_INDEX_READ_BIT);
     upload(reader);
     setupDescriptors();
+    bindCityImages();
     pipelines(reader);
 }
 
@@ -932,7 +940,7 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
     begin(hdrPass,hdr.fb,internal);
     vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,frame.sky[0]>0?skies:frame.water?landscape:scene);
     vkCmdDraw(cmd,3,1,0,0);
-    if(frame.cityMesh){
+    if(frame.cityMesh && frame.transit[1]<7000.f){
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,buildings);
         VkDeviceSize offset=0;
         vkCmdBindVertexBuffers(cmd,0,1,&geometry.handle,&offset);

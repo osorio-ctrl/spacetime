@@ -272,6 +272,31 @@ int main(int argc,char** argv) try {
         pixels();
     }
     std::cout<<"14 districts, 42 poses, switching resolution and returning to baseline memory OK\n";
+    viewName="Urban details";
+    world.gesture(30,5);
+    std::vector<Image> places;
+    for(int key:{-7,-8,-9,-10,-1}){
+        world.gesture(30,key);
+        render(2,1);render(2,1);
+        checkDistinct(places,pixels(),"City "+std::to_string(key));
+    }
+    for(int mode:{1,2,3,4}){
+        world.gesture(32,mode);
+        for(int i=0;i<20;++i)world.step(.1,width,height);
+        render(2,1);render(2,1);pixels();
+    }
+    for(int key:{300689,305746}){
+        world.gesture(30,key);
+        render(2,1);render(2,1);
+        checkDistinct(places,pixels(),"Runway "+std::to_string(key));
+    }
+    world.gesture(30,0);
+    render(2,1);
+    if(gpu.allocatedBytes()!=baseline)throw std::runtime_error("Runway memory retained");
+    std::cout<<"Five local views, weather, outage and two airfields rendered, buffers released\n";
+    world.gesture(29,6,4);
+    render(2,1);render(2,1);pixels();
+    std::cout<<"Sky after unloading the last runway rendered\n";
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";
     return 0;
 } catch (const std::exception& e) {

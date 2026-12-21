@@ -40,7 +40,7 @@ private val secondary = Color.rgb(160, 184, 205)
 private val cyan = Color.rgb(131, 225, 218)
 private val gold = Color.rgb(248, 205, 142)
 
-private enum class Mark { SUN, GALAXY, SKIES, CITY, DRONE, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
+private enum class Mark { SUN, GALAXY, SKIES, CITY, DRONE, AIRPORT, ORBIT, PLANET, LAND, CAMERA, WEATHER, BACK, CLOSE, NEXT }
 
 /** Small stroked astronomical symbols, normalized to a 32-unit square. */
 private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context) {
@@ -114,6 +114,15 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
                     c.drawLine(x/2,0f,x,7f,pen)
                 }
             }
+            Mark.AIRPORT -> {
+                c.rotate(30f)
+                c.drawLine(0f,-13f,0f,10f,pen)
+                repeat(2) {
+                    c.drawLine(0f,-5f,12f,2f,pen)
+                    c.drawLine(0f,7f,4f,10f,pen)
+                    c.scale(-1f,1f)
+                }
+            }
             Mark.ORBIT -> {
                 c.rotate(-34f)
                 c.drawOval(-13f,-6f,13f,6f,pen)
@@ -167,7 +176,14 @@ private class Emblem(context: Context, val mark: Mark, tint: Int) : View(context
 private data class Destination(val tag: String, val label: String, val command: Int,
                                val x: Float = 0f, val y: Float = 0f)
 
-private data class Place(val line: Int, val name: String, val country: String, val key: String)
+private enum class PlaceSource(val file: String, val offset: Int, val prefix: String, val title: String, val hint: String) {
+    TOWNS("towns.bin",0,"city","Modelos urbanos","Buscar localidad o país"),
+    FLIGHTS("flights.tsv",100000,"flight","Vuelos de dron","Buscar vuelo o país"),
+    BLOCKS("blocks.tsv",200000,"block","Barrios cartografiados","Buscar barrio o ciudad"),
+    AIRFIELDS("airfields.tsv",300000,"airfield","Aeropuertos","Nombre, código, país o pista")
+}
+
+private data class Place(val line: Int, val name: String, val detail: String, val key: String)
 
 // Cache only immutable catalog entries, never a view or an Activity. Reading,
 // indexing and filtering run on one worker, separate from rendering and input.
@@ -178,18 +194,28 @@ private object Places {
     fun fold(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT),Normalizer.Form.NFD).replace(marks,"")
 
-    fun load(context: Context, flights: Boolean, blocks: Boolean): List<Place> {
-        val file = if (blocks) "blocks.tsv" else if (flights) "flights.tsv" else "towns.bin"
-        val col = if (flights || blocks) 0 else 3
-        return cache.getOrPut(file) {
-            context.assets.open(file).bufferedReader(Charsets.UTF_8).useLines { lines ->
+    fun load(context: Context, source: PlaceSource): List<Place> {
+        val col = if (source == PlaceSource.TOWNS) 3 else 0
+        val airport = source == PlaceSource.AIRFIELDS
+        return cache.getOrPut(source.file) {
+            val countries = mutableMapOf<String,String>()
+            val spanish = Locale("es")
+            context.assets.open(source.file).bufferedReader(Charsets.UTF_8).useLines { lines ->
                 lines.mapIndexedNotNull { index,line ->
-                    val fields = line.split('\t',limit=col+3)
-                    if (fields.size < col+2 || fields[col].isBlank()) null else {
-                        val name = fields[col].trim()
-                        val country = fields[col+1].trim()
-                        Place(index+1,name,country,fold("$name $country"))
-                    }
+                    val fields = line.split('\t',limit=if (airport) 11 else col+3)
+                    if (fields.size < col+2 || fields[col].isBlank()) return@mapIndexedNotNull null
+                    val name = fields[col].trim()
+                    val detail = if (airport) {
+                        if (fields.size < 10) return@mapIndexedNotNull null
+                        // Each row describes one runway. Indices stay tied to
+                        // the original file, including after a search.
+                        val country = countries.getOrPut(fields[8]) {
+                            Locale("",fields[8]).getDisplayCountry(spanish)
+                        }
+                        listOf(fields[1],fields[9],country,"Pista ${fields[7]}")
+                            .filter { it.isNotBlank() && it != "-" }.joinToString(" · ")
+                    } else fields[col+1].trim()
+                    Place(index+1,name,detail,fold("$name $detail"))
                 }.toList()
             }
         }
@@ -388,7 +414,7 @@ internal class SceneMenu(
         category(Mark.GALAXY,"atlas","Atlas","Estrellas, galaxias y exoplanetas",::atlas)
         category(Mark.SKIES,"skies","Cielos","Crepúsculos, nubes y lluvia",::skies)
         category(Mark.LAND,"land","Tierra dinámica","Océanos, atmósfera y relieve",::land)
-        category(Mark.CITY,"cities","Ciudades","Modelos urbanos y vuelos de dron",::cities)
+        category(Mark.CITY,"cities","Ciudades","Barrios, aeropuertos y vuelos de dron",::cities)
         category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
         category(Mark.ORBIT,"lab","Laboratorio","Formación, impactos y fusiones",::laboratory)
         category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
@@ -519,33 +545,53 @@ internal class SceneMenu(
         section("Espacio-tiempo")
         choices(Destination("grid","Mostrar u ocultar la cuadrícula",6))
     }
+    private fun cityNote(label: String) {
+        list.addView(text(label,13f,secondary).apply {
+            setPadding(dp(7),dp(4),dp(7),dp(8))
+        })
+    }
     private fun cities() {
         page("Ciudades")
         section("Elegir un destino")
-        category(Mark.CITY,"city-models","Modelos urbanos",
-            "Localidades reales con calles y edificios simulados.") { placeSelector(false) }
-        category(Mark.DRONE,"city-flights","Vuelos de dron",
-            "Relieve y color reconstruidos a partir de vuelos de dron.") { placeSelector(true) }
-        category(Mark.CITY,"city-blocks","Barrios cartografiados",
-            "Calles y edificios de mapas municipales con acabados simulados.") { placeSelector(false,true) }
+        category(Mark.CITY,"city-models",PlaceSource.TOWNS.title,
+            "Localidades reales con calles y edificios simulados.") { placeSelector(PlaceSource.TOWNS) }
+        category(Mark.AIRPORT,"city-airfields",PlaceSource.AIRFIELDS.title,
+            "Pistas reales con entorno simulado.") { placeSelector(PlaceSource.AIRFIELDS) }
+        category(Mark.DRONE,"city-flights",PlaceSource.FLIGHTS.title,
+            "Relieve y color reconstruidos a partir de vuelos de dron.") { placeSelector(PlaceSource.FLIGHTS) }
+        category(Mark.CITY,"city-blocks",PlaceSource.BLOCKS.title,
+            "Calles y edificios de mapas municipales con acabados simulados.") { placeSelector(PlaceSource.BLOCKS) }
+        choices(Destination("city-runway","Pista de despegue del aeropuerto actual",30,-13f))
         section("Explorar la ciudad actual")
         choices(Destination("city-street","A pie de calle",30,-1f),
             Destination("city-aerial","Vista aérea",30,-2f),
             Destination("city-close","Vista cercana",30,-5f),
             Destination("city-spin","Girar alrededor",30,-3f))
-        list.addView(text("En los vuelos sin suelo transitable, la vista de calle se acerca desde el aire.",13f,secondary).apply {
-            setPadding(dp(7),dp(4),dp(7),dp(8))
-        })
+        cityNote("En los vuelos sin suelo transitable, la vista de calle se acerca desde el aire.")
+        section("Lugares simulados")
+        choices(Destination("city-plaza","Plaza e iglesia",30,-7f),
+            Destination("city-gallery","Galería",30,-8f),
+            Destination("city-house","Interior de una casa",30,-9f),
+            Destination("city-bridge","Puente y canal",30,-10f))
+        section("Clima y electricidad")
+        choices(Destination("city-clear","Despejado",32,0f),
+            Destination("city-rain","Lluvia",32,1f),
+            Destination("city-tornado","Tornado",32,2f),
+            Destination("city-hurricane","Huracán",32,3f),
+            Destination("city-power","Corte y reparación de la red eléctrica",32,4f))
+        cityNote("La población, la red eléctrica y los fenómenos meteorológicos son simulados.")
+        section("Viajar al destino actual")
+        choices(Destination("city-approach","Empezar en órbita",30,-12f),
+            Destination("city-descent","Descenso automático",30,-14f))
+        cityNote("Desde la órbita, separa dos dedos para acercarte y entrar en la ciudad. En la vista aérea, júntalos para alejarte y salir.")
         section("Desde la Tierra")
         choices(Destination("city-nearest","Ciudad más cercana al centro de la vista",30,-4f),
             Destination("city-terrain","Terreno en el punto de la Tierra",30,-6f))
-        list.addView(text("El terreno se simula en el punto observado, incluso sobre el océano.",13f,secondary).apply {
-            setPadding(dp(7),dp(4),dp(7),dp(8))
-        })
+        cityNote("El terreno se simula en el punto observado, incluso sobre el océano.")
         choices(Destination("city-orbit","Volver a órbita",30))
     }
 
-    private fun placeSelector(flights: Boolean, blocks: Boolean = false) {
+    private fun placeSelector(source: PlaceSource) {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             // Keep the search field stationary as the result count shrinks.
@@ -554,7 +600,7 @@ internal class SceneMenu(
         }
         val query = EditText(context).apply {
             tag = "city-search"
-            hint = if (blocks) "Buscar barrio o ciudad" else if (flights) "Buscar vuelo o país" else "Buscar localidad o país"
+            hint = source.hint
             minimumHeight = dp(48)
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -590,9 +636,9 @@ internal class SceneMenu(
                     addView(text("",13f,secondary),MATCH,WRAP)
                 }
                 val item = getItem(position)
-                row.tag = (if (flights) "flight-" else "city-") + item.line
+                row.tag = "${source.prefix}-${item.line}"
                 (row.getChildAt(0) as TextView).text = item.name
-                (row.getChildAt(1) as TextView).text = item.country
+                (row.getChildAt(1) as TextView).text = item.detail
                 return row
             }
         }
@@ -603,7 +649,7 @@ internal class SceneMenu(
             dividerHeight = dp(1)
             setOnItemClickListener { _,_,_,id ->
                 if (!isEnabled || dismissed) return@setOnItemClickListener
-                val offset = if (blocks) 200000 else if (flights) 100000 else 0
+                val offset = source.offset
                 send(30,(id + offset).toFloat(),0f)
                 dismiss()
             }
@@ -611,7 +657,7 @@ internal class SceneMenu(
         body.addView(query,MATCH,WRAP)
         body.addView(status,MATCH,WRAP)
         body.addView(results,MATCH,MATCH)
-        page(if (blocks) "Barrios cartografiados" else if (flights) "Vuelos de dron" else "Modelos urbanos",selector=body)
+        page(source.title,selector=body)
 
         val app = context.applicationContext
         var revision = 0
@@ -621,7 +667,7 @@ internal class SceneMenu(
             Places.worker.execute {
                 val words = Places.fold(value).split(' ').filter(String::isNotBlank)
                 val matches = try {
-                    val all = Places.load(app,flights,blocks)
+                    val all = Places.load(app,source)
                     if (words.isEmpty()) all else all.filter { place -> words.all { it in place.key } }
                 } catch (_: IOException) { null }
                 activity.runOnUiThread {
@@ -631,9 +677,10 @@ internal class SceneMenu(
                     results.setSelection(0)
                     results.isEnabled = true
                     status.text = when {
-                        matches == null && flights -> "Este paquete no incluye vuelos de dron."
+                        matches == null && source == PlaceSource.FLIGHTS -> "Este paquete no incluye vuelos de dron."
                         matches == null -> "No se pudo abrir el catálogo local."
                         matches.isEmpty() -> "Sin resultados. Prueba con otro nombre."
+                        source == PlaceSource.AIRFIELDS -> if (matches.size == 1) "1 pista" else "${matches.size} pistas"
                         matches.size == 1 -> "1 destino"
                         else -> "${matches.size} destinos"
                     }

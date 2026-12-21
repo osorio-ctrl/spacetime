@@ -16,14 +16,18 @@ struct P {
 inline P perpendicular(P a,P b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 inline P unitP(P a){return a*(1.f/std::max(.00001f,std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z)));}
 enum Material : uint32_t {Solid=0, Facade=1, Glass=2, Brick=3, Roof=4, Asphalt=5, Tile=6, Grass=7, Soil=8, Leaf=9, Paint=10, Concrete=11, Metal=12, Water=13, Scan=14, Wood=15, Stone=16, Glow=17, Stucco=18, Photo=19};
-struct Vertex {P pos; float u,v; uint32_t style;};
-static_assert(sizeof(Vertex)==24);
+struct Vertex {P pos; float u,v; uint32_t style; uint32_t group=0;};
+static_assert(sizeof(Vertex)==28);
 struct Mesh {
     std::shared_ptr<int> identity=std::make_shared<int>(0);
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
     std::vector<uint8_t> texture,wall;
     std::function<float(float,float)> height;
+    float runwayHeading=0,runwayLength=0;
+    void motion(size_t firstVertex,unsigned group){
+        for(size_t n=firstVertex;n<vertices.size();++n)vertices[n].group=group;
+    }
     int key=0;
     float radius=380, target=0;
     float ground(float x,float z)const{return height?height(x,z):0.f;}

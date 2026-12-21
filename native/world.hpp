@@ -81,6 +81,12 @@ private:
     void openSky(int profile,int destination);
     Frame skyFrame(double dt,double sim,int width,int height,int quality);
     city::Gazetteer places;
+    city::Airfields airfields;
+    std::unordered_map<int,city::Community> visited;
+    double civicTime=0;
+    int landingSite(Vec3 direction);
+    void enterEarth(double zoom);
+    void changeWeather(int mode);
     city::View district;
     void openCity(int key);
     Frame cityFrame(double dt,int width,int height,int quality);

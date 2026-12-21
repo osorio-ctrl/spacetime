@@ -32,6 +32,7 @@ void put(float* dst,Vec3 v,double w=0) {
 void World::load(Catalog::Reader reader) {
     catalog.load(reader);
     places.load(reader);
+    airfields.load(reader);
     // Conservative distance at which the entire Gaia prefix fails the
     // shader flux test. Triangle inequality covers every viewing direction.
     gaiaLimit=0.;
@@ -371,17 +372,28 @@ void World::gesture(int kind,float x,float y){
         }
     }
     if(kind==30){openCity(int(x));return;}
+    if(kind==32){changeWeather(int(x));return;}
     if(district.mesh){
         auto& v=district;
         switch(kind){
-        case 1:v.turn-=x;v.pitch-=y;return;
+        case 1:
+            if(v.landing&&v.altitude>2000.){v.lateral-=x;return;}
+            v.turn-=x;v.pitch-=y;return;
         case 2:{
             Vec3 delta=Rotation::axis(Y,v.bearing).apply({-x,0.,y})*std::max(7.,v.distance*1.5);
             v.offset+=delta;
             return;
         }
         case 3:
-            if(v.orbit)v.desired=std::clamp(v.desired*std::exp(-double(x)),.4,3.*v.mesh->radius);
+            if(v.landing){
+                v.requested=std::clamp(v.requested*std::exp(-3.*double(x)),1.85,5.e7);
+            }else if(v.orbit){
+                v.desired=std::clamp(v.desired*std::exp(-double(x)),.4,5.e7);
+                if(v.desired>v.mesh->radius*2.5&&v.location.located){
+                    v.landing=true;v.altitude=v.distance;v.requested=v.desired;
+                    v.lateral=v.bearing;v.turn=v.pitch=v.bank=0.;
+                }
+            }
             else v.offset+=Rotation::axis(Y,v.bearing).apply(-Z)*(6.*x);
             return;
         case 4:v.bank-=x;return;
@@ -430,6 +442,10 @@ void World::gesture(int kind,float x,float y){
         if(locked>=0)release();
         pan+=orientation.apply({-x,y,0})*(distance*2*fov);break;
     case 3:
+        if(current==1&&locked==3&&!archive&&!region&&!event&&!horizon&&x>0&&
+           goal*std::exp(-double(x))<find(3)->radius*1.025){
+            enterEarth(x);break;
+        }
         if(skyStep==6)goal=std::clamp(goal*std::exp(4.2*double(x)),5.e4,1.4e10);
         else goal=std::clamp(goal*std::exp(-double(x)),1e-15,1.5e10);
         break;
@@ -654,6 +670,7 @@ Frame World::step(double dt,int width,int height,int quality){
     elapsed+=dt;
     night+=(nightTarget-night)*(-std::expm1(-dt*11.));
     double sim=paused?0.:dt*rate;
+    civicTime+=district.mesh?(district.paused?0.:dt*district.speed):sim;
     if(district.mesh)return cityFrame(dt,width,height,quality);
     if(sky.profile)return skyFrame(dt,sky.paused?0.:dt*sky.rate,width,height,quality);
     animation+=sim;
@@ -710,7 +727,7 @@ Frame World::step(double dt,int width,int height,int quality){
     if(event&&current==1&&locked==3){
         constexpr Vec3 locations[]={{},{.555761875,.325568154,.764940596},{.499314767,-.052335956,.864838546},
                                      {-.10780586,.579281172,.807967338},{.763762155,.61223108,-.204549445}};
-        orientation=Rotation::axis(X,-.4091)*Rotation::axis(Y,6.2831853*days/.99727+1.754+spin)*toward(locations[event]);
+        orientation=Rotation::axis(X,-.4091)*Rotation::axis(Y,rotation::angle(3,days)+spin)*toward(locations[event]);
     }
     // Offset the observer south of the vent, then incline the optical
     // axis independently of the radial orbit to see the plume in profile.
@@ -742,7 +759,7 @@ Frame World::step(double dt,int width,int height,int quality){
     if(region&&current==1&&locked==3){
         auto site=geography::sites[region];
         auto axis=geography::point(site.lat,site.lon);
-        orientation=Rotation::axis(X,-.4091)*Rotation::axis(Y,6.2831853*days/.99727+1.754)*toward(axis);
+        orientation=Rotation::axis(X,-.4091)*Rotation::axis(Y,rotation::angle(3,days))*toward(axis);
         if(region==10)orientation=orientation*Rotation::axis(Y,azimuth)*Rotation::axis(X,elevation);
         camera=orientation;
         if(region!=10)camera=camera*Rotation::axis(Z,azimuth+(region==12?.27:0.))*
@@ -796,7 +813,7 @@ Frame World::step(double dt,int width,int height,int quality){
     if(region||horizon){
         auto site=geography::sites[region];
         if(!region&&current==1&&locked==3){
-            Vec3 local=Rotation::axis(Y,-6.2831853*days/.99727-1.754-spin).apply(Rotation::axis(X,.4091).apply(back));
+            Vec3 local=Rotation::axis(Y,-rotation::angle(3,days)-spin).apply(Rotation::axis(X,.4091).apply(back));
             site.lat=asin(std::clamp(local.y,-1.,1.))/geography::radians;
             site.lon=atan2(-local.z,local.x)/geography::radians;
         }

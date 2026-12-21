@@ -33,6 +33,8 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 sky; // local sky profile, atmosphere class, seed and local seconds
     vec4 skySun; // solar direction in horizon basis and relative irradiance
     vec4 poles[32]; // north pole and signed sidereal days
+    vec4 storm,energy[4],transit;
+    vec4 shifts[128],centres[64]; // dynamic instances, xyz metres and rotation in radians
 } f;
 mat3 bodyFrame(uint id){
     vec3 north=f.poles[id].xyz;

@@ -7,6 +7,8 @@
 #include "sky_clouds.glsl"
 #include "evening_air.glsl"
 #include "evening_ground.glsl"
+#include "city_shadow.glsl"
+#include "arrival.glsl"
 layout(location=0) in vec2 screenUV;
 layout(location=0) out vec4 radiant;
 void main(){
@@ -25,7 +27,8 @@ void main(){
             backdrop*=.011+.989*smoothstep(-.18,.03,sun.y);
             if(rd.y>0.)backdrop=eveningAir(ro*.001,rd,sun,9,4,0.,f.sky.w,min(1,int(f.state.w)),vec3(0.,-1.,0.));
         }
-        radiant=vec4(backdrop,1.);
+        if(f.transit.y>230.)backdrop=descentSurface(ro,rd,sun,backdrop);
+        radiant=vec4(cityWeather(backdrop,rd,1400.),1.);
         return;
     }
     vec3 color=vec3(-1.);

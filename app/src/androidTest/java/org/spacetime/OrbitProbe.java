@@ -16,6 +16,8 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import java.io.FileOutputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 
 /** On-device smoke test. All synthetic input is local to this app's window. */
 public final class OrbitProbe extends Instrumentation {
@@ -24,11 +26,12 @@ public final class OrbitProbe extends Instrumentation {
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
     private boolean skies, quickSkies, evening;
-    private boolean city;
+    private boolean city, living;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         city = args != null && "yes".equals(args.getString("city"));
+        living = args != null && "yes".equals(args.getString("living"));
         evening = args != null && "yes".equals(args.getString("evening"));
         String skyMode = args == null ? null : args.getString("skies");
         quickSkies = "quick".equals(skyMode);
@@ -215,7 +218,7 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(nebulae || skies || city || evening ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(nebulae || skies || city || evening || living ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
@@ -253,19 +256,25 @@ public final class OrbitProbe extends Instrumentation {
     }
 
     private void selectPlace(boolean flight) throws Exception {
-        String menuTag = flight ? "menu-city-flights" : "menu-city-models";
+        if (flight) {
+            selectCatalog("menu-city-flights",null,"flight-1","flights","drone");
+        } else {
+            // Accent-free uppercase search must still return São Paulo, line 5.
+            selectCatalog("menu-city-models","SAO PAULO","city-5","city-search","city-aerial");
+        }
+    }
+
+    private void selectCatalog(String menuTag,String query,String tag,String searchShot,String viewShot)
+            throws Exception {
         revealDestination(menuTag);
         clickTag(menuTag);
-        if (!flight) {
-            // The accent-free uppercase query must find São Paulo, line 5
-            // in the packaged 0.1.21 catalog, without renumbering its ID.
+        if (query != null) {
             runOnMainSync(() -> {
                 EditText field = activity.getWindow().getDecorView().findViewWithTag("city-search");
-                if (field != null) field.setText("SAO PAULO");
+                if (field != null) field.setText(query);
             });
         }
-        String tag = flight ? "flight-1" : "city-5";
-        long deadline = SystemClock.uptimeMillis() + 90000;
+        long deadline = SystemClock.uptimeMillis() + 120000;
         boolean[] ready = {false};
         do {
             runOnMainSync(() -> {
@@ -273,13 +282,13 @@ public final class OrbitProbe extends Instrumentation {
                 if (rows == null || !rows.isEnabled() || rows.getChildCount()==0) return;
                 View first = rows.getChildAt(0);
                 ready[0] = tag.equals(first.getTag()) && first.isShown() && first.getHeight()>0
-                    && rows.getFirstVisiblePosition()==0 && (flight || rows.getCount()==1);
+                    && rows.getFirstVisiblePosition()==0 && (query==null || rows.getCount()==1);
             });
             if (ready[0]) break;
             SystemClock.sleep(200);
         } while (SystemClock.uptimeMillis() < deadline);
         if (!ready[0]) throw new IllegalStateException("Missing catalog result: " + tag);
-        save(flight ? "menu-flights" : "menu-city-search",1500);
+        if (searchShot!=null) save("menu-" + searchShot,1500);
         boolean[] selected = {false};
         runOnMainSync(() -> {
             ListView rows = activity.getWindow().getDecorView().findViewWithTag("city-results");
@@ -288,7 +297,31 @@ public final class OrbitProbe extends Instrumentation {
                 selected[0] = rows.performItemClick(first,0,rows.getItemIdAtPosition(0));
         });
         if (!selected[0]) throw new IllegalStateException("Could not select " + tag);
-        afterChoice(tag,flight ? "drone" : "city-aerial");
+        afterChoice(tag,viewShot);
+    }
+
+    private void livingSequence() throws Exception {
+        // Verify that a filtered runway keeps its original one-based asset ID.
+        int line=0;
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(
+                activity.getAssets().open("airfields.tsv"),"UTF-8"))) {
+            String row;
+            while ((row=input.readLine())!=null) {
+                ++line;
+                if (row.contains("\tLEMD\t") && row.contains("\t18R/36L\t")) break;
+            }
+            if (row==null) throw new IllegalStateException("Madrid runway 18R/36L not in airfields.tsv");
+        }
+        SystemClock.sleep(30000);
+        openCities();
+        selectCatalog("menu-city-airfields","LEMD 18R/36L","airfield-" + line,"airport-search","airport");
+        openCities();
+        selectCatalog("menu-city-models","SAO PAULO","city-5",null,"sao-paulo");
+        for (String target : new String[]{"plaza","bridge","house","street","rain","tornado"}) {
+            openCities();
+            revealDestination("city-" + target);
+            choose("city-" + target,target);
+        }
     }
 
     private String citySequence() throws Exception {
@@ -477,6 +510,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(living){
+                livingSequence();
+                report.putString("stream","Living sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(city){
                 report.putString("stream",citySequence());

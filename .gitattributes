@@ -10,3 +10,6 @@ gradlew.bat text eol=crlf
 # Raw planetary rasters. Never translate line endings.
 app/src/main/assets/*.height binary
 app/src/main/assets/*.map binary
+
+# A final tab preserves the 13th field if runway elevation is unknown.
+app/src/main/assets/airfields.tsv text eol=lf whitespace=-blank-at-eol
