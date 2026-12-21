@@ -68,6 +68,7 @@ Particle webTracer(uint id,vec3 u,vec3 w) {
     return Particle(vec4(x*extent,-1.-level),vec4(color,weight));
 }
 #else
+#include "stellar_volume.glsl"
 // Integrate along finite sight lines. Each segment finds the closest point
 // in sheet coordinates, reducing aliasing even when a filament is subpixel.
 vec3 webLight(vec3 d,float level,float pixel) {
@@ -133,6 +134,15 @@ vec3 localGroup(vec3 d,float pixel,float pc) {
     vec3 glow=projectedGalaxy(d,centre,14600.,pixel)*smoothstep(6.e4,2.4e5,pc);
     if(pc<1.8e5) {
         const vec3 pole=vec3(-.86766615,.49714719,.0003516);
+        // The close nebula pass supplies a denser local population and
+        // transmits at most a few percent of this distant stellar layer.
+        float foreground=1.-smoothstep(.67,.968,f.nebula.z);
+        if(pc<9.e4&&foreground>.001){
+            mat3 basis=transpose(mat3(centre/8277.,pole,cross(pole,centre/8277.)));
+            vec3 local=basis*((f.eye.xyz-centre)/15800.);
+            glow+=.63*foreground*volumeStars(local,normalize(basis*d),pixel,19,0.,int(f.state.w),.17)
+                    *(1.-smoothstep(5.e4,9.e4,pc));
+        }
         float denom=dot(d,pole);
         if(abs(denom)>.05) {
             float depth=dot(centre-f.eye.xyz,pole)/denom;

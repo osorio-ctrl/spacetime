@@ -102,6 +102,7 @@ public:
     Frontier() { select(0); }
     int firstPlanet() const { return stars; }
     Vec3 origin() const { return center; }
+    void rebase(Vec3 origin) {center=origin;}
 
     void select(int64_t index) {
         Random rng{static_cast<uint64_t>(index)};

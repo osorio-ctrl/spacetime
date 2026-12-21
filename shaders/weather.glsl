@@ -27,37 +27,6 @@ float wxCloud(vec3 pos,float h,float cover,float time,bool fine){
     return layer*smoothstep(.32,.72,bulk);
 }
 
-// Near-field precipitation uses perspective slopes, not a texture pinned to
-// the viewport. Depth fades when opaque terrain is closer than the drops.
-float wxPrecip(vec3 ray,vec3 vertical,vec3 wind,float time,float range,bool snow,bool dust){
-    vec3 forward=f.forward.xyz;
-    float facing=max(.05,dot(ray,forward));
-    vec2 slope=vec2(dot(ray,f.right.xyz),dot(ray,f.up.xyz))/facing;
-    vec3 fall=wind*(snow?.33:.58)-vertical*(snow?1.2:8.1);
-    if(dust)fall=.59*wind-.25*vertical;
-    vec2 speed=vec2(dot(fall,f.right.xyz),dot(fall,f.up.xyz));
-    vec2 axis=normalize(speed+vec2(0.,.003));
-    float amount=0.;
-    int layers=f.state.w==0u||dust?1:2;
-    for(int i=0;i<layers;i++){
-        float dist=7.+11.*float(i);
-        float coverage=smoothstep(.0,dist,range*facing);
-        vec2 q=vec2(dot(slope,axis.yx*vec2(1.,-1.)),dot(slope,axis));
-        q*=dist;
-        float cell=snow?.23:dust?.089:.143;
-        q.x+=snow?.081*sin(time*1.7+q.y*3.+dist):.0;
-        q.y-=time*length(speed);
-        q/=vec2(cell,cell*(snow?1.:dust?2.4:3.3));
-        vec2 index=floor(q);
-        float r=hash(dot(index,vec2(23.,.133))+dist);
-        vec2 local=fract(q)-.5-.63*(vec2(r,hash(r*197.))-.5);
-        float px=max(.02,dist*f.eye.w/(cell*max(180.,f.screen.y)));
-        float shape=snow?dot(local,local)/sq(px+.033):sq(local.x/(px+.011))+sq(local.y/(dust?.071:.19));
-        amount+=coverage*exp(-shape)*smoothstep(.57,.98,r);
-    }
-    return min(amount,1.);
-}
-
 // Distance to a branching discharge in a vertical plane several km away.
 // Restrict luminous events to separated, smooth pulses.
 vec3 wxDischarge(vec3 rd,vec3 up,float height,float ground,float depth,float strike,float age){
@@ -139,6 +108,9 @@ vec3 aerial(uint id,vec3 ro,vec3 rd,float hit,vec3 sun,float spin,vec3 color){
     if(dust)coverage=.025;
     if(snow)coverage=.84;
     float base=terrain+max(.69,2.8-2.05*humidity);
+    // Guided storm and snow cameras start below their respective decks.
+    if(storm)base=max(base,1.37);
+    if(snow)base=max(base,1.69);
     float thickness=storm?6.3:(snow?3.76:4.42);
     float strike=floor(time/4.8);
     float trigger=mod(time,4.8)-.65-1.67*hash(strike+19.);
@@ -271,10 +243,15 @@ vec3 aerial(uint id,vec3 ro,vec3 rd,float hit,vec3 sun,float spin,vec3 color){
         result+=wxDischarge(rd,up,altitude,ground,range,strike,pulse);
     }
     if((snow||storm||dust)&&altitude-terrain<3.8){
-        vec3 drift=wind;
-        drift.xz=rotate2(-spin)*drift.xz;
-        drift.yz=mat2(.917482,-.397777,.397777,.917482)*drift.yz;
-        float drops=wxPrecip(rd,up,drift,time,range*1000.,snow,dust);
+        // A guided site fixes the local tangent origin. Rotation of the
+        // camera only changes the ray in the east / up / north basis.
+        vec3 north=cross(pole,east);
+        vec3 localRay=vec3(dot(east,direction),dot(pole,direction),dot(north,direction));
+        vec2 breeze=f.meteo.yz*(snow?.31:dust?1.56:.74);
+        vec3 localEye=vec3(0.,altitude*1000.,0.);
+        float ceiling=1000.*(dust?terrain+2.:base);
+        float drops=fallingMatter(localEye,localRay,range*1000.,breeze,time,ceiling,
+                                   snow?1:dust?2:0,false);
         vec3 particle=snow?vec3(.63,.73,.86):dust?vec3(.28,.171,.082):vec3(.134,.198,.28);
         result+=drops*particle*(light+.19+pulse*.28);
     }

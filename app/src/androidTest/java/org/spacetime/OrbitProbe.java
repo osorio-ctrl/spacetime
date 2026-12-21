@@ -26,10 +26,11 @@ public final class OrbitProbe extends Instrumentation {
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
     private boolean skies, quickSkies, evening;
-    private boolean city, living;
+    private boolean city, living, atlas;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        atlas = args != null && "yes".equals(args.getString("atlas"));
         city = args != null && "yes".equals(args.getString("city"));
         living = args != null && "yes".equals(args.getString("living"));
         evening = args != null && "yes".equals(args.getString("evening"));
@@ -218,7 +219,7 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(nebulae || skies || city || evening || living ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(nebulae || skies || city || evening || living || atlas ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
@@ -428,6 +429,34 @@ public final class OrbitProbe extends Instrumentation {
         choose("cosmos-5","cosmos-5");
     }
 
+    private void openAtlasAction(String tag) {
+        expectMenu(false);
+        clickTag("scene-menu");
+        expectMenu(true);
+        revealDestination(tag);
+    }
+
+    private void atlasSequence() throws Exception {
+        save("menu-atlas-start",30000);
+        tapMenu();
+        save("menu-atlas-home",2500);
+        choose("atlas-free","atlas-free");
+        String[] destinations = {"earth","saturn","galaxy","nebula","encounters"};
+        for (int i=0; i<destinations.length; ++i) {
+            String tag = "poi-" + (i+1);
+            openAtlasAction(tag);
+            choose(tag,"atlas-" + destinations[i]);
+            if (i==0) {
+                // The centre stays at 47.5% width. Each gesture starts at 15%
+                // separation. Scale by 1.25 and its reciprocal to test both ways.
+                runOnMainSync(() -> gesture(2,-.01875f,.1875f,0));
+                afterChoice("spread","atlas-zoom-in");
+                runOnMainSync(() -> gesture(2,.015f,.12f,0));
+                afterChoice("pinch","atlas-zoom-out");
+            }
+        }
+    }
+
     private void terrainSequence() throws Exception {
         SystemClock.sleep(30000);
         tapMenu();
@@ -436,9 +465,9 @@ public final class OrbitProbe extends Instrumentation {
         choose("solar-4","orbital");
         openPage("camera");
         choose("horizon","horizon");
-        openPage("lab");
+        openAtlasAction("visit");
         choose("visit","terrain-impact");
-        openPage("lab");
+        openAtlasAction("return-atlas");
         choose("return-atlas","terrain-return");
         openPage("worlds");
         choose("system-next","frontier");
@@ -472,10 +501,10 @@ public final class OrbitProbe extends Instrumentation {
 
         openPage("solar");
         choose("solar-4","earth");
-        openPage("lab");
+        openAtlasAction("visit");
         save("menu-lab",1600);
         choose("visit","visit");
-        openPage("lab");
+        openAtlasAction("return-atlas");
         choose("return-atlas","return");
 
         openPage("weather");
@@ -510,6 +539,12 @@ public final class OrbitProbe extends Instrumentation {
                 // The test operator approves Android dialogs. Replacement stops this process.
                 SystemClock.sleep(240000);
                 throw new IllegalStateException("Package replacement timed out");
+            }
+            if(atlas){
+                atlasSequence();
+                report.putString("stream","Atlas sequence saved.");
+                finish(Activity.RESULT_OK,report);
+                return;
             }
             if(living){
                 livingSequence();

@@ -81,6 +81,8 @@ vec3 geoSwell(vec2 p,float t,vec2 windDir,float power){
     return vec3(dot(amp,sin(phase)),windDir*dot(kx,partials)+perp*dot(kz,partials));
 }
 
+#include "precipitation.glsl"
+
 vec3 landscape(vec3 ray){
     int mode=int(f.geo.x);
     bool coast=mode==1||mode==3;
@@ -143,7 +145,14 @@ vec3 landscape(vec3 ray){
         vec3 sea=geoAir(vec3(rd.x,-rd.y,rd.z),sun,true,false);
         farColor=mix(farColor,mix(sea,vec3(.013,.09,.135),sat(-2.7*rd.y)),smoothstep(0.,.047,-rd.y));
     }
-    if(!found)return farColor;
+    float shower=coast?0.:smoothstep(.83,.99,f.meteo.w);
+    vec3 precipitation=vec3(0.);
+    if(shower>.01){
+        bool frost=f.meteo.x<.5;
+        float amount=fallingMatter(ro,rd,found?d:400.,velocity,t,1000.,frost?1:0,false);
+        precipitation=(frost?vec3(.76,.81,.86):vec3(.243,.304,.355))*amount*shower;
+    }
+    if(!found)return farColor+precipitation;
     vec4 col=geoCell(p.xz,false);
     vec4 ext=geoCell(p.xz,true);
     vec2 e=vec2(.99,0.);
@@ -267,5 +276,9 @@ vec3 landscape(vec3 ray){
     float haze=1.-exp(-(.00047+.00037*f.meteo.w)*d);
     float edge=smoothstep(92.,128.,max(abs(p.x),abs(p.z)));
     if(coast&&col.y>.04)edge=max(edge,smoothstep(82.,134.,d));
-    return mix(color,farColor,mix(haze,1.,edge));
+    if(shower>.01&&f.meteo.x>=.5&&n.y>.34){
+        float splash=impactCrown(p.xz,t,footprint);
+        precipitation+=vec3(.30,.38,.445)*splash*shower;
+    }
+    return precipitation+mix(color,farColor,mix(haze,1.,edge));
 }

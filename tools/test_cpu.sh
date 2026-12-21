@@ -2,26 +2,33 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/tests
+flags=(-O2 -std=c++20 -Wall -Wextra -Werror -Inative)
+for unit in physics catalog world; do
+    "${CXX:-g++}" "${flags[@]}" -c "native/$unit.cpp" -o "build/tests/$unit.o"
+done
+core=(build/tests/{physics,catalog,world}.o)
 compile() {
     suite=$1
     shift
-    "${CXX:-g++}" -O2 -std=c++20 -Wall -Wextra -Werror -Inative "tests/$suite.cpp" "$@" -lz -o "build/tests/$suite"
+    "${CXX:-g++}" "${flags[@]}" "tests/$suite.cpp" "$@" -lz -o "build/tests/$suite"
     "build/tests/$suite"
 }
-compile physics native/physics.cpp
-compile catalog native/catalog.cpp
-compile rotation native/catalog.cpp
+compile physics build/tests/physics.o
+compile catalog build/tests/catalog.o
+compile rotation build/tests/catalog.o
 compile airfields
 compile civic
 compile civic_arch
 compile transit
-compile camera native/{physics,catalog,world}.cpp
-compile illumination native/{physics,catalog,world}.cpp
-compile aggregate native/physics.cpp
+compile camera "${core[@]}"
+compile illumination "${core[@]}"
+compile aggregate build/tests/physics.o
 compile binaries
-compile evolution native/{physics,catalog,world}.cpp
+compile evolution "${core[@]}"
 compile entry
-compile gas_world native/{physics,catalog,world}.cpp
+compile gas_world "${core[@]}"
 compile frontier
 compile landscape
-compile destinations native/{physics,catalog,world}.cpp
+compile destinations "${core[@]}"
+compile coast "${core[@]}"
+compile journey "${core[@]}"

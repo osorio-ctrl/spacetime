@@ -58,28 +58,9 @@ float cityShadow(vec3 world,vec3 normal){
     return mix(1.-.85*amount,reference,a);
 }
 
-// Two tilted rain curtains projected along the wind, masked by ray depth.
-// The same code runs for sky and geometry to avoid a seam at the skyline.
-float rainSheet(vec3 ray,float distanceM,float t,float layer,float gale){
-    float z=max(.05,dot(ray,f.forward.xyz));
-    vec2 film=vec2(dot(ray,f.right.xyz),dot(ray,f.up.xyz))/z;
-    vec3 fall=vec3(2.4+11.*gale,-10.5,1.32+6.*gale);
-    vec2 slope=vec2(dot(fall,f.right.xyz),dot(fall,f.up.xyz))-film*dot(fall,f.forward.xyz);
-    float speed=max(.01,length(slope));
-    vec2 down=slope/speed;
-    float pitch=mix(55.,105.,layer);
-    vec2 cell=vec2(dot(film,vec2(-down.y,down.x))*pitch,dot(film,down)*7.);
-    cell.y-=t*(7.5-3.4*layer)*(1.+.28*gale);
-    vec2 id=floor(cell);
-    float r=hash(id.x+97.*id.y+471.*layer);
-    float depth=mix(3.5,12.,layer)*(1.+r);
-    vec2 q=fract(cell)-vec2(.18+.64*fract(r*117.),.5);
-    float blur=max(.014,pitch*f.eye.w/f.screen.y);
-    float line=(1.-smoothstep(.0,.015+blur,abs(q.x)))*(.026/blur);
-    float width=mix(.026,.245,sat(speed*.071));
-    return line*(1.-smoothstep(.0,width,abs(q.y)))*smoothstep(depth*.7,depth,distanceM)
-        *smoothstep(.56,.88,r);
-}
+#define PRECIP_ROOF
+#include "precipitation.glsl"
+#undef PRECIP_ROOF
 
 // Optical integration inside a slanted rotating funnel. The projected
 // cylinder bounds are clipped against the nearest opaque hit, even when
@@ -209,10 +190,11 @@ vec3 cityWeather(vec3 color,vec3 ray,float hit){
     vec3 moisture=mix(vec3(.013,.021,.036),vec3(.151,.184,.219),day);
     haze*=1.-.44*smoothstep(.07,.74,ray.y);
     color=mix(color,moisture,haze);
-    if(wet>.02&&hit>2.){
-        float streak=rainSheet(ray,hit,time,0.,gale);
-        if(f.state.w>0u)streak+=.58*rainSheet(ray,hit,time,1.,gale);
-        color+=vec3(.63,.78,.94)*wet*streak*(.084+.24*day);
+    if(wet>.02&&hit>.21){
+        vec2 wind=vec2(2.4,1.32)+gale*vec2(11.,6.);
+        float ceiling=mix(1130.,310.,storm);
+        float streak=fallingMatter(f.eye.xyz,ray,hit,wind,time,ceiling,0,true);
+        color+=vec3(.63,.78,.94)*wet*streak*(.103+.294*day);
     }
     return color;
 }

@@ -16,25 +16,7 @@ vec3 wxLocal(vec3 direction,int kind,float spin){
     return direction;
 }
 
-// A moving field of subpixel drops. Streaks are aligned with projected
-// gravity and the local wind, at two depth scales, without screen overlays.
-float wxRain(vec2 p,vec2 wind,float time,float dx){
-    float span=max(.000032,12.*dx);
-    vec2 fall=normalize(.19*wind+vec2(.23,-.83));
-    vec2 uv=vec2(dot(p,vec2(-fall.y,fall.x)),dot(p,fall))/span;
-    float sum=0.;
-    for(int j=0;j<2;j++){
-        vec2 q=uv*vec2(1.,.43);
-        float lane=hash(floor(q.x)+7.313*float(j));
-        q.y-=time*(11.+lane*8.)+lane*13.;
-        float drop=hash(dot(floor(q),vec2(1.,71.)));
-        vec2 xy=fract(q)-vec2(.11+.78*drop,.48);
-        float width=clamp(dx/span,.028,.12);
-        sum+=smoothstep(.38,.93,lane)*exp(-sq(xy.x/width)-sq(xy.y*5.));
-        uv=uv*1.73+28.;
-    }
-    return sum;
-}
+#include "precipitation.glsl"
 
 // Back-to-front integration through a rotating, tapering funnel or an ash
 // plume. Each layer is evaluated along the actual line of sight.
@@ -236,9 +218,24 @@ vec3 climate(uint id,int kind,vec3 unitLocal,vec3 normal,vec3 ray,vec3 sun,vec4 
         if(rain>.02 && dx<.00021){
             vec2 q=wxTangent(wxAmazon,p-wxAmazon);
             vec2 fall=wxTangent(wxAmazon,slope);
-            float drops=wxRain(q,fall,hours,dx);
+            // The local coordinates follow the rotating body. Above the
+            // cloud base resolve only the integrated rain column.
+            vec3 eyeLocal=wxLocal(-f.obj[id].pos.xyz/f.obj[id].pos.w,kind,spin);
+            vec2 horizontal=wxTangent(wxAmazon,eyeLocal-wxAmazon)*6371000.;
+            vec3 origin=vec3(horizontal.x,6371000.*altitude,horizontal.y);
+            vec2 along=wxTangent(wxAmazon,localRay);
+            vec3 dir=vec3(along.x,dot(wxAmazon,localRay),along.y);
+            float distanceM=dx*f.screen.y*3185500./f.eye.w;
+            float drops=fallingMatter(origin,dir,distanceM,vec2(-2.2,1.),f.geo.y,
+                                       cloudHeight*6371000.,0,false);
+            float cloudsAbove=.0;
+            for(int j=0;j<4;j++){
+                float h=(float(j)+.5)*.25*min(altitude,cloudHeight);
+                vec2 at=q+fall*h;
+                cloudsAbove+=.25*noise3(vec3(at*2850.,h*870.-f.geo.y*.031));
+            }
             float weight=rain*(1.-smoothstep(.00004,.00021,dx));
-            result=mix(result,vec3(.17,.24,.32)*daylight,.32*weight);
+            result=mix(result,vec3(.17,.24,.32)*daylight,(.12+.41*cloudsAbove)*weight);
             result+=vec3(.41,.57,.73)*drops*weight*(.39*daylight+lightning);
             if(earthLike&&dx<4.e-7){
                 result*=1.-.93*wxFlock(q+fall*.000013,hours,dx)*(1.-smoothstep(1.e-7,4.e-7,dx));

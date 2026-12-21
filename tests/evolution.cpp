@@ -12,6 +12,8 @@ int main(){
         std::ifstream stream(std::string("app/src/main/assets/")+name,std::ios::binary);
         return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream),{});
     });
+    check(w.mode()==1&&w.anchor()==3,"initial globe in Atlas");
+    w.scene(0); // walk the legacy gesture ring starting at the tidal encounter
     int order[]={10,9,8,7,6,11,12,13,14,15,16,17,18,19,20,21,5,4,3,2,1,0};
     for(int n:order){
         w.gesture(7,-1);

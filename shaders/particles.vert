@@ -85,6 +85,41 @@ void main() {
     uint id=gl_InstanceIndex;
     float focal=.5*f.screen.y/f.eye.w;
     float px=clamp(min(f.screen.x,f.screen.y)/840.,.82,1.5);
+    if(id>=f.counts.x+f.counts.y){
+        uint index=id-f.counts.x-f.counts.y;
+        if(index>=uint(f.transit.x)){
+            index-=uint(f.transit.x);
+            uint body=index/48u;
+            uint sampleId=index%48u;
+            vec4 origin=f.centres[2u*body],motion=f.centres[2u*body+1u];
+            vec3 stepDir=normalize(motion.xyz+vec3(1.e-30));
+            float u=float(sampleId)/47.;
+            vec3 trail=origin.xyz-stepDir*length(origin.xyz)*(.05*u);
+            vec4 pos=projectPoint(trail);
+            if(pos.w<=0.)return;
+            for(uint j=0u;j<f.counts.w;++j){
+                if(f.obj[j].info.x<20.&&length(f.obj[j].pos.xyz-origin.xyz)>.001*pos.w&&blocked(trail,f.obj[j].pos))return;
+            }
+            vec3 rgb=mix(cool,warm,smoothstep(200.,470.,motion.w));
+            float power=sampleId==0u?3.8:.091*(1.-u);
+            sprite(pos,rgb*power*origin.w,px*(sampleId==0u?3.9:1.23),vec2(0.));
+            return;
+        }
+        vec4 site=f.shifts[index];
+        vec4 projected=projectPoint(site.xyz);
+        if(projected.w<=0.)return;
+        for(uint j=0u;j<f.counts.w;++j){
+            if(f.obj[j].info.x<20.&&blocked(site.xyz,f.obj[j].pos))return;
+        }
+        float seed=uniformSample(id+2311u);
+        float code=floor(site.w)-1.;
+        bool event=code!=2.;
+        vec3 tint=event?mix(vec3(1.,.54,.21),vec3(.33,.74,1.),step(13.,code)):mix(cool,warm,seed);
+        float phase=sin(f.params.w*(code==16.?9.:1.8)+seed*18.);
+        float brightness=event?1.85+phase*.72+fract(site.w)*15.:.45+1.85*seed;
+        sprite(projected,tint*brightness,px*(event?3.6+.29*phase:1.9+seed*.6),vec2(0.));
+        return;
+    }
     if (id>=f.counts.x) {
         catalog(id-f.counts.x+uint(f.geoView.w),focal,px);
         return;
@@ -99,7 +134,18 @@ void main() {
     vec3 origin=(planetary||stellar||mode==0u)?f.obj[source].pos.xyz:-f.eye.xyz;
     bool weather=mode==1u && a.xT.w==-20.;
     bool ice=mode==1u && !weather && a.xT.w<0.;
+    bool transfer=mode==14u||mode==15u;
+    bool deposited=planetary&&a.vL.w>=2000.;
     vec3 rel=a.xT.xyz+origin;
+    if(transfer)rel=a.xT.xyz+f.obj[0].pos.xyz;
+    if(planetary){
+        if(deposited){
+            if(f.eventData.x-(a.vL.w-2000.)>.68)return;
+            rel=origin+a.xT.xyz*f.obj[source].pos.w*1.006;
+        }else if(id%32u<8u){
+            rel-=(1.-smoothstep(0.,.32,f.eventData.x))*f.wake[1].xyz;
+        }
+    }
     bool vapor=mode==21u || mode==19u || weather;
     uint vaporHost=weather?uint(f.rings.x):0u;
     if(vapor) {
@@ -231,6 +277,14 @@ void main() {
         color=grains*weight*fade;
         vec3 v=a.vL.xyz-rel*(dot(a.vL.xyz,f.forward.xyz)/clip.w);
         trail=vec2(dot(v,f.right.xyz),-dot(v,f.up.xyz))*proj*.006;
+    } else if(transfer){
+        if(blocked(rel,f.obj[0].pos))return;
+        if((mode==14u?f.counts.w>=4u:f.counts.w>=2u)&&blocked(rel,f.obj[1].pos))return;
+        vec3 v=a.vL.xyz-rel*(dot(a.vL.xyz,f.forward.xyz)/clip.w);
+        trail=vec2(dot(v,f.right.xyz),-dot(v,f.up.xyz))*proj*.024;
+        color=mix(vec3(1.,.39,.14),vec3(.61,.83,1.),t)*(.022+.48*sparkle)
+              *a.vL.w*sqrt(countGain);
+        radius=clamp(px*(1.41+grain),1.,2.55);
     } else if (planetary || stellar) {
         // Closest point on the *finite* eye-to-particle segment. Keep grains
         // over the near side of a world and conceal those behind its limb.
@@ -244,38 +298,58 @@ void main() {
         vec3 v=a.vL.xyz-rel*(dot(a.vL.xyz,f.forward.xyz)/clip.w);
         vec2 flow=vec2(dot(v,f.right.xyz),-dot(v,f.up.xyz))*proj;
         if (planetary) {
-            float age=(a.vL.w-1.)/90.;
-            uint family=id%16u;
-            float power=clamp(sqrt(max(0.,f.eventData.y)*3.5),.24,1.3);
-            vec3 hot=mix(vec3(1.,.124,.018),vec3(1.,.73,.39),t*t);
-            float gain=(.38+.62*power)*sqrt(countGain);
-            if(localHit)gain*=clamp(f.damage.x,0.,1.);
-            if (family<8u) {
-                // Cooling ballistic fragments lose their glow before fallback.
-                float reflectance=.015*max(0.,dot(normalize(a.xT.xyz),f.primary[source].xyz));
-                color=hot*(t*(.035+1.15*sparkle)+reflectance);
-                radius=clamp((1.12+1.86*sparkle)*px,.98,3.8);
-                float chunk=proj*f.obj[source].pos.w*(.002+.012*sparkle);
-                if(localHit) chunk*=clamp(f.damage.z*3.,.25,1.);
+            float age=max(0.,(a.vL.w-1.)/90.);
+            uint family=id%32u;
+            float duration=f.eventData.x;
+            float scale=clamp(f.gas.w*1.78,.15,1.);
+            float power=clamp(sqrt(max(0.,f.eventData.y)*3.5),.22,1.3);
+            vec3 hot=mix(vec3(1.,.103,.009),vec3(1.,.72,.35),t*t);
+            float gain=(.27+.73*power)*sqrt(countGain);
+            if(localHit)gain*=clamp(f.damage.x,.08,1.);
+            if(deposited){
+                float lag=max(0.,duration-(a.vL.w-2000.));
+                radius=clamp(proj*(.013+lag*.083),1.24,8.);
+                float flash=exp(-lag*7.8)*(1.-smoothstep(.38,.68,lag));
+                color=hot*flash*t*(.029+.17*sparkle);
+            }else if(family<16u){
+                bool core=family<8u;
+                float phase=core?smoothstep(0.,.14,age):1.;
+                float shade=max(0.,dot(normalize(a.xT.xyz),f.primary[source].xyz));
+                vec3 ambient=vec3(.109,.078,.053)*(.22+.78*shade);
+                color=hot*(t*(.061+1.35*sparkle))+ambient*.48;
+                radius=clamp((1.13+1.96*sparkle)*px,.97,3.8);
+                float chunk=proj*f.obj[source].pos.w*(.003+.022*sparkle);
+                if(core){
+                    // An approximately constant projected filling fraction
+                    // as the number of samples and camera distance change.
+                    float grainSize=proj*f.gas.w*.049*sqrt(countGain);
+                    chunk=mix(grainSize*(1.03+.51*grain),chunk,phase);
+                    float rockHeat=.15+.62*t;
+                    color=mix(ambient*.47+hot*rockHeat*.21,color,phase);
+                    gain=mix(1.,gain,phase);
+                }else color*=smoothstep(0.,.07,age);
+                if(localHit)chunk*=clamp(f.damage.z*3.,.24,1.);
                 radius=max(radius,min(48.,chunk));
                 float solid=smoothstep(1.27,3.1,radius);
                 faceted(id,solid,f.primary[source].xyz,grain*6.2831853+age*(2.+grain*4.));
-                trail=flow*mix(.014,.004,solid);
-                color*=1.-smoothstep(6.,10.,age);
-            } else if (family<13u) {
-                color=hot*t*(.055+2.35*sparkle)*(1.-smoothstep(1.6,2.8,age));
-                trail=flow*.038;
-                radius=clamp(1.24*px,1.04,1.8);
-            } else {
-                // A wider, optically thin lobe with declining surface brightness.
-                radius=clamp(proj*(.028+.068*age),2.5,18.);
-                color=mix(vec3(.37,.30,.28),hot,t)*(.024+.056*grain)*t;
-                color*=1.-smoothstep(2.6,4.7,age);
-                trail=flow*.012;
+                trail=flow*mix(.019,.004,solid)*phase;
+                color*=1.-smoothstep(8.,13.8,age);
+            }else if(family<23u){
+                color=hot*t*(.11+3.25*sparkle)*(1.-smoothstep(2.4,3.9,age));
+                color*=smoothstep(.0,.043,age);
+                trail=flow*.056;
+                radius=clamp(1.29*px,1.02,1.89);
+            }else{
+                bool replay=family>=28u;
+                float coverage=replay?.067:.14+.86*scale;
+                radius=clamp(proj*(.04+.12*age)*coverage,1.8,23.);
+                color=mix(vec3(.42,.33,.29),hot,t)*(.022+.058*grain)*t;
+                color*=smoothstep(0.,.07,age)*(1.-smoothstep(3.5,6.7,age));
+                if(replay)color*=5.1;
+                trail=flow*.016;
             }
-            float duration=f.eventData.x;
-            color*=gain*smoothstep(.32,1.,clip.w)*(.18+.39*exp(-duration*1.34));
-            color*=smoothstep(0.,.11,age)*(1.-smoothstep(14.,42.,clip.w));
+            color*=gain*smoothstep(.20,.82,clip.w)*(.31+.46*exp(-duration*1.31));
+            color*=1.-smoothstep(18.,52.,clip.w);
         } else {
             vec3 ejecta=mix(vec3(1.,.36,.12),vec3(.61,.8,1.),smoothstep(.32,.83,t));
             color=ejecta*(.025+.86*sparkle)*a.vL.w*sqrt(countGain);

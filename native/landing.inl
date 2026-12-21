@@ -1,3 +1,5 @@
+#include "coast.hpp"
+
 // Surface resolution in the same Earth-fixed frame as the albedo and DEM.
 // Sites without surveyed coordinates may only be visited explicitly.
 int World::landingSite(Vec3 direction){
@@ -31,6 +33,27 @@ void World::enterEarth(double zoom){
     Vec3 local=Rotation::axis(Y,-rotation::angle(3,days)-spin).apply(
         Rotation::axis(X,.4091).apply(orientation.apply(Z)));
     const int key=landingSite(local);
+    // A surveyed destination or town takes priority over the coarse shoreline.
+    if(key==-6){
+        const double lat=std::asin(std::clamp(local.y,-1.,1.))/geography::radians;
+        const double lon=std::atan2(-local.z,local.x)/geography::radians;
+        if(geography::coast::nearShore(places.read,lat,lon)){
+            const Rotation pose=orientation;
+            const double originalSpin=spin;
+            const bool frozen=paused;
+            gesture(27,1);
+            coastalPose=pose;
+            coastalLanding=true;
+            spin=originalSpin;
+            paused=frozen;
+            // The existing beach terrain is illustrative. Drive its wind from
+            // the visited coast rather than from the menu's default location.
+            float meteo[4];
+            geography::meteorology(weatherMap,{lat,lon,0.,0.},meteo);
+            land.wind(meteo[1],meteo[2]);
+            return;
+        }
+    }
     openCity(key);
     auto& v=district;
     if(!v.mesh)return;

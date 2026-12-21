@@ -15,6 +15,10 @@ internal class Navigation(private val view: View, val send: (Int,Float,Float)->U
     private var angle = 0f
     private var moved = false
     private var translating = false
+    private var pinching = false
+    private var rolling = false
+    private var initialSpan = 0f
+    private var initialAngle = 0f
     private var consumed = false
     private var tap = 0L
     private var tx = 0f
@@ -33,7 +37,10 @@ internal class Navigation(private val view: View, val send: (Int,Float,Float)->U
         val cy = (0 until n).sumOf { e.getY(it).toDouble() }.toFloat()/n
         val sx = if (n>1) e.getX(1)-e.getX(0) else 0f
         val sy = if (n>1) e.getY(1)-e.getY(0) else 0f
-        val radius = hypot(sx,sy).coerceAtLeast(1f)
+        // A sensor can report coincident fingertips just before lift-off.
+        // Ignore spacing below the contact width instead of taking log(0).
+        val minSpan = max(1f,view.resources.displayMetrics.density*12f)
+        val radius = hypot(sx,sy).coerceAtLeast(minSpan)
         val a = atan2(sy,sx)
         val threshold = min(w,unit)*.015f
         when (e.actionMasked) {
@@ -43,10 +50,17 @@ internal class Navigation(private val view: View, val send: (Int,Float,Float)->U
                 maxFingers=max(n,maxFingers)
                 moved=false
                 translating=false
+                pinching=false
+                rolling=false
+                initialSpan=radius
+                initialAngle=a
                 startX=cx
                 startY=cy
                 view.removeCallbacks(hold)
-                if (n==2) view.postDelayed(hold,560)
+                if (n==2) {
+                    tap=0L
+                    view.postDelayed(hold,560)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (n!=maxFingers || consumed) return true
@@ -67,8 +81,21 @@ internal class Navigation(private val view: View, val send: (Int,Float,Float)->U
                     2 -> {
                         if (translating) send(2,dx/unit,dy/unit)
                         else {
-                            send(3,ln(radius/span).coerceIn(-.5f,.5f)*2.7f,0f)
-                            send(4,twist,0f)
+                            // Separate pan, scale and roll. A spurious roll
+                            // command, even a zero, can detach lunar tracking.
+                            if (!pinching && abs(radius-initialSpan)>=threshold) pinching=true
+                            if (pinching && radius!=span) {
+                                val zoom=ln(radius/span).coerceIn(-.5f,.5f)*2.7f
+                                send(3,zoom,0f)
+                            }
+                            val totalTurn=atan2(sin(a-initialAngle),cos(a-initialAngle))
+                            if (radius>minSpan && span>minSpan) {
+                                if (!rolling && abs(totalTurn)>.07f) rolling=true
+                                if (rolling && abs(twist)>.0001f) send(4,twist,0f)
+                            } else {
+                                initialAngle=a
+                                rolling=false
+                            }
                         }
                     }
                     3 -> if (abs(cx-startX)>w*.16f && abs(cx-startX)>abs(cy-startY)) {

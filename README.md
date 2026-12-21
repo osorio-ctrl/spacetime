@@ -2,6 +2,18 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Atlas libre · 0.1.24** · [Vídeo del motor Vulkan · 39 s](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/atlas24/viaje.mp4) · [Guía, capturas de Android, pruebas y límites](docs/atlas24.md)
+
+Al abrir verás la Tierra. Separa los dedos sin girarla para descender a São Paulo. Júntalos para volver al espacio. Haz doble toque en el vacío para volar libremente y sobre un cuerpo para seguirlo. En **☰ → Nebulosa**, acércate al centro de Orión hasta ver su sistema estelar simulado. Vuelve a acercarte para seguir un planeta.
+
+| Atlas en Android | Desde la calle | Orión | Impacto | Fusión |
+| --- | --- | --- | --- | --- |
+| ![Atlas](docs/capturas/atlas24/menu.png) | ![Calle](docs/capturas/atlas24/calle.png) | ![Orión](docs/capturas/atlas24/orion.png) | ![Impacto](docs/capturas/atlas24/impacto.png) | ![Fusión](docs/capturas/atlas24/fusion.png) |
+
+El menú se capturó en el emulador. Las cuatro vistas siguientes proceden del motor nativo en Linux. Hay 20 tipos de encuentros en zonas procedurales. El estado de los cuerpos se conserva en una caché durante la sesión. La superficie usa parches locales y algunos cambios de escala aún se perciben.
+
+## Versiones anteriores
+
 **De la órbita a la calle · 0.1.23** · [Vídeo de 34,5 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/urbano/viaje.mp4) · [Guía, capturas Android y pruebas](docs/ciudad-viva.md)
 
 En **☰ → Ciudades → Modelos urbanos** busca São Paulo. Elige **Empezar en órbita** y separa los dedos para bajar, o prueba **Descenso automático**. Explora la plaza, la galería y una casa por dentro. Desde la avenida, activa la lluvia o un tornado. En **Aeropuertos** busca `LEMD` para visitar una pista de Barajas.
@@ -44,7 +56,7 @@ Vistas locales simuladas. Los fotogramas provienen del motor Vulkan en Linux.
 
 **Mano de Dios, Pilares de la Creación y viaje al fondo de microondas** · [Ver el vídeo de 35 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/cosmos/viaje.mp4) · [Galería, controles y pruebas](docs/viaje.md)
 
-Abre **☰ → Atlas → Nebulosas, remanentes y cuásares**. La **Mano de Dios** de Chandra y los **Pilares de la Creación** de Webb tienen entradas independientes. Pulsa **Otra nebulosa procedural** para generar una variante. En **Atlas → Escalas del universo → Viaje al fondo de microondas**, separa los dedos para pasar de la Vía Láctea a la red cósmica y la última dispersión. Júntalos para volver.
+Abre **☰ → Catálogo celeste → Nebulosas, remanentes y cuásares**. La **Mano de Dios** de Chandra y los **Pilares de la Creación** de Webb tienen entradas independientes. Pulsa **Otra nebulosa procedural** para generar una variante. En **Atlas → Escalas del universo → Viaje al fondo de microondas**, separa los dedos para pasar de la Vía Láctea a la red cósmica y la última dispersión. Júntalos para volver.
 
 | Mano de Dios | Pilares | Orión | Red cósmica | Fondo con lente artística |
 | --- | --- | --- | --- | --- |
@@ -54,7 +66,7 @@ Fotogramas del motor Vulkan en Linux. [Datos y estimaciones](docs/nubes-gigantes
 
 **Cinco destinos del cielo profundo** · [Ver el recorrido de 20 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/nebulosas/vuelo.mp4) · [Fuentes, pruebas y capturas de Android](docs/nebulosas.md)
 
-Abre **☰ → Atlas → Nebulosas, remanentes y cuásares**. Arrastra para rodear cada objeto y pellizca para atravesar las capas de gas. El atlas ubica cada centro con datos astronómicos y reconstruye el volumen de forma ilustrativa.
+Abre **☰ → Catálogo celeste → Nebulosas, remanentes y cuásares**. Arrastra para rodear cada objeto y pellizca para atravesar las capas de gas. El atlas ubica cada centro con datos astronómicos y reconstruye el volumen de forma ilustrativa.
 
 | Reloj de Arena | Anillo del Sur | Cuásar 3C 273 | Pa 30 | Hélice |
 | --- | --- | --- | --- | --- |
@@ -92,7 +104,7 @@ Capturas de la aplicación en el emulador Android.
 | --- | --- | --- | --- |
 | ![Anillos](docs/capturas/evolucion/saturn-50.png) | ![Cráteres](docs/capturas/evolucion/rain-135.png) | ![Formación](docs/capturas/evolucion/collapse-3.png) | ![Binaria](docs/capturas/evolucion/inspiral-26.png) |
 
-Fotogramas del motor Vulkan en Linux. Desde el inicio, desliza tres dedos seis veces a la derecha para la lluvia, ocho para la agregación y diez para la fusión de agujeros negros. Para descender a los anillos, ve al Sistema Solar, toca cinco veces con tres dedos en el centro y vuelve a tocar con tres dedos a la derecha.
+Fotogramas del motor Vulkan en Linux. Desde la disrupción de marea, desliza tres dedos seis veces a la derecha para la lluvia, ocho para la agregación y diez para la fusión de agujeros negros. Para descender a los anillos, ve al Sistema Solar, toca cinco veces con tres dedos en el centro y vuelve a tocar con tres dedos a la derecha.
 
 **Impactos y luz** — [Vídeo de cuatro experimentos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/impactos.mp4) · [Resultados y capturas de Android](docs/impactos.md)
 
@@ -106,7 +118,7 @@ Fotogramas del motor nativo en Linux a 432 × 768. Los experimentos usan condici
 
 **Formación planetaria · 0.1.3** — Desliza cuatro dedos hacia arriba para ver cómo se enciende la estrella y se forma la espiral. [Vídeo del motor Vulkan](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/formation.mp4) · [Capturas y comparación con la referencia](docs/formacion.md)
 
-SPACETIME abre una simulación de disrupción estelar a pantalla completa. Puedes seguir la estrella hasta que el campo de marea la disperse, alejarte con la cámara o cambiar de escena. La navegación y el catálogo base funcionan sin conexión. El icono es una interpretación artística de Sagitario A*.
+En **☰ → Gravedad y estrellas → Disrupción de marea** se abre el encuentro a pantalla completa. Puedes seguir la estrella hasta que el campo de marea la disperse, alejarte con la cámara o cambiar de escena. La navegación y el catálogo base funcionan sin conexión. El icono es una interpretación artística de Sagitario A*.
 
 <table>
 <tr><td><img src="docs/capturas/encuentro.png" alt="Estrella en aproximación al agujero negro"></td><td><img src="docs/capturas/marea.png" alt="Corriente de gas desprendida de la estrella"></td><td><img src="docs/capturas/tierra.png" alt="Tierra con el mapa Blue Marble"></td><td><img src="docs/capturas/via-lactea.png" alt="Reconstrucción visual de la Vía Láctea"></td></tr>
@@ -116,7 +128,7 @@ Estas imágenes se generaron con el motor nativo en Linux y los shaders y datos 
 
 ## Atajos gestuales opcionales
 
-1. Deja transcurrir unos segundos para ver cómo se extiende la corriente de gas. Mantén dos dedos quietos algo más de medio segundo para ocultar o recuperar la cuadrícula.
+1. Abre **☰ → Disrupción de marea**. Deja transcurrir unos segundos para ver cómo se extiende la corriente de gas. Mantén dos dedos quietos algo más de medio segundo para ocultar o recuperar la cuadrícula.
 2. Desliza tres dedos hacia la izquierda para ir al Sistema Solar. Toca una vez con tres dedos para acercarte a la Tierra. Repite el toque para visitar la Luna. Arrastra un dedo para girar alrededor del objetivo.
 3. Otro deslizamiento de tres dedos hacia la izquierda abre la Vía Láctea. Un toque con tres dedos lleva a Sagitario A*. Los toques siguientes recorren otros objetos del atlas.
 4. Para volar libremente, toca dos veces un espacio sin objetos. Usa el pellizco, el giro y el desplazamiento con dos dedos.

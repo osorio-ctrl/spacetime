@@ -60,6 +60,10 @@ public:
     bool candidateMoon(size_t index) const;
     double eventTime = -1, eventEnergy = 0, eventCost = 0;
     Vec3 eventNormal{};
+    // Pre-contact states relative to the recoiling primary, for visual debris.
+    Vec3 impactOffset{}, impactVelocity{}, targetOffset{};
+    double impactorRadius=0, impactorMass=0, targetRadius=0;
+    std::array<Impact,8> fallback{}; // most recent returning massive fragments
     // Local intensity is the peak at eventTime. Global heat decays during integration.
     double localHeat=0, globalHeat=0, craterSize=0;
     std::array<Impact,8> history{};  // Previous impacts, newest first. Excludes current event.

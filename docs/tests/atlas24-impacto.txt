@@ -1,0 +1,5 @@
+llvmpipe (LLVM 19.1.7, 256 bits)
+scene 6 contact cores 2504 blast 5288 landed 4321 max secondary 936
+scene 8 contact cores 2504 blast 5113 landed 5211 max secondary 936
+scene 12 contact cores 2504 blast 4999 landed 5508 max secondary 936
+scene 11 contact cores 2504 blast 4398 landed 3459 max secondary 56

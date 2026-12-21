@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+Consulta el [Atlas libre, las pruebas de viaje y los límites de la versión 0.1.24](atlas24.md).
+
 Consulta el [descenso terrestre, los aeropuertos y las pruebas de vida urbana](ciudad-viva.md) de la versión 0.1.23.
 
 Consulta las [pruebas de rotación, ciclo de luz y vistas lunares](ciclos.md) de la versión 0.1.22.

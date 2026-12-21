@@ -109,6 +109,7 @@ vec3 groundOcean(vec3 eye,vec3 rd,vec3 sun,vec3 haze,int profile,int kind,float 
     return mix(c+cap*vec3(.23,.23,.24),haze,.32*smoothstep(375.,1500.,d));
 }
 
+float skyGroundDepthM=1.e5;
 vec3 skyGround(vec3 ro,vec3 rd,vec3 sun,vec3 haze,int profile,int kind,float seed,float time){
     bool earth=kind==4;
     if(earth&&profile==3)return groundOcean(ro,rd,sun,haze,profile,kind,time);
@@ -137,6 +138,7 @@ vec3 skyGround(vec3 ro,vec3 rd,vec3 sun,vec3 haze,int profile,int kind,float see
         dist=dist*1.44+.001;
         if(dist>6.4||p.y>.068)break;
     }
+    skyGroundDepthM=hit*1000.;
     if(hit<8.){
         vec3 p=ro+rd*hit;
         vec2 e=vec2(.0012,.0);

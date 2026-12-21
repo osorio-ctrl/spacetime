@@ -17,7 +17,7 @@ public:
     void reset(int mode) {
         if (mode < 14 || mode > 18) throw std::invalid_argument("binary mode");
         mode_ = mode;
-        time = energy = envelope_ = 0;
+        time = energy = envelope_ = progress_ = 0;
         eventTime = -1;
         bodies.clear();
         bodies.reserve(5);
@@ -71,11 +71,15 @@ public:
                 for (auto& b:bodies) b.p+=b.v*h;
                 kick(h*.5);
                 time+=h;
-                if (mode_==14 || mode_==18) transfer(h);
+                if ((mode_==14 && bodies.size()==4) || mode_==18) transfer(h);
             }
         }
         time=target;
     }
+
+    // Fraction of the original donor incorporated into the accretor
+    // (including the part radiated during a black-hole merger).
+    double absorption() const {return progress_;}
 
     // Effective surface temperatures in K. Zero denotes an unlit horizon.
     double temperature(int idx) const {
@@ -103,7 +107,7 @@ private:
     static constexpr double solarMass=1.98847e30, solarRadiusM=6.957e8;
     static constexpr double G=6.67430e-11, c=299792458.;
     int mode_=0;
-    double gravity_=1, envelope_=0;
+    double gravity_=1, envelope_=0, progress_=0;
     std::array<double,5> kelvin_{};
 
     void pair(double m0,double r0,int t0,double k0, double m1,double r1,int t1,double k1,
@@ -149,8 +153,45 @@ private:
         // Eggleton lobe with a finite atmospheric scale height. Evolution
         // of the donor envelope is accelerated relative to the orbital clock.
         const double excess=(b.radius/lobe-1.)/.018;
-        const double rate=(mode_==14?3.e-4:1.54e-6)*std::exp(std::clamp(excess,-48.,3.));
-        const double dm=std::min(h*rate,b.mass*.001);
+        if(mode_==14){
+            // Unstable Roche overflow with angular momentum stored in the
+            // accretor and its unresolved envelope. The response shrinks the
+            // orbit rather than forcing its orbital angular momentum constant.
+            const double fraction=b.mass/.95;
+            const double overflow=1./(1.+std::exp(-std::clamp(excess,-48.,48.)));
+            const double dm=std::min(b.mass,.104*h*std::sqrt(fraction)*overflow);
+            if(dm<1.e-16)return;
+            const double total=a.mass+b.mass;
+            const Vec3 center=a.p+dr*(b.mass/total), velocity=a.v+dv*(b.mass/total);
+            const Vec3 orbital=cross(dr,dv)*(a.mass*b.mass/total);
+            a.mass+=dm;
+            b.mass-=dm;
+            const double left=b.mass/.95;
+            progress_=1.-left;
+            a.radius=.53*std::pow(a.mass/2.05,.8);
+            b.radius*=std::pow(left/fraction,.47);
+            kelvin_[0]=9100*std::pow(a.mass/2.05,.55);
+            kelvin_[1]=3200+1100*std::pow(left,.4);
+            // The stellar core has finite extent, so do not collapse a
+            // point-mass Kepler orbit to zero inside the common envelope.
+            const double scale=(.08+.92*std::pow(left,.55))/(.08+.92*std::pow(fraction,.55));
+            if(left<1.e-6){
+                // The whole elongated core lies below the receiving photosphere.
+                a.mass=total;a.p=center;a.v=velocity;a.spin+=orbital+b.spin;
+                a.radius=.53*std::pow(total/2.05,.8);
+                kelvin_[0]=9100*std::pow(total/2.05,.55);
+                eventTime=time;
+                progress_=1.;
+                bodies.erase(bodies.begin()+1); // planet IDs remain 2 and 3
+                return;
+            }
+            const Vec3 r=dr*scale,v=dv/std::sqrt(scale);
+            a.spin+=orbital-cross(r,v)*(a.mass*b.mass/total);
+            a.p=center-r*(b.mass/total); b.p=center+r*(a.mass/total);
+            a.v=velocity-v*(b.mass/total); b.v=velocity+v*(a.mass/total);
+            return;
+        }
+        const double dm=std::min(h*1.54e-6*std::exp(std::clamp(excess,-48.,3.)),b.mass*.001);
         const double total=a.mass+b.mass, product=a.mass*b.mass;
         const Vec3 com=a.p+dr*(b.mass/total), speed=a.v+dv*(b.mass/total);
         a.mass+=dm;
@@ -164,12 +205,7 @@ private:
         b.p=com+r*(a.mass/total);
         a.v=speed-v*(b.mass/total);
         b.v=speed+v*(a.mass/total);
-        if (mode_==14) {
-            a.radius=.53*std::pow(a.mass/2.05,.8);
-            b.radius=.91*std::pow(b.mass/.95,.6);
-            kelvin_[0]=9100*std::pow(a.mass/2.05,.55);
-            kelvin_[1]=4300*std::pow(b.mass/.95,.4);
-        } else if (eventTime<0) {
+        if (eventTime<0) {
             // Nauenberg radius, SI. The large displayed WD is not used here.
             const double u=std::pow(a.mass/1.44,2./3.);
             const double radius=.0112*solarRadiusM*std::sqrt(1/u-u);
@@ -188,34 +224,50 @@ private:
     }
 
     void inspiral(double target) {
-        if (eventTime>=0) return;
+        if(bodies.size()==1)return;
         auto& a=bodies[0];
         auto& b=bodies[1];
-        const double m=a.mass+b.mass, eta=a.mass*b.mass/(m*m);
-        // Circular Peters evolution in x=a/(GM/c²), τ=t/(GM/c³).
-        // The simulation clock advances 120 geometric time units per second.
-        constexpr double initial=11., contact=2., clock=120.;
-        const double k=64.*eta/5.;
-        const double end=(std::pow(initial,4)-std::pow(contact,4))/(4*k*clock);
-        if (target>=end) {
-            const double loss=.048*std::pow(4*eta,2);
-            a.mass=m*(1-loss);
-            a.p=a.v={};
-            a.radius=2*(1-loss)/2.6;
-            energy=m*loss/2.2;
-            eventTime=end;
-            bodies.resize(1);
-            return;
+        // Peters is a weak-field approximation. At x=6 switch to a
+        // finite-rate plunge with matched separation and phase derivatives.
+        constexpr double total=56., eta=36.*20./(total*total), initial=11., join=6.;
+        constexpr double clock=120., k=64.*eta/5., duration=4.6;
+        constexpr double start=(14641.-1296.)/(4*k*clock);
+        double x,phase,dx,omega;
+        auto angle=[](double r){return .4*(std::pow(initial,2.5)-std::pow(r,2.5))/k;};
+        if(target<start){
+            x=std::sqrt(std::sqrt(14641.-4*k*clock*target));
+            dx=-k*clock/(x*x*x);
+            phase=angle(x);
+            omega=clock/std::pow(x,1.5);
+        }else{
+            eventTime=start;
+            double u=std::clamp((target-start)/duration,0.,1.);
+            progress_=u*u*(3.-2.*u);
+            constexpr double loss=.048*(4*eta)*(4*eta);
+            energy=total*loss*progress_/2.2;
+            b.mass=20.*(1.-u)*(1.-u)*(1.+2.*u);
+            a.mass=total-2.2*energy-b.mass;
+            a.radius=2.*a.mass/(total*2.6);
+            b.radius=2.*b.mass/(total*2.6);
+            if(u>=1.){
+                a.p=a.v={};
+                bodies.resize(1);
+                return;
+            }
+            constexpr double q=2.-duration*k*clock/1296.;
+            x=join*(1.-u)*(1.-u)*(1.+q*u);
+            dx=join*(1.-u)*(q-2.-3.*q*u)/duration;
+            double w0=clock/std::pow(join,1.5);
+            omega=w0*(1.-u)*(1.+2.4*u);
+            phase=angle(join)+w0*duration*u*(1.+u*(.7-.8*u));
         }
-        const double x=std::sqrt(std::sqrt(std::pow(initial,4)-4*k*clock*target));
-        const double phase=.4*(std::pow(initial,2.5)-std::pow(x,2.5))/k;
-        const Vec3 radial{std::cos(phase),0,-std::sin(phase)};
-        const Vec3 tangent{radial.z,0,-radial.x};
-        const Vec3 r=radial*(x/2.6);
-        const Vec3 v=(radial*(-k/(x*x*x))+tangent/std::sqrt(x))*(clock/2.6);
-        a.p=r*(-b.mass/m);
-        b.p=r*(a.mass/m);
-        a.v=v*(-b.mass/m);
-        b.v=v*(a.mass/m);
+        Vec3 radial{std::cos(phase),0,-std::sin(phase)};
+        Vec3 tangent{radial.z,0,-radial.x};
+        Vec3 r=radial*(x/2.6), v=(radial*dx+tangent*(x*omega))/2.6;
+        double fraction=b.mass/(a.mass+b.mass);
+        a.p=-r*fraction;
+        b.p=r*(1.-fraction);
+        a.v=-v*fraction;
+        b.v=v*(1.-fraction);
     }
 };

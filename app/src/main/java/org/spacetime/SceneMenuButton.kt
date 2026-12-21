@@ -46,7 +46,7 @@ internal class SceneMenuButton(context: Context) : View(context) {
 
     init {
         tag = "scene-menu"
-        contentDescription = "Abrir explorador"
+        contentDescription = "Abrir atlas"
         isFocusable = true
         isClickable = true
         placeCornerButton(right = false)

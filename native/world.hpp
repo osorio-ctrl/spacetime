@@ -6,6 +6,7 @@
 #include "envelope.hpp"
 #include "entry.hpp"
 #include "frontier.hpp"
+#include "encounters.hpp"
 #include "landscape.hpp"
 #include "city_view.hpp"
 #include "geography.hpp"
@@ -85,6 +86,8 @@ private:
     std::unordered_map<int,city::Community> visited;
     double civicTime=0;
     int landingSite(Vec3 direction);
+    bool coastalLanding=false;
+    Rotation coastalPose;
     void enterEarth(double zoom);
     void changeWeather(int mode);
     city::View district;
@@ -105,6 +108,32 @@ private:
         int biosphere,region,skyStep;
         double regionTime,azimuth,elevation,range;
     } saved;
+    struct Site {
+        Vec3 p{};
+        double span=0;
+        uint64_t seed=0;
+        int model=2;
+    };
+    struct Window {
+        Site site;
+        int parent=-1;
+        bool active=false;
+        double unit=1, exit=1;
+    } window;
+    bool atlasFlight=false,trackingEarth=false;
+    int fieldKey=-1;
+    bool approaching=false;
+    Site approachTarget;
+    int approachField=0;
+    std::unordered_map<uint64_t,Encounter> encounters;
+    double fieldClock=0;
+    void encounterDestination(int model);
+    std::vector<Site> sites;
+    void atlasDestination(int index);
+    void populate(Frame& f);
+    void approachSite(Site site,int parent,bool jump);
+    bool selectSite(Vec3 ray,double tolerance);
+    bool traverse();
     void settle();
     void refresh();
     void flyTo(int key,double d);

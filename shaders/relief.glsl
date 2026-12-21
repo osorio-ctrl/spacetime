@@ -32,7 +32,19 @@ float bowlField(vec3 p){
 
 // Signed altitude relative to the local datum, before filling the oceans.
 // Only the sub-texel detail is synthetic for the three measured maps.
-float terrainField(vec3 p,int kind,vec3 key,float footprint){
+// Excavation and rim growth share contact locations with the mass solver
+// and ejecta emitter. Sizes use chord length, heights use local DEM units.
+float excavation(vec3 p,vec3 localCentre,float radius,float age){
+    if(radius<=0.||age<0.)return 0.;
+    float d2=dot(p-localCentre,p-localCentre);
+    if(d2>2.25*radius*radius)return 0.;
+    float reach=smoothstep(0.,.11+.18*radius,age);
+    float x=sqrt(d2)/max(.00001,radius*(.22+.78*reach));
+    float ejecta=exp(-sq((x-.94)/.15));
+    float hollow=1.-smoothstep(.06,.91,x);
+    return (.32*ejecta-.83*hollow)*reach*min(1.,radius*6.);
+}
+float terrainField(vec3 p,int kind,vec3 key,float footprint,uint id,float spin){
     bool mapped=kind==4||kind==5||kind==10;
     float h;
     float rough=1.;
@@ -121,6 +133,13 @@ float terrainField(vec3 p,int kind,vec3 key,float footprint){
             wavelength*=.276; amplitude*=.31;
         }
     }
+    if(id==1u&&f.impact.w==1.&&f.eventData.x>=0.){
+        h+=excavation(p,terrainLocal(id,f.impact.xyz,kind,spin),f.damage.z,f.eventData.x);
+        for(int j=0;j<min(int(f.damage.w),8);++j)
+            h+=excavation(p,terrainLocal(id,f.scars[j].xyz,kind,spin),f.scars[j].w,f.scarAge[j].x);
+        for(int j=2;j<10;++j)if(f.wake[j].w>0.)
+            h+=excavation(p,terrainLocal(id,f.wake[j].xyz,kind,spin),.024,f.wake[j].w);
+    }
     return clamp(h,-1.,1.);
 }
 
@@ -143,7 +162,7 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     // this ray origin along the radial direction without changing the view.
     if(eyeRadius<1.+height+.00005){
         vec3 vertical=ro/eyeRadius;
-        float floorZ=terrainField(terrainLocal(id,vertical,kind,spin),kind,key,0.);
+        float floorZ=terrainField(terrainLocal(id,vertical,kind,spin),kind,key,0.,id,spin);
         float safe=1.+height*solidAltitude(floorZ,wet)+.00004;
         if(eyeRadius<safe){ ro=vertical*safe; eyeRadius=safe; }
     }
@@ -188,7 +207,7 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
         float radius=length(point);
         geometric=point/max(radius,.000001);
         local=terrainLocal(id,geometric,kind,spin);
-        h=terrainField(local,kind,key,footprint);
+        h=terrainField(local,kind,key,footprint,id,spin);
         float surface=1.+height*solidAltitude(h,wet);
         float gap=radius-surface;
         if(abs(gap)<epsilon || height==0.){bracket=true;break;}
@@ -239,7 +258,7 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     int taps=centred?4:2;
     for(int k=0;k<taps;k++){
         vec3 dir=(k%2==0?east:north)*(k<2?1.:-1.);
-        float hd=terrainField(normalize(local+e*dir),kind,key,footprint);
+        float hd=terrainField(normalize(local+e*dir),kind,key,footprint,id,spin);
         grad[k%2]+=(k<2?1.:-1.)*(solidAltitude(hd,wet)-solidAltitude(h,wet));
     }
     grad*=height/(e*(centred?2.:1.));

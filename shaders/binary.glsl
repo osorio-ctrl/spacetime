@@ -36,6 +36,8 @@ vec3 plasmaTorus(vec3 ray,float nearest,Object star,float outer,bool compact,flo
         vec3 angular=cross(sep,dv);
         grav=dot(angular,angular)/max(.0001,length(sep)*(f.obj[0].info.y+f.obj[1].info.y));
     }
+    // The second slot becomes a planet when the stellar donor disappears.
+    if(f.state.x==14u)grav=TAU*TAU*2.8*2.8*2.8/(5.4*5.4*3.);
     if(compact)grav=.35; // visually slowed near the horizons
     for(int j=0;j<steps;j++,t+=ds){
         vec3 p=offset+t*ray;
@@ -176,24 +178,71 @@ vec3 binaryEffects(vec3 color,vec3 ray,float nearest){
         return color+polarOutflow(ray,nearest,p.xyz,magnetic,p.w,true);
     }
     if(mode!=14u && mode!=15u && mode!=18u)return color;
-    bool pair=f.counts.w>1u;
+    float absorbed=sat(f.eventData.z);
+    bool pair=f.counts.w>1u && (mode!=14u || f.obj[1].info.x==1.);
     float separation=pair?distance(f.obj[0].pos.xyz,f.obj[1].pos.xyz):0.;
     if(mode==15u){
-        int count=pair?2:1;
-        for(int i=0;i<count;i++){
+        // Shrinking tidal lobes feed a common flow centred on the mass
+        // barycentre. Fade both mini-discs before their radii vanish.
+        Object commonHole=f.obj[0];
+        if(pair){
+            float total=f.obj[0].info.y+f.obj[1].info.y;
+            commonHole.pos.xyz=mix(f.obj[0].pos.xyz,f.obj[1].pos.xyz,f.obj[1].info.y/total);
+            commonHole.pos.w+=f.obj[1].pos.w;
+            commonHole.info.y=total;
+            // Blend the silhouettes only around the neck and only when
+            // close in 3D. A distant line-of-sight eclipse stays separate.
+            float neck=1.-smoothstep(1.,1.4,separation/commonHole.pos.w);
+            float k=.81*f.obj[1].pos.w*neck;
+            if(k>.001){
+                vec3 a=f.obj[0].pos.xyz,b=f.obj[1].pos.xyz;
+                float za=dot(a,ray),zb=dot(b,ray);
+                float da=length(a-za*ray)-f.obj[0].pos.w;
+                float db=length(b-zb*ray)-f.obj[1].pos.w;
+                float h=sat(.5+.5*(db-da)/k);
+                float d=mix(db,da,h)-k*h*(1.-h);
+                float w=max(.003,abs(za)*f.eye.w/f.screen.y);
+                if(min(za,zb)>0. && d<3.*w){
+                    float bridge=4.*h*(1.-h)*neck;
+                    color*=1.-bridge*(1.-smoothstep(-w,w,d));
+                    color+=bridge*vec3(1.,.81,.56)*exp(-sq(d/w));
+                    if(d<0.)nearest=min(nearest,mix(zb,za,h));
+                }
+            }
+        }
+        float commonWeight=1.-smoothstep(1.12,3.35,separation/commonHole.pos.w);
+        for(int i=0;i<2 && pair && commonWeight<1.;i++){
             Object hole=f.obj[i];
             float radius=hole.pos.w;
-            float outer=pair?min(radius*4.6,separation*.466):4.1*radius;
+            float outer=min(radius*4.6,separation*.466);
             vec3 axis=normalize(i==0?vec3(.105,1.,.14):vec3(-.19,1.,-.13));
-            color+=plasmaTorus(ray,nearest,hole,outer,true,float(i)*4.5);
-            color+=polarOutflow(ray,nearest,hole.pos.xyz,axis,radius,false);
+            float viable=smoothstep(1.19,1.60,outer/radius);
+            color+=(1.-commonWeight)*(viable*plasmaTorus(ray,nearest,hole,outer,true,float(i)*4.5)
+                                       +polarOutflow(ray,nearest,hole.pos.xyz,axis,radius,false));
         }
+        if(commonWeight>0.){
+            float r=commonHole.pos.w;
+            // A transient compression wave heats the surrounding plasma,
+            // not the vacuum. Remain dark over the capture silhouette.
+            float heating=.88*exp(-sq((absorbed-.56)*4.8));
+            float inflow=commonWeight*(1.+heating);
+            color+=inflow*plasmaTorus(ray,nearest,commonHole,4.1*r,true,0.);
+            vec3 pole=normalize(vec3(.09,1.,.12));
+            color+=commonWeight*polarOutflow(ray,nearest,commonHole.pos.xyz,pole,r,false);
+        }
+    }else if(mode==14u){
+        float outer=max(.397*separation,1.82*f.obj[0].pos.w);
+        float flow=pair?1.-smoothstep(.68,.91,absorbed):0.;
+        float decay=exp(-.2*max(f.eventData.x,0.));
+        float heat=1.+1.1*exp(-sq((absorbed-.81)*5.));
+        color+=decay*heat*plasmaTorus(ray,nearest,f.obj[0],outer,false,0.);
+        if(flow>0.)color+=flow*heat*transferRibbon(ray,nearest,outer);
     }else if(pair){
-        float outer=separation*(mode==14u?.397:.366);
-        float clearing=mode==18u && f.eventData.x>=0. ? 1.-.92*exp(-f.eventData.x*.41) : 1.;
+        float outer=separation*.366;
+        float clearing=f.eventData.x>=0. ? 1.-.92*exp(-f.eventData.x*.41) : 1.;
         color+=clearing*(plasmaTorus(ray,nearest,f.obj[0],outer,false,0.)
                         +transferRibbon(ray,nearest,outer));
-        if(mode==18u)color+=accretionNova(ray,nearest);
+        color+=accretionNova(ray,nearest);
     }
     return color;
 }

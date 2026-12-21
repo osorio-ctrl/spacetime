@@ -236,7 +236,7 @@ vec3 deepSky(vec3 offset,vec3 ray,float halfChord,float depth,int kind,vec2 rota
             c+=vec3(.78,.69,.57)*ds*envelope*exp(-9.*sqrt(r))*(.3+noise3(p*140.));
         }
     }
-    return c;
+    return c+volumeStars(offset-ray*depth,ray,2.*f.eye.w/f.screen.y,kind,0.,int(f.state.w),1.-trans);
 }
 
 #include "landscape_micro.glsl"
@@ -591,6 +591,10 @@ void main(){
         bool saturn=(solar&&kind>=6&&kind<=9)||(f.state.x==3u&&kind==7);
         float stretch=0.;
         vec3 axis=vec3(0.,1.,0.);
+        if(star&&f.state.x==14u&&i==1u){
+            axis=normalize(body.xyz-f.obj[0].pos.xyz);
+            stretch=1.14+1.45*smoothstep(.02,.85,f.eventData.z);
+        }
         if(star&&f.state.x==0u){
             float disruption=sat(f.params.x);
             axis=normalize(body.xyz-f.obj[0].pos.xyz);
@@ -660,7 +664,7 @@ void main(){
         bool solid=impact<boundary&&hit>0.;
         bool localImpact=f.surface[i].w>0.;
         if(localImpact)kind=int(f.surface[i].w);
-        bool terrain=(solar||f.state.x==2u||localImpact)&&!star&&!cloudWorld&&kind<=14;
+        bool terrain=(solar||f.state.x==2u||localImpact||(planetary&&i==1u))&&!star&&!cloudWorld&&kind<=14;
         float footprint=dx/radius;
         if(terrain&&radius>dx*3.&&f.geo.x!=10.){
             solid=terrainHit(i,kind,ro,rd,info.z,footprint,hit,radial,normal,land);

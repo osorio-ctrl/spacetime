@@ -365,6 +365,12 @@ void main(){
     float wet=poweredCity()&&f.transit.x==0.?sat(f.storm.x):0.;
     vec3 emit=vec3(0.);
     vec3 reflection=reflect(ray,n);
+    if(wet>.01&&groupId==0u&&n.y>.55&&foot<.089){
+        float cover=smoothstep(-.47,-.02,p.y-roofAt(p.xz));
+        wet*=cover;
+        float splash=impactCrown(p.xz,f.sky.w,foot)*wet;
+        emit+=vec3(.47,.66,.81)*splash*(.096+.48*day);
+    }
     float visibility=cityShadow(p,n)*(1.-.73*wet);
     float ao=1.;
     float spec=.018;

@@ -179,6 +179,9 @@ void Sandbox::reset(int scene) {
     eventTime = -1;
     eventEnergy = eventCost = 0;
     eventNormal = {};
+    impactOffset=impactVelocity=targetOffset={};
+    impactorRadius=impactorMass=targetRadius=0;
+    fallback={};
     localHeat=globalHeat=craterSize=heatReservoir=0;
     history={};
     historyCount=0;
@@ -451,6 +454,13 @@ void Sandbox::registerImpact(const Body& target, const Body& projectile, const B
     } else {
         planetaryEjecta(merged);
     }
+    const Body& remnant=mode==11?merged:bodies[1];
+    impactOffset=projectile.p-remnant.p;
+    targetOffset=target.p-remnant.p;
+    impactVelocity=projectile.v-remnant.v;
+    impactorRadius=projectile.radius;
+    impactorMass=projectile.mass;
+    targetRadius=target.radius;
     const Material material=rock(mode);
     const double binding=.6*target.mass*target.mass/target.radius;
     const double resistance=binding+material.strength*target.mass;
@@ -495,6 +505,14 @@ void Sandbox::resolveContacts() {
             if (a.id==1 && (mode==11 || (eventTime<0 && (mode==6 || mode==8 || mode==12)))) {
                 registerImpact(a,b,merged);
                 if (mode!=11) return;
+            }
+            if(a.id==1 && b.id>=3 && eventTime>=0 && (mode==6||mode==8||mode==12)){
+                // Compression of the inelastic collision can relight a plume.
+                // These samples do not add mass, energy or an extra impulse.
+                double kinetic=.5*(a.mass*b.mass/merged.mass)*dot(a.v-b.v,a.v-b.v);
+                std::move_backward(fallback.begin(),fallback.end()-1,fallback.end());
+                fallback[0]={normalized(b.p-a.p),time,kinetic,
+                             -std::expm1(-kinetic*500),b.radius};
             }
             bodies[i] = merged;
             bodies.erase(bodies.begin()+j);

@@ -349,7 +349,7 @@ internal class SceneMenu(
             hideKeyboard()
             cities()
         },dp(48),dp(48))
-        else if (!root) heading.addView(headerButton(Mark.BACK,"menu-back","Categorías",::home),dp(48),dp(48))
+        else if (!root) heading.addView(headerButton(Mark.BACK,"menu-back","Atlas",::home),dp(48),dp(48))
         val titles = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(text("SPACETIME",10.5f,cyan,true).apply { letterSpacing = .23f })
@@ -409,16 +409,37 @@ internal class SceneMenu(
     }
 
     private fun home() {
-        page("Explorar",root=true)
+        page("Atlas",root=true)
+        val flight = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15),dp(13),dp(12),dp(13))
+            contentDescription = "Atlas libre. Explorar el universo."
+            addView(Emblem(context,Mark.ORBIT,cyan),dp(34),dp(34))
+            val title = text("Atlas libre",19f,ink,true).apply { setPadding(dp(14),0,0,0) }
+            addView(title,LinearLayout.LayoutParams(0,WRAP,1f))
+            addView(Emblem(context,Mark.NEXT,cyan),dp(25),dp(25))
+        }
+        pressable(flight,"atlas-free",0xcc185156.toInt()) {
+            send(33,0f,0f)
+            dismiss()
+        }
+        list.addView(flight,LinearLayout.LayoutParams(MATCH,WRAP).apply {
+            setMargins(dp(3),dp(6),dp(3),dp(3))
+        })
+        section("Puntos de interés")
+        tour("poi",33,1,"Tierra","Saturno","Galaxia","Nebulosa","Encuentros")
+        category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
+        section("Destinos")
+        category(Mark.GALAXY,"atlas","Catálogo celeste","Estrellas, nebulosas y galaxias",::atlas)
         category(Mark.SUN,"solar","Sistema Solar","Planetas, Luna y cuerpos menores",::solar)
-        category(Mark.GALAXY,"atlas","Atlas","Estrellas, galaxias y exoplanetas",::atlas)
+        category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
+        section("Paisajes y atmósferas")
         category(Mark.SKIES,"skies","Cielos","Crepúsculos, nubes y lluvia",::skies)
         category(Mark.LAND,"land","Tierra dinámica","Océanos, atmósfera y relieve",::land)
         category(Mark.CITY,"cities","Ciudades","Barrios, aeropuertos y vuelos de dron",::cities)
-        category(Mark.PLANET,"worlds","Nuevos mundos","Sistemas generados",::worlds)
-        category(Mark.ORBIT,"lab","Laboratorio","Formación, impactos y fusiones",::laboratory)
-        category(Mark.CAMERA,"camera","Controles","Cámara, tiempo y cuadrícula",::controls)
         category(Mark.WEATHER,"weather","Clima y mapas","Atmósferas y registros terrestres",::weather)
+        visit()
+        phenomena()
     }
 
     private fun section(label: String) {
@@ -456,9 +477,9 @@ internal class SceneMenu(
         }.toTypedArray())
     }
     private fun visit() {
-        section("Laboratorio en este lugar")
+        section("Fenómenos simulados en este lugar")
         choices(Destination("visit","Visitar fenómeno",18),
-            Destination("return-atlas","Volver al atlas",19))
+            Destination("return-atlas","Regresar al punto de partida",19))
     }
     private fun lunarShortcut() {
         choices(Destination("earth-moon","Luna desde la Tierra",31,2f))
@@ -475,8 +496,8 @@ internal class SceneMenu(
         visit()
     }
     private fun atlas() {
-        page("Atlas")
-        choices(scene(2,"Vista inicial del atlas"))
+        page("Catálogo celeste")
+        choices(scene(2,"Vista de la Vía Láctea"))
         section("Nebulosas, remanentes y cuásares")
         list.addView(text("Las reconstrucciones en 3D son ilustrativas.",13f,secondary).apply {
             setPadding(dp(7),0,dp(7),dp(7))
@@ -508,9 +529,7 @@ internal class SceneMenu(
             Destination("planet-next","Siguiente planeta",17))
         visit()
     }
-    private fun laboratory() {
-        page("Laboratorio")
-        visit()
+    private fun phenomena() {
         section("Gravedad y estrellas")
         choices(scene(0,"Disrupción de marea"),scene(15,"Fusión de agujeros negros"),
             scene(4,"Choque de estrellas"),scene(9,"Supernova"),

@@ -45,6 +45,22 @@ void main(){
     }
     if(color.x<0.)color=panoramaClouds(ro,rd,sun,profile,kind,f.sky.z,f.sky.w,int(f.state.w));
     else if(profile<6)color*=.009+.991*smoothstep(-.185,-.018,sun.y);
+    if(profile==4&&(kind==4||kind==5)){
+        bool dust=kind==5;
+        vec3 eye=ro*1000.;
+        eye.y+=1.72;
+        if(dust)eye.xz+=vec2(hash(f.sky.z),hash(f.sky.z+73.))*18000.;
+        eye.y+=1000.*groundHill(eye.xz*.001,dust?1.37:.75);
+        vec2 wind=dust?vec2(8.7,3.15):vec2(3.8,1.25);
+        float particles=fallingMatter(eye,rd,skyGroundDepthM,wind,f.sky.w,1000.,dust?2:0,false);
+        float daylight=.17+.83*smoothstep(-.15,.14,sun.y);
+        if(!dust&&skyGroundDepthM<29.){
+            vec3 surface=eye+rd*skyGroundDepthM;
+            float width=2.*f.eye.w/f.screen.y*skyGroundDepthM;
+            particles+=.34*impactCrown(surface.xz,f.sky.w,width);
+        }
+        color+=particles*(dust?vec3(.39,.216,.087):vec3(.23,.316,.408))*daylight;
+    }
     // A camera with partial exposure compensation retains the difference
     // between an inner planet and a more weakly illuminated outer planet.
     float exposure=clamp(pow(max(.0001,f.skySun.w),.19),.23,1.87);

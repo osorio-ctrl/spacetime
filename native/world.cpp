@@ -43,7 +43,7 @@ void World::load(Catalog::Reader reader) {
     }
     weatherMap=reader("weather.rgba");
     if(weatherMap.size()!=512*256*4)throw std::runtime_error("Invalid NOAA field");
-    scene(0);
+    atlasDestination(0);
 }
 const World::Entity* World::find(int key) const {
     for(auto& b:bodies) if(b.key==key)return &b;
@@ -118,6 +118,9 @@ void World::refresh(){
                 }
             }
             bodies.push_back({{},{},.00465047/AU,1,1,0});
+            if(window.active){
+                for(auto& b:bodies)if(b.key<frontierId)b.p-=window.site.p;
+            }
         }
         if(locked>=starId && size_t(locked-starId)<catalog.stars.size()){
             auto& s=catalog.stars[locked-starId];
@@ -166,7 +169,17 @@ void World::refresh(){
         }
     }
 }
+#include "journey.inl"
+
 void World::scene(int id){
+    if(window.active&&current!=2){
+        auto slot=encounters.find(window.site.seed);
+        if(slot!=encounters.end())slot->second.exchange(sandbox,binaries,aggregate,entry,envelope);
+    }
+    coastalLanding=false;
+    trackingEarth=false;
+    window={};approaching=false;sites.clear();fieldKey=-1;
+    atlasFlight=false;
     lunarView=solarCycle=false;
     district={};
     sky={};
@@ -239,7 +252,7 @@ void World::pick(double x,double y){
         if(current==21&&b.key==1&&(entry.remaining<.001||length(entry.position)<.97))continue;
         if(current==0&&b.key==1&&sandbox.disruption>.86)continue;
         Vec3 q=b.p-eye;
-        if(current==2&&b.type<20&&b.radius<length(q)*1.e-5&&b.key!=locked)continue;
+        if(current==2&&b.type<20&&b.radius<length(q)*1.e-5&&b.key!=locked&&!(window.active&&b.key>=frontierId))continue;
         double t=dot(q,dir);
         if(t<=0)continue;
         // Unresolved catalogue volumes must not win a tap across empty space.
@@ -253,7 +266,14 @@ void World::pick(double x,double y){
             if(score<best){best=score;key=b.key;}
         }
     }
-    if(key<0&&(current==1||current==2)){
+    if(locked>=0&&key==locked&&find(key)->type>=20&&length(find(key)->p-eye)<find(key)->radius)
+        key=-1;
+    // Keep the precise centre of an unresolved volume available for
+    // re-anchoring. Its stars become selectable during the approach.
+    bool volumeTap=key>=0&&find(key)->type>=20;
+    bool central=volumeTap&&length(cross(normalized(find(key)->p-eye),dir))<.009*fov;
+    if((key<0||(volumeTap&&!central))&&selectSite(dir,.033*fov))return;
+    if(key<0&&(current==1||current==2)&&!window.active){
         int i=catalog.pickStar(eye/(current==1?AU:1.),dir,.003*fov,current==2&&length(eye)>1.e5);
         if(i>=0&&(current!=1||i<16000)){
             const auto& star=catalog.stars[i];
@@ -350,6 +370,18 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
 }
 #include "city_view.inl"
 void World::gesture(int kind,float x,float y){
+    if(kind==2||kind==5||kind==22||(kind==3&&x<0))approaching=false;
+    if(kind==33){atlasDestination(int(x));return;}
+    if(kind==1||kind==2||kind==5||kind==11||kind==22)trackingEarth=false;
+    if(kind==3&&coastalLanding&&x<0&&range*std::exp(-double(x))>1.32){
+        const auto view=coastalPose;const double longitude=spin;const bool hold=paused;
+        gesture(15,4);spin=longitude;orientation=view;paused=hold;
+        const auto earth=find(3);
+        pivot=earth->p;
+        distance=earth->radius*1.001;
+        goal=earth->radius*(1.+.012*std::exp(std::min(8.,-double(x))));
+        eye=pivot+orientation.apply(Z)*distance;return;
+    }
     if(kind==31){
         if(x==2){
             gesture(15,10);
@@ -394,7 +426,15 @@ void World::gesture(int kind,float x,float y){
                     v.lateral=v.bearing;v.turn=v.pitch=v.bank=0.;
                 }
             }
-            else v.offset+=Rotation::axis(Y,v.bearing).apply(-Z)*(6.*x);
+            else if(x<0&&v.location.located){
+                auto view=Rotation::axis(Y,v.bearing)*Rotation::axis(X,v.tilt)*Rotation::axis(Z,v.roll);
+                auto pos=v.focus+view.apply(Z)*v.distance;
+                v.altitude=std::max(1.85,pos.y-v.mesh->ground(pos.x,pos.z));
+                v.requested=std::clamp(v.altitude*std::exp(-3.*x),1.85,5.e7);
+                v.lateral=v.bearing-.085;v.zoomRate=3.4;
+                v.landing=true;v.walking=false;
+                v.turn=v.pitch=v.roll=v.bank=0;v.offset={};
+            }else v.offset+=Rotation::axis(Y,v.bearing).apply(-Z)*(6.*x);
             return;
         case 4:v.bank-=x;return;
         case 5:case 22:case 25:openCity(0);return;
@@ -442,6 +482,24 @@ void World::gesture(int kind,float x,float y){
         if(locked>=0)release();
         pan+=orientation.apply({-x,y,0})*(distance*2*fov);break;
     case 3:
+        if(atlasFlight&&locked<0&&skyStep!=6&&(!window.active||x>0)&&!region&&!approaching){
+            // True free flight has no fixed pivot to run into. A pinch moves
+            // along the sightline. Re-evaluate the step length on each input.
+            Vec3 ray=orientation.apply(-Z);
+            if(x>0&&selectSite(ray,.026*fov))break;
+            // Retain a local scale while moving beyond the old focal point.
+            double unit=std::max(distance,1.e-13);
+            for(const auto& body:bodies){
+                double d=length(body.p-eye);
+                if(body.type<20)unit=std::min(unit,std::max(.025*body.radius,d-body.radius));
+            }
+            pan+=ray*(unit*std::clamp(double(x),-2.,.85));
+            break;
+        }
+        if(window.active&&current==2&&locked==frontierId&&x>0&&goal*exp(-x)<1.8/AU){
+            int planet=frontierId+frontier.firstPlanet();
+            flyTo(planet,find(planet)->radius*4.5);break;
+        }
         if(current==1&&locked==3&&!archive&&!region&&!event&&!horizon&&x>0&&
            goal*std::exp(-double(x))<find(3)->radius*1.025){
             enterEarth(x);break;
@@ -527,9 +585,9 @@ void World::gesture(int kind,float x,float y){
     case 11:spin+=x;break;
     case 12:scene(x>0?3:0);break;
     case 13:nightTarget=x>.5?1.:0.;break;
-    case 14:scene(int(x));break;
+    case 14:encounterDestination((int(x)%22+22)%22);break;
     case 15:{
-        scene(1);
+        scene(1);atlasFlight=true;
         int slot=std::clamp(int(x),1,14);
         int key=slot==14?10:slot>=11?slot:slot-1;
         const Entity* b=find(key);
@@ -538,9 +596,9 @@ void World::gesture(int kind,float x,float y){
         break;
     }
     case 16:
-        scene(2); tour=std::clamp(int(x),0,15)-1; gesture(10); settle();break;
+        scene(2);atlasFlight=true; tour=std::clamp(int(x),0,15)-1; gesture(10); settle();break;
     case 28:{
-        scene(2);
+        scene(2);atlasFlight=true;
         int id=std::clamp(int(x),1,15)-1;
         if(id==12)cloudIndex=cloudIndex%9999+1;
         constexpr double framing[]={2.36,3.28,2.82,2.88,3.20,2.,1.95,1.95,1.95,1.95,1.95,1.95,1.95,24.,2.};
@@ -686,7 +744,7 @@ Frame World::step(double dt,int width,int height,int quality){
             double far=std::clamp((length(eye-b.p)/b.radius-15.)/25.,0.,1.);
             solarRate=std::min(solarRate,.6*far+(1.-far)*(180./86400.));
         }
-        if(event||horizon)solarRate=.002;
+        if(event||horizon||(atlasFlight&&current==1&&locked==3&&distance<.005))solarRate=.002;
         if(solarCycle&&current==1&&locked>=0&&locked<19)solarRate=std::abs(rotation::solarDay(locked))/60.;
         if(solarCycle&&current==2&&locked>=exoId&&locked<starId&&find(locked))
             solarRate=std::abs(modelDay(locked,find(locked)->type,generated?address:0))/60.;
@@ -694,7 +752,11 @@ Frame World::step(double dt,int width,int height,int quality){
         if(region)solarRate=0.;
         double previousDay=days;
         days=std::clamp(days+sim*solarRate,-9497.,9130.);
-        if(horizon&&current==1&&locked>=0&&locked<19){
+        if(distance>.005)trackingEarth=false;
+        if(trackingEarth&&current==1&&locked==3&&distance<.00045){
+            const double turn=rotation::angle(3,days)-rotation::angle(3,previousDay);
+            orientation=Rotation::axis(Rotation::axis(X,-.4091).apply(Y),turn)*orientation;
+        }else if(horizon&&current==1&&locked>=0&&locked<19){
             double turn=tau*(days-previousDay)/rotation::period(locked);
             orientation=Rotation::axis(normalized(rotation::pole(locked)),turn)*orientation;
         }else if(horizon&&current==2&&locked>=exoId&&locked<starId&&find(locked)){
@@ -771,7 +833,9 @@ Frame World::step(double dt,int width,int height,int quality){
     auto* target=find(locked);
     if(!target&&locked>=0){
         // The followed projectile has become part of its remnant.
-        if(collisionMode()&&locked>=2&&find(1)){
+        if((current==14||current==15)&&locked==1&&find(0)){
+            flyTo(0,std::max(goal,4.));target=find(0);
+        }else if(collisionMode()&&locked>=2&&find(1)){
             flyTo(1,std::max(goal,4.));
             target=find(1);
         }else release();
@@ -781,8 +845,8 @@ Frame World::step(double dt,int width,int height,int quality){
         if(dt>0.)anchorVelocity+=(back-oldBack)*(distance/dt);
         bool stone=(current==21&&target->key==1)||(collisionMode()&&target->key>1)||(current==13)||
                    (current==1&&(target->key==12||target->key==13||(target->type>=15&&target->type<20)));
-        bool volume=current==2&&target->type>=30&&target->type<=43;
-        goal=std::max(goal,target->radius*(volume?.025:stone?1.45:region==12?1.000018:1.0001));
+        bool volume=current==2&&target->type>=20&&target->type<=43;
+        goal=std::max(goal,target->radius*(volume?(atlasFlight?1.e-12:.025):stone?1.45:region==12?1.000018:1.0001));
     }
     double before=distance;
     // A log-space transition keeps details stable at both AU and parsec scales.
@@ -792,6 +856,10 @@ Frame World::step(double dt,int width,int height,int quality){
         anchorOffset*=std::exp(-dt*24.);
         pivot=target->p+anchorOffset;
         eye=pivot+back*distance;
+    }else if(approaching){
+        pivot=approachTarget.p*(current==1?AU:1.);
+        anchorOffset*=std::exp(-dt*6.);
+        eye=pivot+back*distance+anchorOffset;
     }else if(skyStep==6){
         // Keep the cosmic tour centred when looking around. Move the
         // pivot smoothly from the Galactic centre to the Solar System.
@@ -802,8 +870,9 @@ Frame World::step(double dt,int width,int height,int quality){
         pan*=1-k;drift*=std::exp(-dt*3.);
         pivot=eye-back*distance;
     }
+    if(traverse())return step(0,width,height,quality);
     if(current==1&&length(eye)>2000.)convert(2);
-    else if(current==2&&length(eye)<1200./AU&&locked<atlasId)convert(1);
+    else if(current==2&&!window.active&&!approaching&&length(eye)<1200./AU&&locked<atlasId)convert(1);
     Frame f{};
     put(f.environment,{animation*.03,archive?2.:weather?1.:0.,double(event)},skyStep);
     put(f.geo,{double(region),region?regionTime:animation,azimuth},elevation);
@@ -812,7 +881,12 @@ Frame World::step(double dt,int width,int height,int quality){
     if(region==10)geography::drift(regionTime,f);
     if(region||horizon){
         auto site=geography::sites[region];
-        if(!region&&current==1&&locked==3){
+        if(coastalLanding){
+            auto local=Rotation::axis(Y,-rotation::angle(3,days)-spin).apply(
+                Rotation::axis(X,.4091).apply(coastalPose.apply(Z)));
+            site.lat=std::asin(std::clamp(local.y,-1.,1.))/geography::radians;
+            site.lon=std::atan2(-local.z,local.x)/geography::radians;
+        }else if(!region&&current==1&&locked==3){
             Vec3 local=Rotation::axis(Y,-rotation::angle(3,days)-spin).apply(Rotation::axis(X,.4091).apply(back));
             site.lat=asin(std::clamp(local.y,-1.,1.))/geography::radians;
             site.lon=atan2(-local.z,local.x)/geography::radians;
@@ -835,11 +909,12 @@ Frame World::step(double dt,int width,int height,int quality){
     put(f.screen,{double(width),double(height),current==1?days:current==2?animation:clock},
         current==1?sim*solarRate:sim);
     if(!particles||reset||current==1||current==2)particles=quality==0?10000:quality==1?16384:32768;
-    f.counts[0]=(current==10||(current>=13&&current<=18)||current==20)?0:particles;
+    f.counts[0]=(current==10||(current>=13&&current<=18&&current!=14&&current!=15)||current==20)?0:particles;
     f.counts[1]=current==1?std::min<size_t>(catalog.gaiaCount,16000):current==2?
         (length(eye)>1.e5?catalog.stars.size():catalog.gaiaCount):0;
     if(current==2){
-        const double pc=length(eye);
+        if(window.active)put(f.eye,window.site.p+eye,fov);
+        const double pc=length(window.active?window.site.p+eye:eye);
         if(pc>gaiaLimit){
             f.counts[1]-=uint32_t(catalog.gaiaCount);
             f.geoView[3]=float(catalog.gaiaCount);
@@ -857,6 +932,11 @@ Frame World::step(double dt,int width,int height,int quality){
     put(f.impact,eventMode?sandbox.eventNormal:Vec3{},collision?1.:0.);
     if(collision){
         put(f.damage,{sandbox.localHeat,sandbox.globalHeat,sandbox.craterSize},sandbox.historyCount);
+        put(f.gas,sandbox.impactOffset,sandbox.impactorRadius);
+        put(f.wake[0],sandbox.impactVelocity,sandbox.impactorMass);
+        put(f.wake[1],sandbox.targetOffset,sandbox.targetRadius);
+        for(int i=0;i<8;i++)put(f.wake[i+2],sandbox.fallback[i].normal,
+            sandbox.fallback[i].time<0?-1.:sandbox.time-sandbox.fallback[i].time);
         for(int i=0;i<sandbox.historyCount;i++){
             auto& impact=sandbox.history[i];
             put(f.scars[i],impact.normal,impact.craterSize);
@@ -864,7 +944,7 @@ Frame World::step(double dt,int width,int height,int quality){
         }
         if(current==11&&age>=0&&age<sim+1.e-7)f.state[1]=1;
     }
-    if(multiple())put(f.eventData,{binaries.eventTime<0?-1.:clock-binaries.eventTime,binaries.energy,0},night);
+    if(multiple())put(f.eventData,{binaries.eventTime<0?-1.:clock-binaries.eventTime,binaries.energy,binaries.absorption()},night);
     if(current==21){
         put(f.gas,{entry.heat,entry.power,entry.remaining},entry.trailCount);
         for(int i=0;i<entry.trailCount;i++)put(f.wake[i],entry.trail[i],entry.heatTrail[i]);
@@ -932,6 +1012,15 @@ Frame World::step(double dt,int width,int height,int quality){
             }
         }
         put(o.pos,q,b.radius);
+        if(collision&&slot==1&&age>=0&&age<.32&&sandbox.targetRadius>0){
+            double h=age/.32,tail=1.-h*h*(3.-2.*h);
+            put(o.pos,q+sandbox.targetOffset*tail,b.radius+(sandbox.targetRadius-b.radius)*tail);
+        }
+        if(collision&&slot>=2&&current!=11&&age>=0&&age<.28){
+            double h=age/.28,blend=h*h*(3.-2.*h);
+            Vec3 origin=bodies[1].p-eye+sandbox.eventNormal*bodies[1].radius;
+            put(o.pos,origin*(1.-blend)+q*blend,b.radius*(.025+.975*blend));
+        }
         double angle=0;
         if(current==1) {
             const Vec3 pole=rotation::pole(b.key);
@@ -977,7 +1066,7 @@ Frame World::step(double dt,int width,int height,int quality){
             double d=length(q);
             if(b.key==locked){append(b); continue;}
             if(dot(-back,q)<-b.radius)continue;
-            if(b.radius<d*1e-5&&b.type<20)continue;
+            if(b.radius<d*1e-5&&b.type<20&&!(window.active&&b.key>=frontierId))continue;
             if(b.type==42&&b.radius*height<.45*fov*d)continue;
             if(std::abs(dot(q,orientation.apply(X)))>fov*aspect*d+b.radius*1.5 ||
                std::abs(dot(q,orientation.apply(Y)))>fov*d+b.radius*1.5)continue;
@@ -1014,5 +1103,6 @@ Frame World::step(double dt,int width,int height,int quality){
     }
     expo+=(exposure-expo)*(1.-exp(-dt*2.2));
     put(f.params,{current==1||current==2||current>=13?0.:sandbox.disruption,distance*(current==3?.044:.066),expo},elapsed);
+    populate(f);
     return f;
 }

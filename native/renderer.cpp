@@ -952,9 +952,11 @@ void Renderer::Impl::record(Flight& flight, uint32_t image, const Frame& frame) 
         vkCmdBindIndexBuffer(cmd,gridIndices.handle,0,VK_INDEX_TYPE_UINT16);
         vkCmdDrawIndexed(cmd,192*6,258,0,0,0);
     }
-    if (num || frame.counts[1]) {
+    if (num || frame.counts[1] || (!frame.cityMesh&&frame.transit[0]>0)) {
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,particles);
         vkCmdDrawIndirect(cmd,flight.indirect.handle,0,1,sizeof(VkDrawIndirectCommand));
+        if(!frame.cityMesh&&(frame.transit[0]>0||frame.transit[1]>0))
+            vkCmdDraw(cmd,6,std::min(128u,uint32_t(frame.transit[0]))+48u*std::min(24u,uint32_t(frame.transit[1])),0,num+frame.counts[1]);
     }
     if(frame.nebula[0]>0){
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,nebulae);

@@ -10,6 +10,8 @@ int main(){
         return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream),{});
     });
     auto tick=[&](int frames){Frame f{};while(frames-->0)f=w.step(.05,360,640,2);return f;};
+    require(w.mode()==1&&w.anchor()==3,"atlas launch");
+    w.scene(0);
     w.gesture(10,-.5);
     require(w.mode()==21&&w.anchor()==0,"shortcut");
     for(int i=0;i<4;i++){

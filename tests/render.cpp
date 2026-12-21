@@ -61,6 +61,7 @@ int main(int argc, char** argv) try {
     double dt=1./60.;
     float scale=1, orbitX=0, orbitY=0, approach=0;
     std::vector<std::array<float,3>> gestures;
+    std::vector<std::array<float,4>> timeline;
     for (int i=1; i<argc; ++i) {
         std::string arg=argv[i];
         auto next = [&]() {
@@ -85,6 +86,7 @@ int main(int argc, char** argv) try {
         else if (arg=="--orbit") {
             orbitX=std::stof(next()); orbitY=std::stof(next()); approach=std::stof(next());
         }
+        else if (arg=="--at") timeline.push_back({std::stof(next()),std::stof(next()),std::stof(next()),std::stof(next())});
         else if (arg=="--gesture") gestures.push_back({std::stof(next()),std::stof(next()),std::stof(next())});
         else throw std::invalid_argument("Unknown option "+arg);
     }
@@ -125,6 +127,7 @@ int main(int argc, char** argv) try {
             world.gesture(1,orbitX*step,orbitY*step);
             world.gesture(3,approach*step);
         }
+        for(auto g:timeline)if(i-warmup==int(g[0]))world.gesture(int(g[1]),g[2],g[3]);
         state=world.step(dt,width,height,quality);
         if (particles>=0) state.counts[0]=uint32_t(particles);
         renderer.draw(state,scale);
