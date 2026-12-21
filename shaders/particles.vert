@@ -210,7 +210,7 @@ void main() {
             float sizePx=proj*sizePC;
             float resolve=smoothstep(1.1,4.3,sizePx);
             radius=clamp(max(sizePx,px*(1.11+.45*grain)),.95,98.);
-            float energyScale=(.051+.53*sparkle)*sqrt(countGain);
+            float energyScale=(.049+.76*sparkle+2.6*sparkle*sparkle*sparkle)*sqrt(countGain);
             color=a.vL.xyz*a.vL.w*energyScale*mix(1.,.55,resolve);
             if(resolve>0.){
                 float angle=6.2831853*uniformSample(id+7471u);
@@ -220,7 +220,7 @@ void main() {
             color*=smoothstep(.0,.41,clip.w/sizePC);
         } else {
             float fade=1.-smoothstep(46000.,195000.,length(f.eye.xyz));
-            color=mix(warm,cool,smoothstep(.03,.42,t))*(.026+.38*sparkle)*sqrt(countGain)*fade*a.vL.w;
+            color=mix(vec3(1.,.89,.74),vec3(.51,.57,1.),smoothstep(.03,.42,t))*(.017+.23*sparkle)*sqrt(countGain)*fade*a.vL.w;
         }
     } else if(mode==3u) {
         vec3 grains=mix(vec3(1.,.73,.46),vec3(.65,.79,1.),smoothstep(2.,6.8,t));

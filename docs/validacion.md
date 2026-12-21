@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+Consulta las [pruebas de las nuevas nebulosas, M87* y el viaje de escala](viaje.md) para la versión 0.1.19.
+
 La [validación de los cinco destinos del cielo profundo](nebulosas.md) corresponde a la versión 0.1.18.
 
 La [validación de Tierra dinámica y escalas del universo](tierra.md) corresponde a la versión 0.1.17.

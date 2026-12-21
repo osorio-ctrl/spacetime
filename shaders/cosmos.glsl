@@ -62,7 +62,7 @@ Particle webTracer(uint id,vec3 u,vec3 w) {
     float cluster=exp(-2.7*fieldValue.z*fieldValue.z);
     float presence=smoothstep(6.e4,2.8e5,distancePC)*(.39+.61*smoothstep(1.e6,4.e6,distancePC))*(1.-smoothstep(7.8e9,1.39e10,distancePC));
     float weight=presence*gain*(1.-smoothstep(.78,1.07,radius));
-    vec3 color=mix(vec3(.49,.71,.99),vec3(1.,.72,.43),.19+.76*cluster);
+    vec3 color=mix(vec3(.39,.48,1.),vec3(1.,.79,.44),.11+.89*cluster*cluster);
     color*=.27+.83*density+.75*cluster;
     // Negative tag denotes this procedural level; no source IDs are assigned.
     return Particle(vec4(x*extent,-1.-level),vec4(color,weight));
@@ -100,7 +100,14 @@ vec3 webLight(vec3 d,float level,float pixel) {
         float strand=fil*fil*fil;
         float cluster=exp(-2.7*f0.z*f0.z);
         float chord=ds*inversesqrt(.049+slope2);
-        vec3 tint=mix(vec3(.046,.104,.193),vec3(.32,.19,.087),cluster*.82);
+        // Cool intercluster gas. Warmth is restricted to the densest knots.
+        float knots=cluster*cluster*strand;
+        vec3 tint=mix(vec3(.033,.039,.156),vec3(.69,.51,.25),knots*knots);
+        if(fil>.005){
+            float mottling=noise3(mid*69.+shift);
+            tint*=.27+1.98*sq(mottling+.13);
+            tint+=vec3(.096,.098,.23)*mottling*strand;
+        }
         sum+=tint*chord*envelope*(.14*exp(-1.43*z)+fil*.79+strand*(1.07+1.41*cluster));
         p=next;
         a=b;
@@ -132,13 +139,19 @@ vec3 localGroup(vec3 d,float pixel,float pc) {
             vec3 x=(f.eye.xyz-centre+d*depth)/16000.;
             float r=length(x);
             if(depth>0. && r<1.09) {
-                float grain=noise3(x*32.)+.48*noise3(x*103.);
+                float base=noise3(x*14.);
+                float grain=noise3(x*32.+base*2.)+.48*noise3(x*103.+base*5.);
+                float lanes=noise3(x*241.+grain*1.3);
                 vec2 q=vec2(dot(x,centre/8277.),dot(x,normalize(cross(pole,centre))));
-                float theta=4.18*log(max(.01,2.*r));
+                float theta=4.18*log(max(.01,2.*r))+.33*(base-.5);
                 vec2 arm=mat2(cos(theta),-sin(theta),sin(theta),cos(theta))*q;
-                float ridge=min(abs(arm.x),abs(arm.y))+.11*(grain-.72);
-                vec3 dust=vec3(.042,.082,.164)*exp(-ridge*ridge*85.)*exp(-1.82*r);
-                vec3 core=vec3(.29,.19,.11)*exp(-21.*r*r);
+                float ridge=min(abs(arm.x),abs(arm.y))+.145*(grain-.72);
+                float trail=exp(-ridge*ridge*84.);
+                float extinction=smoothstep(.28,.83,lanes+.13*grain);
+                vec3 dust=vec3(.155,.169,.263)*trail*exp(-1.35*r)*(.17+1.75*extinction);
+                dust+=vec3(.037,.042,.088)*exp(-21.*ridge*ridge)*grain;
+                dust+=vec3(.32,.14,.23)*trail*smoothstep(.81,1.09,lanes*grain);
+                vec3 core=vec3(.32,.33,.44)*exp(-21.*r*r);
                 glow+=(dust+core)*grain*(1.-smoothstep(.62,1.09,r))
                        *smoothstep(.05,.32,abs(denom))*smoothstep(2.e3,2.e4,depth)
                        *(1.-smoothstep(6.e4,1.8e5,pc));
@@ -186,8 +199,18 @@ vec3 scatteringLayer(vec3 eye,vec3 d,float a,float b,float pixel) {
     return color;
 }
 
+// Artistic, softened Einstein lens centred on the distant observer's
+// line to the origin. Deflect only background photons, never catalogue
+// geometry, picking rays or grid vertices. Angles are in radians.
 vec3 lastScatter(vec3 d,float pixel) {
     vec3 eye=f.eye.xyz/1.388e10;
+    vec3 axis=-normalize(eye);
+    vec3 transverse=d-axis*dot(d,axis);
+    float angle=length(transverse);
+    float strength=smoothstep(.39,.98,length(eye))*smoothstep(.82,.95,dot(d,axis));
+    float deflection=strength*.0138/(.0052+angle*angle);
+    d=normalize(d-transverse*deflection);
+    float arc=strength*exp(-sq((angle-.096)/.015));
     float at=-dot(eye,d);
     vec3 off=eye+at*d;
     float r2=dot(off,off);
@@ -199,7 +222,7 @@ vec3 lastScatter(vec3 d,float pixel) {
     // A camera crossing the layer begins seeing two chords. Ease in
     // the near contribution to avoid a sudden doubling of the luminance.
     float mixDepth=smoothstep(.978,1.084,length(eye));
-    return mix(farSide,nearSide,.40*mixDepth);
+    return mix(farSide,nearSide,.40*mixDepth)*(1.+.27*arc);
 }
 
 vec3 cosmos(vec3 d,float pixel) {
@@ -221,7 +244,7 @@ vec3 cosmos(vec3 d,float pixel) {
         vec3 gas=vec3(0.);
         if(blend<.999)gas+=(1.-blend)*webLight(d,floor(lod),pixel);
         if(blend>.001)gas+=blend*webLight(d,floor(lod)+1.,pixel);
-        glow+=gas*bulk*.52*(1.-early);
+        glow+=gas*bulk*.64*(1.-early);
     }
     if(early>.001)glow+=lastScatter(d,pixel)*early;
     return glow;

@@ -62,6 +62,7 @@ private:
     bool generated=false, weather=true, horizon=false,archive=false;
     int event=0,biosphere=0,impactMaterial=0;
     int region=0,skyStep=0;
+    unsigned cloudIndex=0;
     double regionTime=0,azimuth=0,elevation=0,range=1;
     Landscape land;
     std::unique_ptr<WaterGrid> gridData;

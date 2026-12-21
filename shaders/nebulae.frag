@@ -5,6 +5,10 @@
 #include "quasar.glsl"
 #include "remnant.glsl"
 #include "planetary.glsl"
+#include "pillars.glsl"
+#include "clouds.glsl"
+#include "hand.glsl"
+#include "starfield.glsl"
 
 layout(location=0) in vec2 screenUV;
 layout(location=0) out vec4 layer;
@@ -31,8 +35,13 @@ void main(){
     if(dot(offset,offset)<1.){
         if(kind==32)integrated=quasar(ro,rd,pixel,f.screen.z,quality);
         else if(kind==33)integrated=remnant(ro,rd,pixel,f.screen.z,quality);
+        else if(kind==35)integrated=pillars(ro,rd,pixel,f.screen.z,quality);
+        else if(kind==43)integrated=pulsarHand(ro,rd,pixel,f.screen.z,quality);
+        else if(kind>=36)integrated=luminousCloud(kind,body.info.w,ro,rd,pixel,f.screen.z,quality);
         else integrated=planetaryShell(kind,ro,rd,pixel,f.screen.z,quality);
     }
+    if(f.nebula.z>.001&&kind!=32)
+        integrated.rgb+=(1.-sat(integrated.a))*f.nebula.z*stellarBackdrop(rd,pixel,kind,body.info.w);
     integrated*=f.nebula.y;
     layer=vec4(max(integrated.rgb,vec3(0.)),mix(dim,1.,sat(integrated.a)));
 }

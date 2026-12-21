@@ -353,9 +353,16 @@ internal class SceneMenu(
         list.addView(text("Las reconstrucciones en 3D son ilustrativas.",13f,secondary).apply {
             setPadding(dp(7),0,dp(7),dp(7))
         })
+        tour("nebula",28,15,"Mano de Dios · MSH 15-52")
         tour("nebula",28,1,"Reloj de Arena (MyCn18)","Anillo del Sur","Cuásar 3C 273",
-            "Remanente Pa 30","Hélice")
+            "Remanente Pa 30","Hélice","Pilares de la Creación","Orión","Barnard 86",
+            "Carina","Laguna","Roseta","Tarántula")
+        tour("nebula",28,13,"Otra nebulosa procedural","M87* · agujero negro")
         section("Escalas del universo")
+        tour("cosmos",23,6,"Viaje al fondo de microondas")
+        list.addView(text("Separa los dedos para pasar de la Vía Láctea a la red cósmica y el fondo de microondas. Júntalos para volver.",13f,secondary).apply {
+            setPadding(dp(7),dp(5),dp(7),dp(7))
+        })
         tour("cosmos",23,1,"Vía Láctea","Grupo Local","Región de Virgo","Red cósmica",
             "Horizonte observable")
         section("Destinos del catálogo")

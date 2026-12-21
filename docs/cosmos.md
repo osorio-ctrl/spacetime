@@ -4,7 +4,7 @@ El atlas del modo 2 superpone posiciones de catálogo y una interpretación trid
 
 | Distancia de referencia | Qué representa la imagen |
 | --- | --- |
-| 50 kpc | Plano de la Vía Láctea, bulbo cálido, polvo y estrellas en cuatro brazos modelados. |
+| 50 kpc | Plano de la Vía Láctea, bulbo luminoso, polvo y estrellas en cuatro brazos modelados. |
 | 1,48 Mpc | Grupo Local con halos en las posiciones de galaxias del atlas y galaxias de fondo sintéticas. |
 | 52 Mpc | Entorno de Virgo, nudos y vacíos de una red procedural. |
 | 2,1 Gpc | Red de gran escala y muestra espectroscópica. La huella del sondeo puede apreciarse por su cobertura angular parcial. |

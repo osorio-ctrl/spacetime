@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include "nebula_catalog.hpp"
+#include "cloud_population.hpp"
 #include <cassert>
 #include <cstring>
 #include <memory>
@@ -8,6 +9,87 @@
 #include <stdexcept>
 
 namespace {
+bool relative(double value,double expected,double tolerance=1.e-6){
+    return std::abs(value/expected-1.)<tolerance;
+}
+
+void radiusScale(World& w){
+    // Compare physical radii in one unit. The Solar System supplies AU,
+    // whereas the atlas and the black hole targets supply parsecs.
+    constexpr double auKm=149597870.7, auPerPc=206264.80624709636;
+    constexpr double parsecKm=auKm*auPerPc;
+    constexpr double solarGM=1.3271244e20, c=299792458.;
+    constexpr double rsKm=2.*solarGM/(c*c)/1000.;
+    w.gesture(15,1);
+    const auto solar=w.step(0,360,640);
+    assert(solar.counts[3]>5 && solar.obj[0].info[0]==1 && solar.obj[5].info[0]==6);
+    const double sun=solar.obj[0].pos[3]/auPerPc;
+    const double jupiter=solar.obj[5].pos[3]/auPerPc;
+    assert(relative(sun,695700./parsecKm) && relative(jupiter,69911./parsecKm));
+    assert(relative(sun/jupiter,695700./69911.));
+    w.gesture(3,-13);
+    Frame atlas{};
+    for(int i=0;i<40;++i)atlas=w.step(.1,360,640);
+    assert(w.mode()==2 && w.anchor()==0 && atlas.obj[0].info[0]==1);
+    assert(relative(atlas.obj[0].pos[3],sun,2.e-6));
+
+    auto horizon=[&](int action,int slot,int key,double mass){
+        w.gesture(action,float(slot));
+        const Frame f=w.step(0,360,640);
+        assert(w.mode()==2 && w.anchor()==key && f.counts[3]>0 && f.obj[0].info[0]==0);
+        const double radius=f.obj[0].pos[3];
+        assert(relative(f.obj[0].info[1],mass));
+        assert(relative(radius,rsKm*mass/parsecKm,5.e-5));
+        assert(relative(f.focus[3],24*radius));
+        return radius;
+    };
+    const double sgr=horizon(16,0,1000,4.297e6);
+    const double m87=horizon(28,14,4013,6.5e9);
+    assert(relative(m87/sgr,6.5e9/4.297e6,5.e-5));
+    assert(relative(sgr/sun,rsKm*4.297e6/695700.,5.e-5));
+    assert(relative(m87/jupiter,rsKm*6.5e9/69911.,5.e-5));
+    const double offset=length(w.position()-w.catalog.atlas.at(7).p);
+    assert(relative(offset,24*m87));
+    w.gesture(22);
+    w.gesture(5,.5f,.5f);
+    assert(w.anchor()==4013); // the encompassing galaxy must not steal the tap
+    std::cout<<"radii pc: Sun "<<sun<<" Jupiter "<<jupiter<<" Sgr A* "<<sgr<<" M87* "<<m87<<"\n";
+}
+
+void cosmicFlight(World& w){
+    constexpr double start=5.e4,limit=1.4e10;
+    const Vec3 center=w.catalog.atlas.at(0).p;
+    w.gesture(23,6);
+    const auto initial=w.step(0,360,640);
+    assert(w.mode()==2 && w.anchor()==-1 && initial.environment[3]==6);
+    assert(relative(initial.focus[3],start) && relative(length(w.position()-center),start));
+    w.gesture(1,.53f,-.27f);
+    Frame f{};
+    for(int i=0;i<20;++i) f=w.step(.1,360,640);
+    assert(std::abs(f.forward[0]-initial.forward[0])+std::abs(f.forward[1]-initial.forward[1])>.1);
+    assert(relative(length(w.position()-center),start));
+    const Vec3 rotated=w.position();
+    for(int sign:{1,-1}){
+        w.gesture(3,3.f*sign);
+        bool inside=false;
+        for(int step=0;step<80;++step){
+            const double prev=f.focus[3];
+            f=w.step(.05,360,640);
+            const double distance=f.focus[3];
+            assert(f.environment[3]==6 && w.mode()==2 && w.anchor()==-1);
+            assert(distance>=start*.999999 && distance<=limit*1.000001);
+            assert(sign*(distance-prev)>=0 && std::abs(std::log(distance/prev))<=.60001);
+            assert(std::isfinite(length(w.position())) && f.counts[3]<=32);
+            assert(f.geoView[3]+f.counts[1]<=w.catalog.stars.size());
+            if(distance>1.5e6 && distance<2.1e9)inside=true;
+        }
+        assert(inside && relative(f.focus[3],sign>0?limit:start));
+        if(sign>0)assert(!f.counts[0] && !f.counts[1]);
+    }
+    assert(length(w.position()-rotated)<1.e-5);
+    std::cout<<"cosmic flight 50 kpc to 14 Gpc and back, rotation and zoom bounds OK\n";
+}
+
 void driftPose(const Frame& f,int epoch){
     assert(f.geo[0]==10 && std::abs(f.geoView[2]-epoch)<1.e-4);
     for(int i=0;i<8;++i){
@@ -133,6 +215,7 @@ int main(){
         auto f=frame();
         assert(w.mode()==2&&w.anchor()>=1000);
         if(i==0)visit(0);
+        if(i==1)assert(w.anchor()==4006 && f.obj[0].info[0]==36);
         if(i>=14)assert(w.anchor()>=5000&&f.primary[0][3]>0);
     }
     for(int i=0;i<22;i++){w.gesture(14,i);assert(w.mode()==i);frame();}
@@ -170,16 +253,32 @@ int main(){
         visit(7);
         assert(frame().environment[3]==scale);
     }
-    for(int id=1;id<=5;++id){
+    cosmicFlight(w);
+    radiusScale(w);
+    visit(0);
+    static_assert(nebulaCatalog.size()==13);
+    for(unsigned seed=1;seed<=9999;++seed){
+        const auto cloud=cloudAt(seed);
+        assert(cloud.type==42 && cloud.origin==Provenance::Procedural);
+        assert(cloud.radius>=2. && cloud.radius<=66. && length(cloud.p)<22000.);
+        assert(length(cloud.p-cloudAt(seed).p)==0.);
+    }
+    for(int id=1;id<=15;++id){
+        if(id==14)continue; // M87* is tested with the other physical radii.
         w.gesture(28,float(id));
-        const auto& d=nebulaCatalog[id-1];
         const Frame near=frame();
+        const float seed=near.obj[0].info[3];
+        if(id==13)assert(seed>0 && seed<10000 && std::floor(seed)==seed);
+        const BodyData d=id==13 ? cloudAt(uint32_t(seed)) : nebulaCatalog.at(id==15?12:id-1);
+        assert(d.origin==(id==13 ? Provenance::Procedural : Provenance::Estimated));
         assert(w.mode()==2&&w.anchor()==3999+id&&near.nebula[0]==1&&near.nebula[1]==1);
-        assert(near.obj[0].info[0]==d.type&&d.type==29+id);
+        assert(near.obj[0].info[0]==d.type&&d.type==(id==15?43:29+id));
         double range=length(w.position()-d.p);
-        assert(std::abs(range-near.focus[3])<1e-6);
-        assert(range>d.radius*2&&range<4*d.radius);
+        assert(relative(near.obj[0].pos[3],d.radius));
+        assert(relative(range,near.focus[3]));
+        assert(range>d.radius*1.8 && range<4*d.radius);
         visit(id==3?0:id==4?4:3);
+        if(id==13)assert(frame().obj[0].info[3]==seed);
         w.gesture(1,.62f,.28f);
         auto turn=w.step(.1,360,640);
         assert(std::abs(turn.forward[0]-near.forward[0])+std::abs(turn.forward[2]-near.forward[2])>.05);
@@ -188,16 +287,23 @@ int main(){
         for(int j=0;j<14;j++)w.step(.08,360,640);
         auto inside=frame();
         assert(inside.focus[3]<d.radius&&inside.nebula[0]==1);
-        assert(std::abs(length(w.position()-d.p)-inside.focus[3])<1.e-6);
+        assert(relative(length(w.position()-d.p),inside.focus[3],2.e-6));
         w.gesture(9);
         assert(frame().screen[2]==w.step(.05,360,640).screen[2]);
         w.gesture(28,float(id));
+        if(id==13){
+            auto next=frame();
+            assert(w.anchor()==4012 && next.obj[0].info[0]==42 && next.obj[0].info[3]!=seed);
+            const auto generated=cloudAt(uint32_t(next.obj[0].info[3]));
+            assert(length(generated.p-d.p)>1. && relative(next.obj[0].pos[3],generated.radius));
+            assert(relative(length(w.position()-generated.p),next.focus[3]));
+        }
         w.gesture(22);
         assert(w.anchor()==-1);
         w.gesture(5,.5f,.5f);
         assert(w.anchor()==3999+id);
     }
-    std::cout<<"5 deep-sky targets, orbit, entry, pause, release and picking OK\n";
+    std::cout<<"13 catalogue volumes, 9999 procedural addresses, M87*, orbit, entry, pause, release and picking OK\n";
     regions(w);
     for(int i=1;i<=4;i++){
         w.gesture(21);

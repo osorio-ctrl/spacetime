@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Mano de Dios, Pilares de la Creación y viaje al fondo de microondas** · [Ver el vídeo de 35 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/cosmos/viaje.mp4) · [Galería, controles y pruebas](docs/viaje.md)
+
+Abre **☰ → Atlas → Nebulosas, remanentes y cuásares**. La **Mano de Dios** de Chandra y los **Pilares de la Creación** de Webb tienen entradas independientes. Pulsa **Otra nebulosa procedural** para generar una variante. En **Atlas → Escalas del universo → Viaje al fondo de microondas**, separa los dedos para pasar de la Vía Láctea a la red cósmica y la última dispersión. Júntalos para volver.
+
+| Mano de Dios | Pilares | Orión | Red cósmica | Fondo con lente artística |
+| --- | --- | --- | --- | --- |
+| ![Púlsar](docs/capturas/cosmos/hand.png) | ![M16](docs/capturas/cosmos/pillars.png) | ![M42](docs/capturas/cosmos/orion.png) | ![Filamentos](docs/capturas/cosmos/web.png) | ![Radiación primordial](docs/capturas/cosmos/cmb.png) |
+
+Fotogramas del motor Vulkan en Linux. [Datos y estimaciones](docs/nubes-gigantes.md) · [Fuentes de la Mano de Dios](docs/mano.md) · [Microdetalle en superficies](docs/microdetalle.md)
+
 **Cinco destinos del cielo profundo** · [Ver el recorrido de 20 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/nebulosas/vuelo.mp4) · [Fuentes, pruebas y capturas de Android](docs/nebulosas.md)
 
 Abre **☰ → Atlas → Nebulosas, remanentes y cuásares**. Arrastra para rodear cada objeto y pellizca para atravesar las capas de gas. El atlas ubica cada centro con datos astronómicos y reconstruye el volumen de forma ilustrativa.

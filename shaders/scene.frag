@@ -239,12 +239,15 @@ vec3 deepSky(vec3 offset,vec3 ray,float halfChord,float depth,int kind,vec2 rota
     return c;
 }
 
-vec3 photosphere(vec3 n,float facing,float spin,float kelvin){
+#include "landscape_micro.glsl"
+
+vec3 photosphere(vec3 n,float facing,float spin,float kelvin,float dx){
     n.xz=rotate2(spin)*n.xz;
     float t=mod(f.screen.z*.19,90.);
     vec3 cell=n*13.+vec3(0.,t,3.);
-    float plume=fbm(cell+fbm(cell*.54+t));
-    float hot=fbm(n*35.+vec3(0.,plume*4.,-t));
+    float pixelSize=detailFootprint(dx,facing);
+    float plume=mix(fbm(cell+fbm(cell*.54+t)),.5,smoothstep(.005,.032,pixelSize));
+    float hot=mix(fbm(n*35.+vec3(0.,plume*4.,-t)),.5,smoothstep(.001,.012,pixelSize));
     vec3 tint=mix(vec3(1.,.20,.052),vec3(1.,.80,.48),hot);
     if(kelvin>0.){
         // Relative black-body spectral radiance near 620, 530, 460 nm.
@@ -253,7 +256,12 @@ vec3 photosphere(vec3 n,float facing,float spin,float kelvin){
         tint=mix(tint,emission/max(max(emission.r,emission.g),emission.b),.8);
     }
     float limb=.27+.73*sqrt(facing);
-    return tint*limb*(.25+6.*sq(.52*hot+.48*plume));
+    // Hot upflows bounded by thin dark intergranular lanes.
+    vec4 granules=microBands(n,pixelSize,128.,6.,vec3(.0,t*.70,.0));
+    float contrast=1.-smoothstep(.0008,.0032,pixelSize);
+    float flow=smoothstep(-.17,.14,granules.w+.033*(plume-.5));
+    float granulation=mix(1.,.75+.50*flow+.42*granules.w-.12*dot(granules.xyz,granules.xyz),contrast);
+    return tint*limb*(.25+6.*sq(.52*hot+.48*plume))*granulation;
 }
 
 vec3 airColor(int kind){
@@ -272,6 +280,34 @@ vec3 airColor(int kind){
 #include "weather.glsl"
 #include "geography.glsl"
 
+// A single representative optical depth for cloud filaments. Keep the
+// full column solver responsible for extinction and subsurface impacts.
+vec3 gasMicro(uint id,vec3 ray,vec3 color,float opacity,float pixel){
+    if(opacity<.08)return color;
+    vec4 body=f.obj[id].pos;
+    vec3 eye=-body.xyz/body.w;
+    float center=-dot(eye,ray);
+    vec3 mid=eye+ray*center;
+    float h2=1.-dot(mid,mid);
+    if(h2<=0.||center<=0.)return color;
+    float chord=sqrt(h2);
+    float depth=max(.012,center-chord);
+    float width=detailFootprint(pixel*depth,chord)*2.4;
+    if(width>=.0085)return color;
+    vec3 p=normalize(eye+ray*depth);
+    vec3 pole=f.state.x==21u?vec3(0.,1.,0.):ringPole(int(f.obj[id].info.x+.5));
+    vec3 east=normalize(cross(pole,vec3(0.,0.,1.)));
+    vec3 local=vec3(dot(p,east),dot(p,pole),dot(p,cross(east,pole)));
+    float time=f.state.x==1u?mod(f.screen.z,20.)*1.87:f.screen.z;
+    local.xz=rotate2(f.obj[id].info.z+.021*sin(36.*local.y)*sin(time*.32))*local.xz;
+    float eddy=microLattice(local*43.+vec3(0.,time*.07,0.)).w;
+    local.y=2.2*local.y+.024*eddy;
+    vec4 mist=microBands(local,width,48.,5.,vec3(time*.08,0.,.0));
+    float strength=smoothstep(.08,.93,opacity)*smoothstep(.0,.28,chord)
+        *smoothstep(.92,1.,length(eye));
+    return color*(1.+strength*(.70*mist.w+.096*mist.y));
+}
+
 vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3 radial,vec4 land){
     vec3 p=radial;
     if(kind==4)p.yz=mat2(.917482,.397777,-.397777,.917482)*p.yz;
@@ -285,6 +321,12 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
     float incidence=dot(light,n);
     float day=sat(incidence);
     float rim=pow(1.-facing,3.);
+    float width=detailFootprint(dx,dot(ray,n));
+    float detailMask=kind==12?1.-land.y:1.;
+    vec4 grit=vec4(0.);
+    if((kind<6||kind>9)&&width<.00228){
+        grit=microBands(p,width,180.,6.,vec3(hash(f.surface[id].x+3.7)*12.));
+    }
     float hills=fbm(p*19.);
     float grain=fbm(p*113.);
     vec3 rock=vec3(.12,.111,.098)*(.12+grain+hills);
@@ -309,10 +351,10 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
         if(dx<.00022){
             float close=1.-smoothstep(.000012,.00022,dx);
             float cliff=1.-sat(dot(n,radial));
-            float stone=noise3(p*6719.)*.64+.36*noise3(p.yzx*56037.);
+            float stone=.5+grit.w;
             float snow=smoothstep(.405,.53,land.x+.14*stone-1.2*cliff-.125);
             vec3 slope=mix(vec3(.083,.119,.037),vec3(.15,.128,.113),smoothstep(.01,.26,cliff+land.x*.31));
-            float scree=noise3(p*138491.+4.*stone);
+            float scree=sat(.5+.22*grit.x);
             slope*=(.33+1.39*stone)*(.67+.71*scree);
             slope=mix(slope,vec3(.39,.315,.19),1.-smoothstep(.0006,.003,land.x+cliff*.142));
             slope=mix(slope,vec3(.65,.76,.85)*(.42+.94*stone),snow);
@@ -320,6 +362,7 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
             water=mix(water,ocean,close);
             albedo=mix(albedo,slope,close*(1.-ocean));
         }
+        detailMask=1.-water;
         float glint=pow(sat(dot(reflect(ray,n),light)),136.);
         albedo*=.94+.28*hills;
         if(water>.01&&dx<.00038){
@@ -327,14 +370,10 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
             vec2 velocity=textureLod(weatherMap,uv,0.).gb*127.5-64.;
             vec3 east=normalize(vec3(p.z,.000001,-p.x));
             vec3 drift=velocity.x*east+velocity.y*cross(p,east);
-            float waves=fbm(p*5300.-drift*wind*.064);
+            float waves=mix(fbm(p*5300.-drift*wind*.064),.5,smoothstep(.00001,.00008,width));
             vec3 swellPos=vec3(p.z+p.x*.44,p.x-.33*p.z,p.y);
-            float ripple=fbm(swellPos*14500.+vec3(waves*2.,wind,-wind));
-            if(dx<.00002){
-                vec3 local=p*113870.-wind*drift*.96;
-                float chop=noise3(local+waves*3.)*.63+.37*noise3(p*338140.+ripple-wind*drift*1.82);
-                ripple=mix(ripple,chop,.86*(1.-smoothstep(.000002,.00002,dx)));
-            }
+            vec4 chop=microBands(swellPos,width,1100.,5.,vec3(0.,wind,-wind)-wind*drift*.19);
+            float ripple=.5+chop.w;
             float close=water*(1.-smoothstep(.00006,.00038,dx));
             float crest=smoothstep(.61,.86,ripple+.22*(waves-.5));
             vec3 swell=mix(vec3(.002,.019,.044),vec3(.03,.19,.21),waves*ripple);
@@ -376,17 +415,22 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
             albedo=mix(albedo,vec3(.63,.206,.102),float(p.z>.0)*(1.-smoothstep(.57,1.23,eye)));
         }
     }
-    if((kind==5||kind==10||kind==13||kind==14||kind==2)&&dx<.00072){
-        float rockFace=fbm(p*3104.+hash(f.surface[id].x+3.7));
-        float grains=fbm(p.yzx*19203.+2.*rockFace);
-        albedo*=mix(1.,.29+.72*rockFace+.7*grains,1.-smoothstep(.00004,.00072,dx));
-    }
     if(kind>=15){
         // Height perturbation, attenuated beyond the sampling limit.
         vec3 grad=vec3(noise3(p*113.+vec3(.11,0,0)),noise3(p*113.+vec3(0,.11,0)),noise3(p*113.+vec3(0,0,.11)))-noise3(p*113.);
         grad.xz=rotate2(-spin)*grad.xz;
         vec3 normal=normalize(n-grad*.85*(1.-smoothstep(.005,.08,dx)));
         day=sat(dot(light,normal));
+    }
+    vec3 shadeNormal=n;
+    if((kind<6||kind>9)&&width<.00228&&detailMask>0.){
+        vec3 grad=grit.xyz;
+        grad.xz=rotate2(-spin)*grad.xz;
+        if(kind==4)grad.yz=mat2(.917482,-.397777,.397777,.917482)*grad.yz;
+        vec3 tangent=grad-n*dot(n,grad);
+        shadeNormal=normalize(n-tangent*detailMask*(kind==3?.09:.34));
+        day=sat(day+dot(light,shadeNormal-n))*smoothstep(-.16,.02,incidence);
+        albedo*=1.+grit.w*detailMask*(kind==4||kind==3?.32:.72);
     }
     // Approximate single scattering at the terminator and forward Mie lobe.
     float mu=dot(ray,light);
@@ -408,7 +452,7 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
             float temp=f.obj[star].info.w;
             float lum=sq(f.obj[star].pos.w)*pow(temp/5772.,4.);
             vec3 tint=mix(vec3(1.,.45,.22),vec3(.55,.72,1.),smoothstep(3000.,9600.,temp));
-            direct+=tint*sat(dot(n,normalize(d)))*min(15.,95.*lum/max(dot(d,d),.01));
+            direct+=tint*sat(dot(shadeNormal,normalize(d)))*min(15.,95.*lum/max(dot(d,d),.01));
         }
     }
     if(f.state.x==19u){
@@ -466,6 +510,7 @@ void main(){
             asteroid(1u,ray,127.,pixel,nearest,color);
         float obscuration;
         color=gasColumn(0u,ray,color,nearest,obscuration);
+        color=gasMicro(0u,ray,color,obscuration,pixel);
         radiant=vec4(max(color,vec3(0.)),1.);
         return;
     }
@@ -510,7 +555,7 @@ void main(){
         // the largest halo before entering the per-material branches.
         if(kind!=1 && kind!=3 && miss>max(2.60*radius,2.5*dx)) continue;
         if(kind==1 && f.state.x!=1u && miss>7.*max(radius,dx)) continue;
-        if(kind>=30&&kind<=34){
+        if(kind>=30&&kind<=43){
             // Smooth transition from unresolved light to the separate HDR pass.
             float w=max(pixel*max(depth,0.),radius);
             float fade=(float(i+1u)==f.nebula.x)?1.-f.nebula.y:1.;
@@ -522,7 +567,10 @@ void main(){
             if(miss<radius){
                 float chord=sqrt(max(0.,1.-sq(miss/radius)));
                 vec2 tilt=vec2(info.z,info.w==0.?.74:acos(clamp(info.w,-1.,1.)));
-                color+=deepSky(offset/radius,ray,chord,depth/radius,kind,tilt,body.xyz+f.eye.xyz);
+                // Hand off unresolved bulge light to its resolved nucleus.
+                float visibility=kind==20?smoothstep(.00002,.005,length(body.xyz)/radius):1.;
+                if(visibility>.001)
+                    color+=visibility*deepSky(offset/radius,ray,chord,depth/radius,kind,tilt,body.xyz+f.eye.xyz);
             } else if(radius<dx && miss<dx){
                 color+=vec3(.23,.24,.29)*exp(-sq(miss/dx)*3.);
             }
@@ -611,13 +659,14 @@ void main(){
         if(cloudWorld&&radius>dx*6.){
             float opacity;
             color=gasColumn(i,ray,color,nearest,opacity);
+            color=gasMicro(i,ray,color,opacity,pixel);
             if(opacity>.55)nearest=min(nearest,max(0.,t-sqrt(max(0.,1.-impact*impact)))*radius);
         }else if(solid && hit*radius<nearest){
             vec3 n=normal;
             if(star){
                 float kelvin=info.w;
                 if(f.state.x==4u) kelvin=i==0u?4100.:9200.;
-                color=photosphere(n,sat(-dot(n,ray)),info.z,kelvin);
+                color=photosphere(n,sat(-dot(n,ray)),info.z,kelvin,pixel*max(hit,.0001));
                 if(solar)color*=1.+6.*(1.-smoothstep(1.,16.,radius/dx));
                 if(f.state.x==3u){
                     vec3 cold=vec3(.123,.048,.021);

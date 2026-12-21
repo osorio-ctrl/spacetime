@@ -152,7 +152,8 @@ vec3 landscape(vec3 ray){
     vec2 total=slope+vec2(r.y-l.y,a.y-b.y)*.505;
     vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
     float footprint=max(.002,d*2.*f.eye.w/f.screen.y);
-    float details=1.-smoothstep(.10,.43,footprint);
+    float texel=detailFootprint(footprint,dot(n,rd));
+    float details=1.-smoothstep(.10,.43,texel);
     float wet=sat(ext.y+smoothstep(.0,.07,col.y));
 
     // Soft contact shadows from the evolving relief, plus short-range AO.
@@ -171,7 +172,8 @@ vec3 landscape(vec3 ray){
     // Strata follow the vertical coordinate even on the steepest faces.
     vec2 stone=vec2(p.x+.71*p.z,p.y*1.92+.34*p.z-.18*p.x);
     float folds=geoField(stone*.65);
-    float grain=geoNoise(p.xz*8.+p.y*6.);
+    vec4 grit=microBands(p,texel,.85,4.,vec3(.0));
+    float grain=.5+grit.w;
     float veins=abs(geoField(stone*vec2(1.43,.48)+folds)-.52);
     float sand=coast?smoothstep(.72,.96,n.y)*(1.-smoothstep(1.6,6.,col.x)):0.;
     float plants=smoothstep(.54,.94,n.y)*smoothstep(.42,1.8,col.x)
@@ -185,9 +187,11 @@ vec3 landscape(vec3 ray){
         vec3 debris=mix(vec3(.167,.076,.034),vec3(.296,.179,.082),step(0.,ext.w));
         rock=mix(rock,debris*(.21+folds+.45*grain)*(.61+veins),disturbed);
     }
-    rock*=1.+details*(grain-.5)*.46;
+    rock*=1.+details*(grain-.5)*mix(.91,.61,sand);
     rock*=1.-.54*wet;
-    n=normalize(n+vec3(folds-.5,grain-.5,veins-.14)*mix(.91,.14,sand)*details);
+    vec3 tangent=grit.xyz-n*dot(n,grit.xyz);
+    n=normalize(n+vec3(folds-.5,0.,veins-.14)*mix(.91,.14,sand)*details
+                 -tangent*mix(.34,.13,sand)*(1.-.42*wet));
     vec3 color=rock*(ambient+direction*sat(dot(sun,n)));
     color+=direction*wet*.24*pow(sat(dot(reflect(rd,n),sun)),52.);
     if(col.y>.004){
@@ -201,10 +205,14 @@ vec3 landscape(vec3 ray){
         // Wind ripples and velocity-oriented small-scale disturbances.
         vec2 q=p.xz;
         q-=.18*velocity*t;
-        float k=geoNoise(q*1.63+vec2(0.,t*.37));
-        float ripple=geoNoise(q*vec2(4.,6.)+k+t*.48);
+        vec3 fluidNormal=normalize(vec3(-total.x,1.,-total.y));
+        float pixelSize=detailFootprint(footprint,dot(fluidNormal,rd));
+        float k=mix(geoNoise(q*1.63+vec2(0.,t*.37)),.5,smoothstep(.065,.24,pixelSize));
+        vec4 ripples=microBands(vec3(q.x,p.y,q.y),pixelSize,.64,4.,vec3(.0,t*.32,.0));
+        float ripple=.5+ripples.w;
         vec2 wind=geoSwell(p.xz,t,windDir,power).yz*smoothstep(.05,.85,depth);
         wind+=vec2(k-.50,ripple-.5)*(.07+.075*details);
+        wind+=ripples.xz*(.045+.058*power);
         vec3 wn=normalize(vec3(-total.x-wind.x,1.,-total.y-wind.y));
         vec3 reflected=reflect(rd,wn);
         vec3 sky=geoAir(reflected,sun,coast,false);
@@ -242,7 +250,8 @@ vec3 landscape(vec3 ray){
         foam*=(ambient+direction*(.34+.57*sat(dot(wn,sun))))*(.72+.58*ripple);
         if(fall>.01){
             float chute=geoField(vec2(p.x*3.1+.19*k,.27*p.y+t*2.7));
-            foam=mix(foam,vec3(.151,.30,.36)*(.46+chute)+vec3(.82)*sq(chute),fall);
+            float spray=1.+.49*ripples.w;
+            foam=mix(foam,(vec3(.151,.30,.36)*(.46+chute)+vec3(.82)*sq(chute))*spray,fall);
         }
         fluid=mix(fluid,foam,frothy);
         color=mix(color,fluid,smoothstep(.004,.070,depth));

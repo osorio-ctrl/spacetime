@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include "nebula_catalog.hpp"
+#include "cloud_population.hpp"
 #include "shepherds.hpp"
 #include "radiation.hpp"
 #include <algorithm>
@@ -49,9 +50,34 @@ void World::refresh(){
                 for(auto& moon:shepherds(d,days))add(moon,i++,1.);
         } else {
             int i=atlasId;
-            for(auto& d:catalog.atlas)add(d,i++,1.);
+            // Keep the legacy M42 slot reserved. Do not double-count Orion.
+            for(auto& d:catalog.atlas){
+                if(d.name!="M42")add(d,i,1.);
+                ++i;
+            }
             i=nebulaId;
-            for(auto& d:nebulaCatalog)add(d,i++,1.);
+            // Keep 4012 (generator) and 4013 (M87*) stable as the list grows.
+            for(auto& d:nebulaCatalog){
+                if(i==nebulaId+12)i+=2;
+                add(d,i++,1.);
+            }
+            if(cloudIndex)add(cloudAt(cloudIndex),nebulaId+12,1.);
+            // Persistent, spatially distributed gas complexes. Skip a duplicate
+            // when its address is the one selected by the generator.
+            static const auto population=[](){
+                std::array<BodyData,32> clouds;
+                for(unsigned j=0;j<clouds.size();++j)clouds[j]=cloudAt(7501+j);
+                return clouds;
+            }();
+            for(unsigned j=0;j<population.size();++j)
+                if(cloudIndex!=7501+j)add(population[j],nebulaId+20+int(j),1.);
+            BodyData nucleus{};
+            nucleus.p=catalog.atlas.at(7).p; // M87 centre, EHT 2019
+            nucleus.type=0;
+            nucleus.mass=6.5e9*1.98847e30;
+            nucleus.radius=2.95325*6.5e9/3.0856775814913673e13;
+            nucleus.origin=Provenance::Estimated;
+            add(nucleus,nebulaId+13,1.);
             auto lightPlanet=[&](const BodyData& d,const BodyData& host){
 
                 Vec3 toHost=host.p-d.p;
@@ -201,7 +227,8 @@ void World::pick(double x,double y){
         double t=dot(q,dir);
         if(t<=0)continue;
         // Unresolved catalogue volumes must not win a tap across empty space.
-        if(b.type>=30&&b.type<=34&&b.radius<t*1.e-6)continue;
+        if(b.type>=20&&b.type<30&&length(q)<b.radius)continue;
+        if(b.type>=30&&b.type<=43&&b.radius<t*1.e-6)continue;
         double miss=length(cross(q,dir));
         double tol=std::max(b.radius,.018*fov*t);
         if(miss<tol){
@@ -249,12 +276,16 @@ void World::gesture(int kind,float x,float y){
     if(kind==1||kind==2||kind==4||kind==5||kind==10||kind==11||kind==22)event=0;
     if(kind==2||kind==5||kind==10||kind==21||kind==22||kind==24)horizon=false;
     if(kind==10||kind==20||kind==21||kind==24||kind==25)archive=false;
+    if(skyStep==6&&(kind==2||kind==5||kind==10||kind==22))skyStep=0;
     switch(kind){
     case 1:yaw-=x;pitch-=y;break;
     case 2:
         if(locked>=0)release();
         pan+=orientation.apply({-x,y,0})*(distance*2*fov);break;
-    case 3:goal=std::clamp(goal*std::exp(-double(x)),1e-15,1.5e10);break;
+    case 3:
+        if(skyStep==6)goal=std::clamp(goal*std::exp(4.2*double(x)),5.e4,1.4e10);
+        else goal=std::clamp(goal*std::exp(-double(x)),1e-15,1.5e10);
+        break;
     case 4:roll-=x;break;
     case 5:pick(x,y);break;
     case 6:grid=!grid;break;
@@ -306,7 +337,12 @@ void World::gesture(int kind,float x,float y){
             int slot=++tour%16;
             if(slot<14){
                 int i=order[slot];
-                if(i<int(catalog.atlas.size()))flyTo(atlasId+i,i==0?catalog.atlas[i].radius*24.:0.);
+                if(i<int(catalog.atlas.size())){
+                    if(i==5){
+                        flyTo(nebulaId+6,1.95*nebulaCatalog[6].radius);
+                        orientation=toward(-normalized(nebulaCatalog[6].p));
+                    }else flyTo(atlasId+i,i==0?catalog.atlas[i].radius*24.:0.);
+                }
             }else{
                 auto planets=catalog.exoplanets(days);
                 for(size_t i=0;i<planets.size();++i){
@@ -342,13 +378,15 @@ void World::gesture(int kind,float x,float y){
         scene(2); tour=std::clamp(int(x),0,15)-1; gesture(10); settle();break;
     case 28:{
         scene(2);
-        int id=std::clamp(int(x),1,5)-1;
-        constexpr double framing[]={2.36,3.28,2.82,2.88,3.20};
-        const auto& object=nebulaCatalog[id];
-        flyTo(nebulaId+id,framing[id]*object.radius);
-        // Match the line of sight from the Solar System. Keep the volume
-        // orientation fixed in world space when orbiting the object.
-        orientation=toward(-normalized(object.p));
+        int id=std::clamp(int(x),1,15)-1;
+        if(id==12)cloudIndex=cloudIndex%9999+1;
+        constexpr double framing[]={2.36,3.28,2.82,2.88,3.20,2.,1.95,1.95,1.95,1.95,1.95,1.95,1.95,24.,2.};
+        refresh();
+        const auto* object=find(nebulaId+id);
+        if(!object)break;
+        // Lock the initial sight line to the Solar System.
+        orientation=toward(-normalized(object->p));
+        flyTo(nebulaId+id,framing[id]*object->radius);
         settle();
         break;
     }
@@ -408,12 +446,12 @@ void World::gesture(int kind,float x,float y){
     }
     case 22:release();break;
     case 23:{
-        scene(2);skyStep=std::clamp(int(x),1,5);
-        constexpr Vec3 axes[]={{},{-.77,.56,.29},{.11,.53,.84},{.34,.47,.82},{-.54,.19,.82},{-.54,.19,.82}};
-        constexpr double ranges[]={0,50000,1.48e6,5.2e7,2.1e9,1.40e10};
+        scene(2);skyStep=std::clamp(int(x),1,6);
+        constexpr Vec3 axes[]={{},{-.77,.56,.29},{.11,.53,.84},{.34,.47,.82},{-.54,.19,.82},{-.54,.19,.82},{-.77,.56,.29}};
+        constexpr double ranges[]={0,50000,1.48e6,5.2e7,2.1e9,1.40e10,50000};
         orientation=toward(normalized(axes[skyStep]));
         release();drift={};pivot={};
-        if(skyStep==1)pivot=catalog.atlas.at(0).p;
+        if(skyStep==1||skyStep==6)pivot=catalog.atlas.at(0).p;
         if(skyStep==2)pivot=(catalog.atlas.at(0).p+catalog.atlas.at(1).p)*.5;
         if(skyStep==3)pivot=catalog.atlas.at(7).p;
         distance=goal=ranges[skyStep];
@@ -555,7 +593,7 @@ Frame World::step(double dt,int width,int height,int quality){
         if(dt>0.)anchorVelocity+=(back-oldBack)*(distance/dt);
         bool stone=(current==21&&target->key==1)||(collisionMode()&&target->key>1)||(current==13)||
                    (current==1&&(target->key==12||target->key==13||(target->type>=15&&target->type<20)));
-        bool volume=current==2&&target->type>=30&&target->type<=34;
+        bool volume=current==2&&target->type>=30&&target->type<=43;
         goal=std::max(goal,target->radius*(volume?.025:stone?1.45:region==12?1.000018:1.0001));
     }
     double before=distance;
@@ -565,6 +603,11 @@ Frame World::step(double dt,int width,int height,int quality){
     if(target){
         anchorOffset*=std::exp(-dt*24.);
         pivot=target->p+anchorOffset;
+        eye=pivot+back*distance;
+    }else if(skyStep==6){
+        // Keep the cosmic tour centred when looking around. Move the
+        // pivot smoothly from the Galactic centre to the Solar System.
+        pivot=catalog.atlas.at(0).p*(50000./distance);
         eye=pivot+back*distance;
     }else{
         eye+=pan*k+drift*dt+back*(distance-before);
@@ -722,6 +765,7 @@ Frame World::step(double dt,int width,int height,int quality){
             angle=std::atan2(-earth.z,earth.x);
         }
         put(o.info,{double(b.type),b.mass,angle+(b.key==locked?spin:0.)});
+        if(current==2&&b.type==42)o.info[3]=float(b.key==nebulaId+12?cloudIndex:7501+b.key-nebulaId-20);
         if(current==2&&b.key==atlasId+1){o.info[2]+=.66f;o.info[3]=.22f;}
         if((current==2&&b.type==1)||collision||current==10||current>=13)o.info[3]=float(b.kelvin);
         // Stable rock identifier, independent of compaction after mergers.
@@ -739,6 +783,7 @@ Frame World::step(double dt,int width,int height,int quality){
             if(b.key==locked){append(b); continue;}
             if(dot(-back,q)<-b.radius)continue;
             if(b.radius<d*1e-5&&b.type<20)continue;
+            if(b.type==42&&b.radius*height<.45*fov*d)continue;
             if(std::abs(dot(q,orientation.apply(X)))>fov*aspect*d+b.radius*1.5 ||
                std::abs(dot(q,orientation.apply(Y)))>fov*d+b.radius*1.5)continue;
             visible.emplace_back(b.radius/std::max(1.e-20,d),&b);
@@ -750,10 +795,11 @@ Frame World::step(double dt,int width,int height,int quality){
         double largest=0;
         for(unsigned i=0;i<f.counts[3];++i){
             const Object& o=f.obj[i];
-            if(o.info[0]<30||o.info[0]>34)continue;
+            if(o.info[0]<30||o.info[0]>43)continue;
             Vec3 center{o.pos[0],o.pos[1],o.pos[2]};
             double size=o.pos[3]/std::max(1.e-15,length(center));
             if(size<=largest)continue;
+            if(dot(-back,center)<-o.pos[3])continue;
             double pixels=size*height/(2.*fov);
             auto smooth=[](double v){v=std::clamp(v,0.,1.);return v*v*(3.-2.*v);};
             if(pixels<=1.)continue;

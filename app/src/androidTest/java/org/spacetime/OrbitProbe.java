@@ -5,6 +5,7 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Looper;
 import android.widget.Checkable;
@@ -19,10 +20,14 @@ public final class OrbitProbe extends Instrumentation {
     private Activity activity;
     private long start;
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
+    private boolean extendedNebulae, handOnly;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
-        nebulae = args != null && "yes".equals(args.getString("nebulae"));
+        String nebulaMode = args == null ? null : args.getString("nebulae");
+        extendedNebulae = "extended".equals(nebulaMode);
+        handOnly = "hand".equals(nebulaMode);
+        nebulae = handOnly || extendedNebulae || "yes".equals(nebulaMode);
         land = args != null && "yes".equals(args.getString("land"));
         archive = args != null && "yes".equals(args.getString("archive"));
         terrain = args != null && "yes".equals(args.getString("terrain"));
@@ -202,8 +207,56 @@ public final class OrbitProbe extends Instrumentation {
         save("menu-" + shot,1500);
     }
 
+    // performClick alone can activate a button outside the viewport. Scroll
+    // the actual Atlas list and require a fully visible target before clicking.
+    private void revealDestination(String tag) {
+        boolean[] visible = {false};
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        do {
+            runOnMainSync(() -> {
+                View scroll = activity.getWindow().getDecorView().findViewWithTag("menu-scroll");
+                View target = scroll == null ? null : scroll.findViewWithTag(tag);
+                if (target == null || !target.isLaidOut() || target.getHeight() == 0) return;
+                int[] box = new int[2], button = new int[2];
+                scroll.getLocationInWindow(box);
+                target.getLocationInWindow(button);
+                scroll.scrollBy(0, button[1]-box[1] + (target.getHeight()-scroll.getHeight())/2);
+                Rect bounds = new Rect();
+                visible[0] = target.getGlobalVisibleRect(bounds)
+                    && bounds.width() == target.getWidth() && bounds.height() == target.getHeight();
+            });
+            if (visible[0]) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new IllegalStateException("Cannot scroll to " + tag);
+    }
+
     private void nebulaSequence() throws Exception {
         SystemClock.sleep(30000);
+        if (handOnly) {
+            openPage("atlas");
+            revealDestination("nebula-15");
+            save("menu-hand",3000);
+            choose("nebula-15","nebula-15");
+            return;
+        }
+        if (extendedNebulae) {
+            for (String tag : new String[] {"nebula-15","nebula-6","nebula-7","nebula-8","nebula-13","cosmos-4","cosmos-5"}) {
+                openPage("atlas");
+                if ("nebula-6".equals(tag)) {
+                    revealDestination("nebula-14");
+                    revealDestination("nebula-8");
+                    save("menu-nebulae-extended",3000);
+                } else if ("cosmos-4".equals(tag)) {
+                    revealDestination("cosmos-6");
+                    revealDestination("cosmos-1");
+                    save("menu-cosmic-tour",3000);
+                }
+                revealDestination(tag);
+                choose(tag,tag);
+            }
+            return;
+        }
         for (int slot=1; slot<=5; ++slot) {
             openPage("atlas");
             if (slot==1) save("menu-nebulae",5000);

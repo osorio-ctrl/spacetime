@@ -2,6 +2,7 @@
 // changes, descriptor updates and HDR attachment replacement with validation.
 #include "renderer.hpp"
 #include "world.hpp"
+#include "nebula_catalog.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -26,12 +27,13 @@ int main(int argc,char** argv) try {
     Renderer gpu(nullptr,read,width,height);
     gpu.setStars(world.catalog.stars);
     std::array<uint64_t,3> allocated{};
-    auto render=[&](int quality,float scale){
-        auto frame=world.step(1./60.,width,height,quality);
+    auto render=[&](int quality,float scale,double dt=1./60.){
+        auto frame=world.step(dt,width,height,quality);
         if (!gpu.draw(frame,scale)) throw std::runtime_error("Offscreen target expired");
         if (scale==1) allocated[quality]=gpu.allocatedBytes();
         return frame;
     };
+    std::string viewName;
     auto pixels=[&](){
         auto bytes=gpu.readback();
         if (bytes.size()!=width*height*4) throw std::runtime_error("Readback size");
@@ -41,7 +43,7 @@ int main(int argc,char** argv) try {
             dark=std::min(dark,bytes[i]);
             bright=std::max(bright,bytes[i]);
         }
-        if (bright-dark<10) throw std::runtime_error("Blank frame");
+        if (bright-dark<10) throw std::runtime_error("Blank frame "+viewName+" range "+std::to_string(dark)+".."+std::to_string(bright));
         return bytes;
     };
     for (int scene=0;scene<22;++scene) {
@@ -77,7 +79,9 @@ int main(int argc,char** argv) try {
         }
         seen.push_back(std::move(image));
     };
+    float previousSeed=0;
     auto view=[&](int action,float value){
+        viewName="action "+std::to_string(action)+" value "+std::to_string(value);
         world.gesture(action,value);
         render(2,1);
         auto frame=render(2,1);
@@ -86,9 +90,30 @@ int main(int argc,char** argv) try {
         if(action==27 && (frame.geo[0]!=value || bool(frame.water)!=(value<=4)))
             throw std::runtime_error("Incorrect terrain or water grid");
         if(action==23){
-            constexpr float ranges[]={0,5.e4f,1.48e6f,5.2e7f,2.1e9f,1.40e10f};
-            if(frame.state[0]!=2 || !(std::abs(frame.focus[3]/ranges[int(value)]-1)<.001f))
+            constexpr float ranges[]={0,5.e4f,1.48e6f,5.2e7f,2.1e9f,1.40e10f,5.e4f};
+            if(frame.state[0]!=2 || frame.environment[3]!=value ||
+               !(std::abs(frame.focus[3]/ranges[int(value)]-1)<.001f))
                 throw std::runtime_error("Incorrect cosmic scale");
+        }
+        if(action==28){
+            const int target=int(value);
+            const auto& obj=frame.obj[0];
+            if(frame.state[0]!=2 || world.anchor()!=3999+target || !frame.counts[3])
+                throw std::runtime_error("Incorrect deep sky anchor");
+            if(target==14){
+                constexpr double radiusPc=2.95325*6.5e9/3.0856775814913673e13;
+                if(obj.info[0]!=0 || !(std::abs(obj.pos[3]/radiusPc-1)<5.e-5))
+                    throw std::runtime_error("Incorrect M87* horizon");
+            }else{
+                const int type=target==13 ? 42 : nebulaCatalog.at(target==15?12:target-1).type;
+                if(obj.info[0]!=type || frame.nebula[0]!=1 || frame.nebula[1]!=1)
+                    throw std::runtime_error("Incorrect resolved volume");
+                if(target==13){
+                    if(!std::isfinite(obj.info[3]) || obj.info[3]==previousSeed)
+                        throw std::runtime_error("Missing change of cloud seed");
+                    previousSeed=obj.info[3];
+                }
+            }
         }
         return pixels();
     };
@@ -119,9 +144,34 @@ int main(int argc,char** argv) try {
         checkDistinct(terrain,view(27,site),"Geographic view "+std::to_string(site));
     for(int tour=1;tour<=5;++tour)
         checkDistinct(cosmos,view(23,tour),"Cosmic tour "+std::to_string(tour));
+    // This sixth route starts at the first preset. Test changes within the
+    // route so a correct repeated view is not mistaken for a duplicate preset.
+    std::vector<Image> flight{view(23,6)};
+    world.gesture(1,.65f,.33f);
+    for(int j=0;j<6;++j)render(2,1);
+    checkDistinct(flight,pixels(),"Rotation at Galactic scale");
+    auto travel=[&](float amount,double destination){
+        world.gesture(3,amount);
+        Frame f{};
+        for(int j=0;j<40;++j){
+            f=render(2,1,.1);
+            if(f.environment[3]!=6 || f.focus[3]<49999. || f.focus[3]>1.40001e10)
+                throw std::runtime_error("Lost cosmic journey bounds");
+        }
+        if(!(std::abs(f.focus[3]/destination-1)<1.e-5))
+            throw std::runtime_error("Cosmic journey endpoint");
+        return pixels();
+    };
+    auto cmb=travel(3,1.4e10);
+    checkDistinct(flight,cmb,"Microwave background");
+    std::vector<Image> reverse{cmb};
+    checkDistinct(reverse,travel(-3,5.e4),"Return to the Milky Way");
+
     std::vector<Image> objects;
-    for(int target=1;target<=5;target++){
+    for(int target=1;target<=15;target++){
+        if(target==14)continue;
         auto initial=view(28,target);
+        viewName+=" rotation";
         checkDistinct(objects,initial,"Nebula "+std::to_string(target));
         world.gesture(1,.79f,.29f);
         for(int j=0;j<7;++j)render(2,1);
@@ -129,11 +179,15 @@ int main(int argc,char** argv) try {
         checkDistinct(angles,pixels(),"Rotated nebula "+std::to_string(target));
         world.gesture(3,2.);
         for(int j=0;j<7;++j)render(1,.68);
+        viewName+=" interior";
         auto inner=render(0,1);
         if(inner.focus[3]>=inner.obj[0].pos[3])throw std::runtime_error("Cannot enter volume");
         pixels();
     }
-    std::cout<<"5 distinct deep sky views, orbit and interior rendered\n";
+    checkDistinct(objects,view(28,13),"Second procedural cloud");
+    checkDistinct(objects,view(28,14),"M87*");
+    std::cout<<"13 catalogue volumes and 2 generated clouds, orbit, interior and M87* rendered\n";
+    std::cout<<"Galactic rotation and 50 kpc to 14 Gpc round trip rendered\n";
     std::cout<<"12 geographic views, 4 Earth overlays, weather, virtual systems and 5 cosmic tours rendered\n";
     std::cout<<"VMA bytes low "<<allocated[0]<<" high "<<allocated[2]<<"\n";
     return 0;

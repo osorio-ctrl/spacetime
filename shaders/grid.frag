@@ -14,5 +14,6 @@ void main(){
         bool clouds=(f.state.x==21u||f.state.x==19u)&&i==0u;
         if(t>0.&&(clouds||t<length(rel)+p.w)&&length(p.xyz-t*v)<p.w*(clouds?1.105:1.015)) discard;
     }
-    color=vec4(light*exp(-3.6*across*across),0.);
+    float gain=f.state.x==2u?1.-.96*smoothstep(1.e5,8.e6,f.focus.w):1.;
+    color=vec4(gain*light*exp(-3.6*across*across),0.);
 }
