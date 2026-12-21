@@ -1,6 +1,7 @@
 #pragma once
 #include "../frame.hpp"
 #include "draw.hpp"
+#include "lowpoly.hpp"
 #include "rig.hpp"
 #include "face.hpp"
 #include "ellen.hpp"
@@ -17,6 +18,7 @@ struct Studio {
     int fashion=0;
     int outfit=0,style=0,motion=1,env=0,view=0,framing=0;
     std::unique_ptr<Ellen> ellen;
+    std::unique_ptr<LowPoly> low;
     Mesh model;
     Draw draw;
     Rig rig;
@@ -44,12 +46,16 @@ struct Studio {
     void choose(int k,int y){
         active=k!=8;
         switch(k){
-        case 1:if(y!=2)ellen.reset();male=y==1;dirty=true;locks={};break;
+        case 1:
+            if(y!=2)ellen.reset();
+            if(y<3)low.reset();
+            if(low){frame(1);view=0;}
+            male=y==1;dirty=true;locks={};break;
         case 2:style=std::clamp(y,0,2);dirty=true;locks={};break;
         case 3:outfit=std::clamp(y,0,21);dirty=true;frame(1);break;
         case 4:motion=std::clamp(y,0,4);paused=false;if(motion>=2)frame(1);break;
         case 5:env=std::clamp(y,0,3);if(env==3)frame(1);break;
-        case 6:view=std::clamp(y,0,3);break;
+        case 6:view=std::clamp(y,0,low?1:3);dirty=true;break;
         case 7:frame(y);break;
         case 9:fashion=std::clamp(y,0,5);frame(1);break;
         case 8:draw={};model={};points={};normals={};dirty=true;break;
@@ -82,6 +88,10 @@ struct Studio {
         blink=closed;dirty=false;
     }
     void simulate(double dt){
+        if(low){
+            if(dirty){low->show(draw,view==1);dirty=false;}
+            return;
+        }
         if(paused)dt=0.;
         clock+=dt;
         rig.update(male,motion,dt);
@@ -161,6 +171,11 @@ struct Studio {
             if(framing==2)target=pose.position[82]+pose.rotation[82].apply({.055,-.052,0.});
             else if(framing!=1)target=pose.position[8]+pose.rotation[8].apply({0,.076,.036});
         }
+        if(low){
+            bool m=low->man;
+            target=framing==1?Vec3{0,m?.885:.830,0}:framing==2?
+                (m?Vec3{.375,.805,.045}:Vec3{.321,.828,.055}):Vec3{0,m?1.60:1.494,.025};
+        }
         target+=right*xoff+up*yoff;
         double h=height()*std::max(1.,(framing==1?.52:.745)/aspect);
         double d=(framing==1?4.7:framing==2?.65:1.53)/std::sqrt(zoom);
@@ -171,17 +186,26 @@ struct Studio {
             }
             else if(framing!=2)h*=1.10;
         }
+        if(low){
+            if(framing==1)h=std::max(low->man?.985:.93,.50/aspect)/zoom;
+            if(framing==0||framing==3)h*=1.18;
+            d=(framing==1?6.:1.8)/std::sqrt(zoom);
+        }
         put(f.eye,target+back*d,h/d);
         put(f.forward,-back);put(f.right,right);put(f.up,up);
         put(f.focus,-back*d,d);put(f.primary[0],rig.joint(FootL));put(f.primary[1],rig.joint(FootR));
         if(ellen){
             put(f.primary[0],ellen->pose.position[225]);put(f.primary[1],ellen->pose.position[241]);
         }
+        if(low){
+            double feet=low->man?.21:.119;
+            put(f.primary[0],{-feet,0,0});put(f.primary[1],{feet,0,0});
+        }
         Vec3 origin=rig.transform(Head,{0,1.555,0});
         put(f.energy[0],origin);
         put(f.energy[1],rig.transform(Head,{1,1.555,0})-origin);
         put(f.energy[2],rig.transform(Head,{0,2.555,0})-origin);
-        f.geo[0]=float(view);f.geo[1]=float(env);f.geo[2]=float(wet);f.geo[3]=float(framing);
+        f.geo[0]=float(view);f.geo[1]=low?0.f:float(env);f.geo[2]=low?0.f:float(wet);f.geo[3]=float(framing);
         f.screen[2]=float(clock);f.state[0]=34;f.portrait=&draw;
         return f;
     }

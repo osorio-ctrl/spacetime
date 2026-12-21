@@ -481,6 +481,10 @@ internal class SceneMenu(
         if (control in 1..7 || control == 9) launcher.studioSelection[control] = choice
         if (control == 3 || control == 9 || control == 4 && choice >= 2 || control == 5 && choice == 3)
             launcher.studioSelection[7] = 1
+        if (control == 1 && choice >= 3) {
+            launcher.studioSelection[7] = 1
+            launcher.studioSelection[6] = 0
+        }
         if (control == 1 || control == 8) launcher.studioScroll = 0
         send(34,control.toFloat(),choice.toFloat())
         dismiss()
@@ -587,8 +591,9 @@ internal class SceneMenu(
         page("Personajes",parentTitle="Volver al Atlas",back={ characterCommand(8) })
         val selected = launcher.studioSelection
         section("Modelo")
-        characterOptions(1,"sex",listOf("Mujer · V1","Hombre","Ellen · V2"))
-        characterStyling(selected)
+        characterOptions(1,"sex",listOf("Mujer · V1","Hombre","Ellen · V2","Mujer low poly","Hombre low poly"))
+        val staticModel = selected[1] >= 3
+        if (!staticModel) characterStyling(selected)
         if (selected[1] == 2) {
             list.addView(text("Ellen Joe v3 (maid) ZZZ SFM · Someone · Sketchfab CC BY 4.0",13f,secondary).apply {
                 tag = "char-ellen-credit"
@@ -597,16 +602,23 @@ internal class SceneMenu(
         }
         section("Encuadre")
         characterOptions(7,"frame",listOf("Retrato","Cuerpo","Mano","Perfil"))
-        section("Movimiento")
-        characterOptions(4,"motion",listOf("Estático","Reposo","Caminar","Correr","Prueba articular"))
-        section("Entorno")
-        characterOptions(5,"environment",listOf("Calma","Viento","Lluvia","En el agua"))
-        section("Visualización")
-        characterOptions(6,"display",listOf("Color","Malla","Pesos y esqueleto","UV"))
-        if (selected[1] != 2) {
-            list.addView(text("Base femenina de David Onizaki · Sketchfab · CC BY 4.0\nMalla y rig adaptados para SPACETIME",13f,secondary).apply { setPadding(dp(14),dp(12),dp(14),0) })
+        if (staticModel) {
+            section("Visualización")
+            characterOptions(6,"display",listOf("Color","Malla"))
+        } else {
+            section("Movimiento")
+            characterOptions(4,"motion",listOf("Estático","Reposo","Caminar","Correr","Prueba articular"))
+            section("Entorno")
+            characterOptions(5,"environment",listOf("Calma","Viento","Lluvia","En el agua"))
+            section("Visualización")
+            characterOptions(6,"display",listOf("Color","Malla","Pesos y esqueleto","UV"))
+            if (selected[1] != 2) {
+                list.addView(text("Base femenina de David Onizaki · Sketchfab · CC BY 4.0\nMalla y rig adaptados para SPACETIME",13f,secondary).apply { setPadding(dp(14),dp(12),dp(14),0) })
+            }
         }
-        list.addView(text("Arrastra para girar. Con dos dedos, ajusta el zoom o desplaza la cámara. Toca con cuatro dedos para pausar.",13f,secondary).apply {
+        val tip = if (staticModel) "Modelo estático. Arrastra para girar y usa dos dedos para acercarte o desplazar la cámara."
+            else "Arrastra para girar. Con dos dedos, ajusta el zoom o desplaza la cámara. Toca con cuatro dedos para pausar."
+        list.addView(text(tip,13f,secondary).apply {
             setPadding(dp(8),dp(12),dp(8),dp(12))
         },MATCH,WRAP)
         val leave = text("Volver al Atlas",15f,ink,true).apply {

@@ -46,6 +46,7 @@ void main(){
         float parity=mod(floor(tile.x)+floor(tile.y),2.);
         c=mix(vec3(.15,.4,.46),vec3(.94,.85,.67),parity)*(.75+.25*soft);
     }
+    else if(mat==30u)c=tint;
     else if(mat>=27u&&mat<=29u){
         float silk=mat==29u?1.-smoothstep(.623,.625,tint.r):mat==27u?1.:0.;
         vec3 dye=mat==29u?mix(vec3(1.,.871,.812),vec3(.157,.149,.204),silk):tint;

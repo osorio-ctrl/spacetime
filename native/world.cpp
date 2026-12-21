@@ -379,6 +379,11 @@ void World::gesture(int kind,float x,float y){
             model->dress(studioAssets("looks.bin"));
             studio->ellen=std::move(model);
         }
+        if(int(x)==1&&(int(y)==3||int(y)==4)){
+            auto figure=std::make_unique<atelier::LowPoly>();
+            figure->load(studioAssets(int(y)==4?"sol.bin":"luna.bin"),int(y)==4);
+            studio->low=std::move(figure);
+        }
         studio->choose(int(x),int(y));
         if(!studio->active){atlasDestination(0);reset=true;}
         return;
