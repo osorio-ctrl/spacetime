@@ -2,11 +2,11 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
-**Personajes low poly · 0.1.27** · [Luna y Sol, vistas y mallas](docs/lowpoly27.md)
+**Personajes low poly · 0.1.28** · [Luna y Sol, vistas y mallas](docs/lowpoly28.md)
 
 En **☰ → Personajes**, abre ☰ y elige **Mujer low poly** u **Hombre low poly**. Los dos modelos son estáticos.
 
-![Luna y Sol](docs/capturas/lowpoly27/vistas.jpg)
+![Luna y Sol](docs/capturas/lowpoly28/vistas.jpg)
 
 **Ellen · Vestuario 0.1.26** · [Vídeo del motor](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/vestuario26/vestuario.mp4) · [Modelos, pruebas y límites](docs/vestuario26.md)
 

@@ -86,7 +86,7 @@ class Model:
         self.face(p,c,True)
 
     def save(self,name):
-        out=Path('build/v27')
+        out=Path('build/v28')
         out.mkdir(exist_ok=True,parents=True)
         with open('app/src/main/assets/'+name+'.bin','wb') as f:
             f.write(b'LP27')

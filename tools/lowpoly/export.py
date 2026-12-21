@@ -6,7 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 from mathutils import Quaternion
 
-out=Path('build/v27').absolute()
+out=Path('build/v28').absolute()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.view_settings.view_transform='Standard'

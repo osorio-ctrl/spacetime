@@ -40,6 +40,7 @@ struct Studio {
     void frame(int index){
         framing=std::clamp(index,0,3);
         yaw=framing==0?.735:framing==1?.16:framing==2?.88:1.57079633;
+        if(low&&framing==1)yaw=0.;
         pitch=framing==2?.13:framing==0?-.086:0.;
         zoom=1.;xoff=yoff=0;
     }
@@ -173,8 +174,8 @@ struct Studio {
         }
         if(low){
             bool m=low->man;
-            target=framing==1?Vec3{0,m?.885:.830,0}:framing==2?
-                (m?Vec3{.375,.805,.045}:Vec3{.321,.828,.055}):Vec3{0,m?1.60:1.494,.025};
+            target=framing==1?Vec3{0,m?.884:.827,0}:framing==2?
+                (m?Vec3{.283,.825,.046}:Vec3{.257,.738,.046}):Vec3{0,m?1.565:1.438,m?0.:-.044};
         }
         target+=right*xoff+up*yoff;
         double h=height()*std::max(1.,(framing==1?.52:.745)/aspect);
@@ -187,9 +188,9 @@ struct Studio {
             else if(framing!=2)h*=1.10;
         }
         if(low){
-            if(framing==1)h=std::max(low->man?.985:.93,.50/aspect)/zoom;
-            if(framing==0||framing==3)h*=1.18;
-            d=(framing==1?6.:1.8)/std::sqrt(zoom);
+            if(framing==1)h=std::max(low->man?.968:.902,.358/aspect)/zoom;
+            if(framing==0||framing==3)h*=1.32;
+            d=(framing==1?10.:2.5)/std::sqrt(zoom);
         }
         put(f.eye,target+back*d,h/d);
         put(f.forward,-back);put(f.right,right);put(f.up,up);
@@ -198,7 +199,7 @@ struct Studio {
             put(f.primary[0],ellen->pose.position[225]);put(f.primary[1],ellen->pose.position[241]);
         }
         if(low){
-            double feet=low->man?.21:.119;
+            double feet=low->man?.225:.222;
             put(f.primary[0],{-feet,0,0});put(f.primary[1],{feet,0,0});
         }
         Vec3 origin=rig.transform(Head,{0,1.555,0});

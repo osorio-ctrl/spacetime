@@ -1,154 +1,86 @@
-from form import *
+"""Compact graphic features following the front planes of the head."""
+import numpy as np
+from form import mix, sin, cos, tau
 
-def head(m,boy,skin):
-    # Local origin at chin. Trapezoidal cheeks and short, forward chin.
-    base=1448 if boy else 1348
-    m.transform=lambda p:p+[0,base,0]
-    ink='211d40'
-    shadow='9e4341' if boy else 'f08f88'
-    hair='db3449' if boy else 'ffbd53'
-    hi='ff7153' if boy else 'ffdc79'
-    dark='831f48' if boy else 'd97640'
+def head(m,b,skin):
     m.group='Rostro'
-    rows=[(0,17,19,0,74),(14,54,48,0,52),(44,94,82,0,28),(78,117,109,0,9),
-          (109,124,121,0,0),(156,126,126,0,-4),(198,118,118,0,-6),(236,84,86,0,-7),(251,39,49)]
-    def tint(j,i):
-        a=min(i,15-i)
-        return mix(skin,shadow,[.12,.02,0,.01,.10,.14,.16,.18][j] if a<3 else .23 if a==3 else .48)
-    rings=m.loft(rows,tint,16,flat=True,power=.83)
+    hair='382131' if b else '682f34'
+    dark='241526' if b else '461d28'
+    shadow=mix(skin,'a23e33',.52)
+    ink='120f21'
+    profile=[(328,14,20,43),(321,38,40,31),(302,64,60,24),
+             (280,79,78,16),(254,85,82,12),(224,87,85,10),
+             (183,80,81,7),(141,57,57,2)]
+    rings=m.loft([(-y,w,d,0,z) for y,w,d,z in profile],
+                 lambda j,i:skin if min(i,19-i)<4 else shadow,20,flat=True,power=.90)
     def depth(x,y):
-        z=[]
-        for r in rings:
-            z.append(np.interp(abs(x),[r[i][0] for i in range(5)],[r[i][2] for i in range(5)]))
-        return np.interp(y,[r[0][1] for r in rings],z)
-
-    # Paint graphic eyes directly on the sloping cheeks, with no floating planes.
-    def strip(xs,lo,up,c,h=1,s=1):
+        front=[np.interp(abs(x),[r[i][0] for i in range(6)],[r[i][2] for i in range(6)]) for r in rings]
+        return np.interp(-y,[r[0][1] for r in rings],front)
+    def band(xs,hi,lo,c,h,s):
         for i in range(len(xs)-1):
-            p=[(xs[i],lo[i]),(xs[i+1],lo[i+1]),(xs[i+1],up[i+1]),(xs[i],up[i])]
-            m.patch([(s*x,y,depth(x,y)+h) for x,y in p],c)
-    def oval(s,x,y,w,r,c,h):
-        a=np.array([-.99,-.8,-.44,.0,.44,.8,.99])
-        b=np.sqrt(1-a*a)*r
-        strip(x+w*a,y-b,y+b,c,h,s)
+            pts=[(xs[i],hi[i]),(xs[i+1],hi[i+1]),(xs[i+1],lo[i+1]),(xs[i],lo[i])]
+            m.patch([(s*x,-y,depth(x,y)+h) for x,y in pts],c)
+    def oval(s,x,y,w,d,c,h):
+        a=np.array([-.99,-.8,-.45,0,.45,.8,.99])
+        r=np.sqrt(1.-a*a)*d
+        band(x+w*a,y-r,y+r,c,h,s)
     for s in [-1,1]:
-        m.oval(s*124,92,-2,28,39,19,skin,8)
-        m.oval(s*134,95,12,12,22,6,shadow,7,True)
-        m.oval(s*134,70,12,6,7,6,'ffcf5a',6)
-        oval(s,78,76,23,8,mix(skin,shadow,.43),2)
-        for k in range(3):
-            x=68+k*7
-            strip([x,x+4],[71,78],[74,81],mix(shadow,skin,.24),3,s)
-        xs=[22,34,50,66,80,93]
-        up=[113,123,130,131,126,118]
-        lo=[110,94,88,87,92,115]
-        if boy:
-            up=[107,111,115,119,120,118]
-            lo=[105,92,88,89,94,116]
-        strip(xs,lo,up,'fffafb',3,s)
-        strip(xs,up,[u+v for u,v in zip(up,[2,6,9,10,10,5])],ink,6,s)
-        m.patch([(s*x,y,depth(x,y)+5) for x,y in [(77,up[4]+7),(101,up[5]+9),(91,up[5]-5)]],ink)
-        if not boy:
-            m.patch([(s*x,y,depth(x,y)+6) for x,y in [(79,134),(88,144),(85,127)]],ink)
-        xs=[35,40,49,59,69,75]
-        bot=[103,93,88,88,93,103]
-        top=[109,113,115,118,120,113] if boy else [118,126,131,132,131,120]
-        strip(xs,bot,top,ink,4,s)
-        strip([39,44,50,59,67,71],[101,94,90,90,94,101],[108,110,112,112,110,108],
-              '18a4ac' if boy else '4084de',5,s)
-        strip([44,51,60,68],[95,91,91,96],[99,101,102,100],'67e5cf' if boy else '89dfff',5.6,s)
-        oval(s,55,105 if boy else 110,6,10,ink,6)
-        oval(s,55-s*8,110 if boy else 119,5.8,6.4,'ffffff',7)
-        oval(s,63,98,2.3,2.4,'ffffff',7)
-        strip([76,84,91],[90,94,104],[92,96,106],ink,4,s)
-        brow=[124,134,140,135] if boy else [145,153,154,147]
-        strip([24,47,70,89],brow,[b+t for b,t in zip(brow,[5,9,6,1])],dark,3,s)
-    # Small faceted nose and a relaxed, asymmetrical smile.
-    tip=(0,72,127)
-    for s in (-1,1):
-        m.patch([(0,94,121),(s*8,68,116),tip],mix(skin,shadow,.12 if s==1 else 0))
-        m.patch([(0,66,117),(s*8,68,116),tip],mix(skin,shadow,.70))
-    strip([-22,-11,1,15,26],[42,39,38,40,46],[43,42,41,43,47],'732943' if boy else '9d454e',2)
-    strip([-9,1,12],[33,32,33],[34,34,35],mix(shadow,skin,.44),2)
+        m.oval(s*84,-251,2,21,29,19,skin,9)
+        m.oval(s*94,-253,15,10,17,8,shadow,8)
+        up=[246,237,231,230,235,245] if not b else [246,242,238,234,235,240]
+        band([22,28,39,52,65,72],up,[248,264,276,275,266,248],'fff7e9',2,s)
+        iris=[240,232,229,229,233,240] if not b else [244,241,239,237,237,240]
+        band([26,30,37,47,51,54],iris,[263,272,277,276,270,261],'173c8c',3,s)
+        band([26,30,37,47,51,54],iris,[248,257,262,261,255,247],ink,4,s)
+        oval(s,40,270,7,4,'3562ba',4)
+        oval(s,34,241 if not b else 246,3,4,'fffef9',5)
+        band([21,29,40,53,65,74],[y-(9 if not b else 7) for y in up],[v+2 for v in up],ink,6,s)
+        if not b:
+            m.patch([(s*x,-y,depth(x,y)+6) for x,y in [(59,233),(78,231),(70,248)]],ink)
+        brow=[216,210,206,208] if not b else [224,217,213,212]
+        band([18,31,48,61],brow,[v+t for v,t in zip(brow,[5,7,6,2])],dark,3,s)
+    oval(1,0,281,4.5,3.5,shadow,1.5)
+    band([-9,0,9],[305,304,305],[306,307,306],'8e493c',2,1)
     m.group='Cabello'
-    def under_cap(p):
-        x,y,z=p
-        f=min(1,max(0,(y-118)/22))
-        # The inner sweatband follows the same tilt as the cap.
-        radius=sqrt(x*x+(z+9)**2)
-        t=1-f*(1-min(1,137/max(1,radius)))
-        return np.array([x*t,base+y,(z+9)*t-9])
-    m.transform=under_cap
-    m.loft([(36,91,66,0,-65),(74,127,82,0,-64),(143,146,105,0,-47),
-            (203,141,131,0,-15),(244,111,114,0,-6),(268,66,67,0,-5)],
-           lambda j,i:dark if j==0 else hair,12)
-    for s in (-1,1):
-        for k in range(3):
-            xx=106+k*6
-            m.tube([(s*(xx-18),190,65-k*46,29,28),(s*xx,143,62-k*45,25,27),
-                    (s*(xx+1),105-k*16,57-k*36,13,18),(s*(xx-6),84-k*23,47-k*37,2,3)],
-                   hair if k<2 else dark,6)
-    if not boy:
-        for s in (-1,1):
-            # Braids built from alternating, interlocking tapered lobes.
-            for k in range(5):
-                x=108+22*k
-                y=81-22*k
-                z=-78+9*k
-                m.tube([(x*s,y+20,z,24,23),((x+14)*s,y-2,z+(-1)**k*9,41-2*k,39-2*k),
-                        ((x+31)*s,y-23,z+5,24,22)],hi if k%2==0 else hair,8)
-            m.tube([(219*s,-32,-35,26),(235*s,-46,-29,25)],'bd3253')
-            m.tube([(233*s,-45,-28,14),(252*s,-55,-21,31),(287*s,-76,-12,14),(298*s,-78,-9,3)],hi,7)
+    # The lower contour of the fringe flows into the sides and nape.
+    outline=[(0,209),(16,164),(32,193),(46,211),(61,218),(76,221),
+             (90,223),(105,261),(122,284),(149,301),(180,306)]
+    sections=[]
+    for j,(y,w,d,z) in enumerate([(0,103,107,-2),(0,109,114,-3),
+                                  (0,103,108,-5),(137,87,90,-6),
+                                  (114,62,65,-7),(101,30,31,-6),(99,8,9,-5)]):
+        ring=[]
+        for k in range(28):
+            t=tau*k/28
+            a=k*360/28
+            if a>180:a-=360
+            bottom=np.interp(abs(a),*[list(v) for v in zip(*outline)])
+            if a<0 and a>=-90 and not b:
+                bottom=np.interp(-a,[0,13,28,45,64,78,90],[201,212,219,229,239,244,225])
+            if b:
+                bottom=np.interp(a,[-180,-100,-67,-51,-39,-26,-13,0,13,26,39,51,70,100,180],
+                                [267,224,206,223,192,218,181,201,214,187,215,194,221,226,267])
+            if b and abs(a)>130:bottom=253+(bottom-253)*.3
+            yy=[bottom,bottom*.59+66,bottom*.21+121][j] if j<3 else y
+            if j==0 and bottom>235:
+                f=(bottom-235)/85
+                ring.append((w*sin(t)*(1-.33*f),-yy,z+d*cos(t)*(1-.4*f)))
+            else:ring.append((w*sin(t),-yy,z+d*cos(t)))
+        sections.append(ring)
+    m.bridge(sections,lambda j,i:dark if j==0 and 1<=i<=15 else hair,False)
+    # Tuck the hairline inside the head.
+    m.bridge([[(x*.73,-215,(z+3)*.72) for x,y,z in sections[0]],sections[0]],dark,False)
+    m.face(sections[-1],hair)
+    if not b:
+        m.group='Moño'
+        m.oval(61,-113,-126,60,57,57,hair,12)
+        m.oval(53,-137,-109,40,39,42,dark,10)
+        for s in [-1,1]:
+            m.tube([(80*s,-201,49,17,15),(85*s,-235,47,17,17),
+                    (88*s,-270,56,16,16),(102*s,-295,67,14,13),
+                    (108*s,-314,55,11,12),(99*s,-325,37,8,8),(78*s,-326,30,1.2,2)],
+                   lambda j,i:hair if i<3 else dark,7)
     else:
-        for s in (-1,1):
-            for k in range(3):
-                x=110-k*31
-                m.tube([(s*x,151,-54-28*k,36),(s*(x+10),81,-66-21*k,37),
-                        (s*(x+38),-20+k*6,-75-21*k,28),(s*(x+57),-37+k*5,-62-24*k,5)],
-                        [hair,dark,hi][k],5)
-    # Swept fringe, layers overlap above the brows.
-    bangs=[(-115,-131,113,21),(-88,-99,124,30),(-46,-67,143,36),(-22,26,147,42),
-           (18,75,144,37),(67,117,125,33),(100,133,101,26)]
-    for i,(x,e,y,w) in enumerate(bangs):
-        if boy:y-=9
-        z=148-abs(x)**2*.0039
-        m.tube([(x*.68,227,z-62,w*.77,19),(x,191,z-25,w,20),
-                (x*.4+e*.6,y+18,z-12,w*.66,14),(e,y,z-7,2.4,2.5)],
-               lambda j,k: hi if (k in (0,5) and i%3!=0) else hair,6)
-    m.group='Gorra'
-    blue,cream=('8588e9','ffc65a') if boy else ('136088','fffbed')
-    def cap(j,k):return cream if k in (0,1,12,13) else blue
-    # Angle the crown and give the bill a shallow arch.
-    turn=.24 if boy else .15
-    def rot(p):
-        x,y,z=p
-        return np.array([cos(turn)*x-sin(turn)*z,base+y+(.064 if boy else .107)*z-.055*x,
-                         sin(turn)*x+cos(turn)*z-9])
-    m.transform=rot
-    crown=m.loft([(154,153,156),(157,161,169),(174,167,177),(230,160,172),(261,134,140),(287,78,89),(295,24,22)],cap,14,cap=False)
-    m.face(crown[0][::-1],blue)
-    m.face(crown[-1],blue)
-    m.oval(0,296,0,16,9,16,blue,8)
-    for s in [-1,1]:
-        m.oval(148*s,222,67,6,7,6,'fff1bc',6)
-    y=155
-    rings=[]
-    for i in range(13):
-        t=i/6-1
-        a=t*pi*.5
-        x=165*sin(a)
-        z=32+213*cos(a)
-        v=y+15-30*t*t+(0 if boy else 11)*cos(a)
-        rings.append([(x,v-7,6+115*cos(a)),(x,v-7,z),(x,v,z),(x,v,6+115*cos(a))])
-    # Section order for a sweep along +X.
-    m.bridge([r[::-1] for r in rings],lambda j,i:blue if i!=2 else '283863')
-    for s in [-1,1]:
-        m.patch([(0,268,136),(s*27,236,173),(0,214,181)],'fc724b' if not boy else 'fff0c6')
-    m.transform=lambda p:p
-    # Slight head cant, pivoting at the neck.
-    roll=.055 if not boy else -.035
-    for _,_,poly in m.faces:
-        for p in poly:
-            x,y,z=p
-            p[0]=cos(roll)*x-sin(roll)*(y-base)
-            p[1]=base+sin(roll)*x+cos(roll)*(y-base)
+        for s in [-1,1]:
+            m.tube([(84*s,-189,31,17),(91*s,-216,32,15),(84*s,-247,35,4)],hair,6)
+        m.tube([(-16,-180,95,24,15),(-25,-203,99,18,13),(-41,-222,98,2,3)],hair,6)
