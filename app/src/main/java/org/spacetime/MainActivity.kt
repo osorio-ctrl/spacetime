@@ -19,6 +19,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
     private lateinit var power: PowerManager
     private var engine = 0L
     private lateinit var pad: StreetPad
+    private lateinit var corners: Array<View>
     private var status = 0
     private var playing = false
     private var ready = false
@@ -69,6 +70,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
             send(13, if (nightVision) 1f else 0f, 0f)
         }
         val openMenu = SceneMenuButton(this)
+        corners = arrayOf(openMenu, night)
         pad = StreetPad(this, ::send)
         val simulation = FrameLayout(this).apply {
             // All contacts in an ongoing navigation gesture stay with its first target.
@@ -186,6 +188,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback, Choreographer.FrameCall
                     status = next
                     runOnUiThread {
                         pad.display(next)
+                        val edge = if (next == 0) Gravity.BOTTOM else Gravity.TOP
+                        for (button in corners) {
+                            val lp = button.layoutParams as FrameLayout.LayoutParams
+                            if ((lp.gravity and Gravity.VERTICAL_GRAVITY_MASK) != edge) {
+                                lp.gravity = (lp.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or edge
+                                button.layoutParams = lp
+                            }
+                        }
                         (pad.parent as? FrameLayout)?.isMotionEventSplittingEnabled = next != 0
                     }
                 }

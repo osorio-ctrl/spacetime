@@ -32,9 +32,10 @@ internal fun View.placeCornerButton(right: Boolean) {
         val x1 = gutter + maxOf(safe.left, cutout?.safeInsetLeft ?: 0)
         val x2 = gutter + maxOf(safe.right, cutout?.safeInsetRight ?: 0)
         val y = gutter + maxOf(safe.bottom, cutout?.safeInsetBottom ?: 0)
+        val top = gutter + maxOf(safe.top, cutout?.safeInsetTop ?: 0)
         val lp = layoutParams as FrameLayout.LayoutParams
-        if (lp.leftMargin != x1 || lp.rightMargin != x2 || lp.bottomMargin != y) {
-            lp.setMargins(x1, 0, x2, y)
+        if (lp.leftMargin != x1 || lp.rightMargin != x2 || lp.bottomMargin != y || lp.topMargin != top) {
+            lp.setMargins(x1, top, x2, y)
             layoutParams = lp
         }
         insets

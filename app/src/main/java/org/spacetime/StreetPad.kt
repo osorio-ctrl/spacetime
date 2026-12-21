@@ -117,10 +117,10 @@ internal class StreetPad(private val host: Activity, private val send: (Int,Floa
         move.tag="player-stick"
         move.contentDescription="Mover a Luna. Lleva el mando al borde para correr."
         addView(move,LayoutParams(dp(114),dp(114),Gravity.BOTTOM or Gravity.LEFT).apply {
-            leftMargin=dp(12);bottomMargin=dp(76)
+            leftMargin=dp(12);bottomMargin=dp(56)
         })
         addView(column,LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.RIGHT).apply {
-            rightMargin=dp(14);bottomMargin=dp(76)
+            rightMargin=dp(14);bottomMargin=dp(56)
         })
     }
 }

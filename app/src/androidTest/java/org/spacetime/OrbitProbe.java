@@ -706,6 +706,15 @@ public final class OrbitProbe extends Instrumentation {
                 clickTag("scene-menu");
                 revealDestination("menu-luna");
                 choose("menu-luna","street-player");
+                runOnMainSync(() -> {
+                    View root = activity.getWindow().getDecorView();
+                    View menuButton = root.findViewWithTag("scene-menu");
+                    View stick = root.findViewWithTag("player-stick");
+                    int[] a = new int[2], b = new int[2];
+                    menuButton.getLocationOnScreen(a);
+                    stick.getLocationOnScreen(b);
+                    if (a[1]+menuButton.getHeight() > b[1]) throw new AssertionError("Controls overlap");
+                });
                 clickTag("player-low");
                 afterChoice("player-low","street-low");
                 clickTag("player-guard");

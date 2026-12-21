@@ -4,7 +4,7 @@ El acceso **☰ → Jugar con Luna** usa la ciudad generada activa o São Paulo 
 
 ## Controles
 
-- El mando izquierdo desplaza a Luna respecto de la cámara. Al pasar del anillo interior al borde se activa la carrera. Arrastra fuera del mando para girar.
+- Mientras juegas, el menú y el control de visión nocturna pasan a las esquinas superiores. El mando izquierdo desplaza a Luna respecto de la cámara. Al pasar del anillo interior al borde se activa la carrera. Arrastra fuera del mando para girar.
 - **Agacharse** cambia de postura hasta que pulses **Levantarse**. En esa postura el mando mantiene la marcha baja. **Parry** elige la defensa alta o baja.
 - En **Acciones → Practicar parry**, espera a que aparezca **¡Ahora!** y pulsa el botón. Un destello turquesa indica una defensa a tiempo. Si fallas a corta distancia, Luna se asusta.
 - En **Acciones → Luna** o **Acciones → Mafioso**, elige una familia y una acción. Cuando Luna inicia una interacción social a menos de 3,6 metros, el mafioso responde con un breve retraso.
