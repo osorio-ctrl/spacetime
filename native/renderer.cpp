@@ -768,13 +768,15 @@ void Renderer::Impl::pipelines(Reader& reader) {
         VkPipelineDepthStencilStateCreateInfo test{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
         VkVertexInputBindingDescription stream{0,sizeof(city::Vertex),VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription fields[]={{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
-            {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20},{3,0,VK_FORMAT_R32_UINT,24}};
+            {1,0,VK_FORMAT_R32G32_SFLOAT,12},{2,0,VK_FORMAT_R32_UINT,20},{3,0,VK_FORMAT_R8G8B8A8_UINT,24}};
         if(&pipeline==&paper){
             test.depthTestEnable=VK_TRUE;
             test.depthCompareOp=VK_COMPARE_OP_GREATER;
             ba.srcColorBlendFactor=VK_BLEND_FACTOR_SRC_ALPHA;
             ba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            ba.colorWriteMask=7;
+            // Attenuate the backdrop blur mask by the paper silhouette.
+            ba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;
+            ba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         }
         if(&pipeline==&buildings){
             test.depthTestEnable=test.depthWriteEnable=VK_TRUE;

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include "cardstock.hpp"
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -15,8 +16,8 @@ struct P {
 };
 inline P perpendicular(P a,P b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 inline P unitP(P a){return a*(1.f/std::max(.00001f,std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z)));}
-enum Material : uint32_t {Solid=0, Facade=1, Glass=2, Brick=3, Roof=4, Asphalt=5, Tile=6, Grass=7, Soil=8, Leaf=9, Paint=10, Concrete=11, Metal=12, Water=13, Scan=14, Wood=15, Stone=16, Glow=17, Stucco=18, Photo=19};
-struct Vertex {P pos; float u,v; uint32_t style; uint32_t group=0;};
+enum Material : uint32_t {Solid=0, Facade=1, Glass=2, Brick=3, Roof=4, Asphalt=5, Tile=6, Grass=7, Soil=8, Leaf=9, Paint=10, Concrete=11, Metal=12, Water=13, Scan=14, Wood=15, Stone=16, Glow=17, Stucco=18, Photo=19, Banner=20, Valance=21, Curtain=22, Flap=23, Canopy=24, Coachwork=25, Windshield=26, Poster=27, Shade=28, Page=29, Rug=30};
+struct Vertex {P pos; float u,v; uint32_t style; uint8_t group=0,corner=0,node=0,axis=0;};
 static_assert(sizeof(Vertex)==28);
 struct Mesh {
     std::shared_ptr<int> identity=std::make_shared<int>(0);
@@ -40,6 +41,7 @@ struct Mesh {
         auto add=[&](P p){
             float u=floor||std::abs(n.z)>std::abs(n.x)?p.x:p.z;
             vertices.push_back({p,u,floor?p.z:p.y-base,(mat<<24)|(rgb&0xffffffu)});
+            if(four)vertices.back().corner=uint8_t(vertices.size()-start);
         };
         add(a);add(b);add(c);
         indices.insert(indices.end(),{start,start+1,start+2});
@@ -47,6 +49,23 @@ struct Mesh {
     }
     void tri(P a,P b,P c,uint32_t rgb,Material mat=Solid){face(a,b,c,c,rgb,mat,false);}
     void quad(P a,P b,P c,P d,uint32_t rgb,Material mat=Solid){face(a,b,c,d,rgb,mat,true);}
+    // Across the grain, then down. Share the displacement and print
+    // coordinates on both sides of every crease, including the end caps.
+    void hang(P left,P right,uint32_t rgb,Cardstock::Profile profile,bool flip=false){
+        uint8_t axis=std::abs(right.x-left.x)>std::abs(right.z-left.z)?0:1;
+        if(flip)axis+=2;
+        auto point=[&](P p,int i){return p-P{0,float(Cardstock::stock[profile].length*i/Cardstock::links),0};};
+        for(int i=0;i<Cardstock::links;++i){
+            auto start=vertices.size();
+            quad(point(left,i),point(right,i),point(right,i+1),point(left,i+1),
+                 rgb,Material(Banner+int(profile)));
+            for(int k=0;k<4;k++){
+                auto& v=vertices[start+k];
+                v.node=uint8_t(i+(k>=2));v.axis=axis;
+                v.u=k==1||k==2;v.v=float(v.node)/Cardstock::links;
+            }
+        }
+    }
     void prism(P a,P b,P c,P d,P offset,uint32_t rgb,Material mat){
         auto top=(mat==Facade||mat==Glass||mat==Brick||mat==Stucco)?Concrete:mat;
         quad(a,b,c,d,rgb,top);

@@ -48,6 +48,8 @@ struct Block {
         m.beam(p(0,7.2f),p(-1.9f,7.9f),.11f,iron);
         m.beam(p(-1.8f,7.88f),p(-2.65f,7.88f),.28f,iron);
         if(detail){
+            m.beam(p(0,4.72f),p(1.36f,4.72f),.064f,iron);
+            m.hang(p(.14f,4.72f),p(1.30f,4.72f),v<0?0xc84131:0x117483,Cardstock::Banner);
             m.beam(p(0,0),p(0,.77f),.34f,0x33383c);
             m.beam(p(-1.9f,7.78f),p(-2.53f,7.78f),.16f,0xffefd3,Glow);
         }
@@ -133,24 +135,28 @@ struct Block {
                 m.beam(p(.82f,.64f+j*.25f,d+.02f*sign),p(.88f,.64f+j*.25f,d+.02f*sign),.067f,iron);
         }
     }
-    void parked(float side,float v,uint32_t color,bool detail)const{
+    void parked(float side,float v,uint32_t color,bool detail,bool moving=false)const{
         // Local positive longitudinal coordinate points towards the hood.
         const float dir=east?side:-side;
         auto a=[&](float x,float h,float z){return at(side*(width-1.14f)+x,v+dir*z,h);};
         constexpr uint32_t window=0x304159;
+        // A dark paper contact cutout follows the axle group and grade.
+        m.quad(a(-1.02f,.016f,-2.12f),a(1.02f,.016f,-2.12f),
+               a(1.02f,.016f,2.09f),a(-1.02f,.016f,2.09f),0x292236,Shade);
         auto band=[&](float h,float w,float back,float front,
                       float H,float W,float rear,float nose,uint32_t c){
+            Material card=c==window?Windshield:Coachwork;
             for(float s:{-1.f,1.f})
-                m.quad(a(s*w,h,back),a(s*w,h,front),a(s*W,H,nose),a(s*W,H,rear),c,Metal);
-            m.quad(a(-w,h,front),a(w,h,front),a(W,H,nose),a(-W,H,nose),c,Metal);
-            m.quad(a(-w,h,back),a(w,h,back),a(W,H,rear),a(-W,H,rear),c,Metal);
+                m.quad(a(s*w,h,back),a(s*w,h,front),a(s*W,H,nose),a(s*W,H,rear),c,card);
+            m.quad(a(-w,h,front),a(w,h,front),a(W,H,nose),a(-W,H,nose),c,card);
+            m.quad(a(-w,h,back),a(w,h,back),a(W,H,rear),a(-W,H,rear),c,card);
         };
         bool van=(color&1)!=0;
         float top=van?1.87f:1.44f, rear=van?-1.84f:-1.11f;
         band(.23f,.85f,-2.1f,2.15f,.87f,.91f,-2.2f,2.05f,color);
         band(.87f,.91f,-2.2f,2.05f,.95f,.86f,-1.98f,1.49f,color);
         band(.95f,.86f,-1.98f,1.49f,top,.72f,rear,.64f,window);
-        m.quad(a(-.72f,top,rear),a(.72f,top,rear),a(.72f,top,.64f),a(-.72f,top,.64f),color,Metal);
+        m.quad(a(-.72f,top,rear),a(.72f,top,rear),a(.72f,top,.64f),a(-.72f,top,.64f),color,Coachwork);
         m.quad(a(-.85f,.23f,-2.1f),a(.85f,.23f,-2.1f),a(.85f,.23f,2.15f),a(-.85f,.23f,2.15f),rubber);
         if(detail){
             m.quad(a(-.42f,.44f,2.145f),a(.42f,.44f,2.145f),a(.42f,.72f,2.1f),a(-.42f,.72f,2.1f),rubber);
@@ -159,6 +165,8 @@ struct Block {
         }
         for(float s:{-1.f,1.f}){
             if(detail){
+                if(moving)
+                    m.hang(a(.7f*s,.31f,-1.83f),a(.91f*s,.31f,-1.83f),rubber,Cardstock::Flap,dir>0);
                 m.beam(a(.86f*s,.92f,-.32f),a(.72f*s,top,-.32f),.08f,iron);
                 m.beam(a(.86f*s,.93f,1.47f),a(.72f*s,top,.64f),.065f,color);
                 m.beam(a(.86f*s,.93f,-1.96f),a(.72f*s,top,rear),.073f,color);

@@ -9,6 +9,7 @@
 #include "evening_ground.glsl"
 #include "city_shadow.glsl"
 #include "arrival.glsl"
+#include "painted_sky.glsl"
 layout(location=0) in vec2 screenUV;
 layout(location=0) out vec4 radiant;
 void main(){
@@ -25,7 +26,12 @@ void main(){
             backdrop=mix(haze,vec3(.065,.090,.071),smoothstep(.0,.22,-rd.y));
             if(f.geo.w>100000.&&f.geo.w<200000.)backdrop*=smoothstep(-.03,.0,rd.y);
             backdrop*=.011+.989*smoothstep(-.18,.03,sun.y);
-            if(rd.y>0.)backdrop=eveningAir(ro*.001,rd,sun,9,4,0.,f.sky.w,min(1,int(f.state.w)),vec3(0.,-1.,0.));
+            if(rd.y>0.){
+                float bank=max(smoothstep(.06,.87,f.storm.x),1.-smoothstep(-.20,-.055,sun.y));
+                if(bank<1.)backdrop=paintedSky(ro,rd,sun);
+                if(bank>0.)backdrop=mix(backdrop,eveningAir(ro*.001,rd,sun,9,4,0.,f.sky.w,
+                    min(1,int(f.state.w)),vec3(0.,-1.,0.)),bank);
+            }
         }
         if(f.transit.y>230.)backdrop=descentSurface(ro,rd,sun,backdrop);
         radiant=vec4(cityWeather(backdrop,rd,1400.),1.);

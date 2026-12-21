@@ -307,8 +307,10 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
             eye=pivot+tilt.apply(Vec3{pos.x,-pos.z,6371000.+altitude})*(earth->radius/6371000.);
         }
     }
+    v.paperMotion.update(sim,std::max(f.storm[1],f.transit[2]),f.storm[0],f.wake);
     put(f.geo,{30,v.location.lat,v.location.lon},m.key);
     f.geoView[0]=v.location.pixel;
+    if(m.key>0&&m.key<100000)f.geoView[2]=m.ground(45,90)+.54f;
     if(cast.active){
         f.geoView[3]=1+(cast.luna.crouched?2:0)+(length(cast.partner.feet-cast.luna.feet)<2.3&&cast.partner.action==paper::feint&&cast.partner.clock>=.22&&cast.partner.clock<.58?4:0);
         auto actor=[&](int index,const paper::Actor& a,const paper::Actor& other){

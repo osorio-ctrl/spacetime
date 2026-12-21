@@ -56,6 +56,12 @@ struct Damage {
                 mesh.box({x,y,z},{x+.049f,y+2.f,z+1.23f},i%3?0x3c626b:0x496975,Metal);
                 for(int k=0;k<7;++k)
                     mesh.box({x-.024f,y,z+.17f*k},{x,y+2,z+.17f*k+.04f},0x648792,Metal);
+                if(i%3==1){
+                    // Paste the festival print on the street side of the ribs.
+                    auto q=[&](float u,float h){return P{x-.031f,y+h,z+u};};
+                    mesh.quad(q(.08f,1.85f),q(1.14f,1.85f),q(1.14f,.22f),q(.08f,.22f),
+                              (i/3)%2?0x136473:0xcb4932,Poster);
+                }
                 if(i%6==0)mesh.box({x-.01f,y+1.40f,z+.23f},{x,y+1.75f,z+.91f},0xedb84a,Paint);
             }else{
                 mesh.box({x,y,z},{x+1.1f,y+.93f,z+1},0x956b40,Wood);

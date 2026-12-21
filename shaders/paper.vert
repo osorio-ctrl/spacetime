@@ -20,6 +20,8 @@ void main(){
         tile=int(actor.info.x);
         p+=right*(q.x-.5)*.8*actor.pos.w;
         p.y+=(1.-q.y-.0125)*actor.pos.w+actor.info.w;
+        // Slight lean around the boot contact, keeping every drawn cel intact.
+        p+=right*(1.-q.y)*f.wake[7].x*.033;
         if(actor.info.y<0.)q.x=1.-q.x;
         uv=(vec2(tile%18,tile/18)+q)/vec2(18.,14.);
     }

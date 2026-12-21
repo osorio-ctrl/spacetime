@@ -310,15 +310,17 @@ inline void Builder::building(Lot lot,float w,float d,int level,float business,i
             }
         }
     }
-    if(level==3){
-        if(floors>1&&rng.unit()<.78f){
-            Ink color=rng.color(cloth);
+    if(level>=2){
+        // Keep the street plan stable when dressing a shop.
+        Dice shop{rng.state^0x43b7d4fu};
+        if(!tower&&floors>1&&shop.unit()<.78f){
+            Ink color=shop.color(cloth);
             for(float u=-w*.5f+.37f;u<w*.5f-3.f;u+=5.f){
                 float span=std::min(4.66f,w*.5f-u-.13f);
                 P a=lot.at(u,base+2.94f,-.07f),b=lot.at(u+span,base+2.94f,-.07f);
                 P c=lot.at(u+span,base+2.56f,-1.54f),e=lot.at(u,base+2.56f,-1.54f);
-                m.quad(a,b,c,e,color,Solid);
-                m.quad(e,c,c-P{0,.22f,0},e-P{0,.22f,0},color,Solid);
+                m.quad(a,b,c,e,color,Canopy);
+                m.hang(e,c,color,Cardstock::Valance);
             }
         }
         for(float u:{-w*.5f+.22f,w*.5f-.22f})lot.block(u,base,-.14f,.37f,3.13f,.23f,trim,Stone);

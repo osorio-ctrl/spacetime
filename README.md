@@ -2,6 +2,12 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**El Atlas de papel · 0.1.35** · [Recorrido, física y pruebas](docs/papel35.md)
+
+Entra en **☰ → Ciudades → Puente y canal** para ver el cielo ilustrado y sus reflejos. En **Interior de una casa** busca el libro desplegable sobre la mesa. En **Jugar con Luna** puedes recorrer la avenida entre autos y banderolas de papel.
+
+![La plaza vista junto a la banderola de papel](docs/capturas/papel35/pennant.jpg)
+
 **Luna en el Atlas · 0.1.34** · [Controles, hojas de animación y pruebas](docs/luna31.md)
 
 La marcha y la carrera usan 144 cuadros 2D en tres vistas. Luna cruza los pasos al caminar y el mafioso avanza con una mano en el bolsillo.

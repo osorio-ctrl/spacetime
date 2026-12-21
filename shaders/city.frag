@@ -8,11 +8,13 @@ layout(location=1) in vec3 tint;
 layout(location=2) in vec2 uv;
 layout(location=3) flat in uint mat;
 layout(location=4) flat in uint groupId;
+layout(location=5) in vec3 sheet;
 layout(location=0) out vec4 radiant;
 layout(binding=15) uniform sampler2D photo;
 #include "city_shadow.glsl"
 layout(binding=4) uniform sampler2D eveningGlobe;
 #include "arrival.glsl"
+#include "painted_sky.glsl"
 
 // All dimensions in metres. Derivatives are evaluated once on entry, before
 // branching on material or distance. Use the same thresholds for both edges
@@ -41,6 +43,8 @@ float cloudlet(vec2 q){
     return mix(row.x,row.y,d.y);
 }
 
+#include "stock.glsl"
+
 // The sky and low skyline are an approximation for glossy surfaces. The
 // view-dependent horizon rolls across panes as the observer passes the wall.
 vec3 mirrorSky(vec3 r,vec3 sun,float day){
@@ -56,6 +60,10 @@ vec3 mirrorSky(vec3 r,vec3 sun,float day){
 // camera frustum. Wall colour and window interiors are a lighting proxy.
 vec3 waterView(vec3 dir,vec3 sun,float day,float wet,float foot){
     vec3 sky=mirrorSky(dir,sun,day);
+    if(dir.y>.0&&sun.y>-.20){
+        float tint=smoothstep(-.20,-.055,sun.y)*(1.-smoothstep(.06,.87,wet));
+        sky=mix(sky,paintedSky(p,dir,sun)*vec3(.66,.85,.96),tint);
+    }
     if(!poweredCity())return sky;
     float cloud=.46+cloudlet(dir.xz*4.7-f.sky.w*.003);
     sky=mix(sky,vec3(.27,.306,.35)*(.71+.41*cloud)*(.045+.955*day),wet*.81);
@@ -161,6 +169,14 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
     float stile=stripe(local.x,office?.023:.032,dp.x);
     float transom=stripe(local.y-size.y*.52,.033,dp.y);
     float frameBar=max(stile,transom)*fine;
+    // Fine leaded-glass transoms, with a printed bevel around the frame.
+    if(!office && fine>0.){
+        float diamond=max(periodic(local.x+.63*local.y,.36,.034,dp.x+.63*dp.y),
+                          periodic(local.x-.63*local.y,.36,.034,dp.x+.63*dp.y));
+        frameBar=max(frameBar,diamond*smoothstep(.47,.54,local.y)*fine);
+    }
+    float chamfer=panel(local,size+.113,dp)-frame;
+    base=mix(base,vec3(.92,.706,.446),.64*chamfer*fine);
     vec3 trim=office||shop?vec3(.021,.033,.044):mix(vec3(.064,.051,.039),vec3(.46,.43,.38),seed);
     base=mix(base,trim,clamp(frameEdge+glass*frameBar,0.,1.)*fine);
     float pane=glass*(1.-frameBar);
@@ -177,7 +193,7 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
     cover*=.81*step(.54,variation.z)*detail;
     if(fine>0.)cover*=1.-.32*periodic(local.y,.052,.019,dp.y);
     float indoor=(.012+.083*variation.y)*(1.-.81*smoothstep(.63,.90,local.y));
-    vec3 room=mix(vec3(.48,.71,.84)*indoor,vec3(.25,.217,.18),cover);
+    vec3 room=mix(vec3(.31,.89,1.44)*indoor,vec3(.25,.217,.18),cover);
     // A stable mixture of lit and dark rooms. Occupancy varies by floor,
     // and each light has its own switch-on threshold during twilight.
     float floorUse=dice(vec2(cell.y,17.),seed).z;
@@ -209,8 +225,12 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
             emit+=power*glow*pane*detail*opening*(.76*light+.026*display);
         }
     }
-    room=mix(vec3(.047,.063,.077),room,detail);
+    room=mix(vec3(.028,.069,.114),room,detail);
     base=mix(base,room,pane);
+    // Reflected light band and a warm stripe of paper along the sill.
+    float ribbon=periodic(uv.x-.69*uv.y,9.3,1.22,dp.x+.69*dp.y);
+    emit+=day*pane*vec3(.064,.144,.175)*ribbon*(.21+.79*fine);
+    emit+=glow*(shop?.106:.048)*lit*power*pane;
     float drape=1.-.50*cover;
     float shade=1.-.48*smoothstep(.67,1.12,local.y)*detail;
     emit+=pane*(gleam*mix(.22,reflectance*(1.-.57*cover),detail)
@@ -308,10 +328,11 @@ void asphalt(inout vec3 base,inout vec3 emit,vec3 reflected,vec3 sun,float day,f
 vec3 atmosphere(vec3 col,vec3 dir,float dist,vec3 sun,float day){
     float low=exp(-max(0.,p.y+f.eye.y)*.00116);
     float aerosol=(.000091+.000203*low)*max(dist-24.,0.);
-    float haze=1.-exp(-aerosol);
+    float haze=1.-exp(-aerosol-.00161*max(min(dist,470.)-15.,0.));
+    haze*=.51+.49*day;
     float beam=pow(sat(dot(dir,sun)),7.);
-    vec3 air=vec3(.27,.39,.56)+beam*vec3(.51,.36,.23);
-    vec3 dusk=vec3(.33,.104,.037)*beam*exp(-sq(sun.y/.155));
+    vec3 air=vec3(.285,.414,.66)+beam*vec3(.51,.36,.23);
+    vec3 dusk=vec3(.64,.195,.185)*(.54+beam)*exp(-sq(sun.y/.155));
     return mix(col,mix(vec3(.012,.021,.043),air,day)+dusk,haze);
 }
 
@@ -322,6 +343,7 @@ void main(){
     vec3 sun=f.skySun.xyz;
     float day=smoothstep(-.185,.162,sun.y);
     vec3 du=dFdx(p),dvScreen=dFdy(p);
+    vec2 fw=max(fwidth(sheet.xy),vec2(.000001));
     vec2 dp=max(fwidth(uv),vec2(.0003));
     // Fade passing traffic along the short camera boom, including the
     // inside of a vehicle when it crosses the third-person camera.
@@ -363,6 +385,9 @@ void main(){
             }else vertical*=smoothstep(ground+1.35,ground+2.5,p.y);
             color=mix(color,siding,vertical);
         }
+        float y=dot(color,vec3(.21,.72,.07));
+        color=mix(vec3(y),color,1.21)*(.91+.18*smoothstep(.14,.21,y));
+        if(foot<.075)color*=1.+.14*cloudlet(p.xz*vec2(19.,47.)+p.y*31.)*(1.-smoothstep(.01,.075,foot));
         radiant=vec4(atmosphere(color,ray,distanceM,sun,1.),.0);
         return;
     }
@@ -388,10 +413,10 @@ void main(){
     float seed=fract(dot(tint,vec3(1.63,6.73,4.27)));
     if(rough&&fine>0.){
         vec4 grit=microBands(p,foot,1.67,4.,vec3(seed));
-        float bump=wall?.056:mat==6u?.11:.21;
+        float bump=wall?.012:mat==6u?.018:.027;
         vec3 gradient=grit.xyz-n*dot(grit.xyz,n);
         n=normalize(n-bump*gradient);
-        base*=1.+(wall?.24:.74)*grit.w;
+        base*=1.+(wall?.12:.22)*grit.w;
     }
     if(wall){
         facade(base,emit,dp,reflection,n,sun,day,seed,power);
@@ -405,6 +430,9 @@ void main(){
         spec=.041;
     }else if(mat==5u){
         asphalt(base,emit,reflection,sun,day,foot);
+        base=base*vec3(.94,1.02,1.09)+vec3(.025,.023,.027);
+        float joint=max(periodic(uv.x,3.75,.028,dp.x),periodic(uv.y,5.,.025,dp.y));
+        base*=1.-.62*joint;
         spec=.029;
         gloss=48.;
     }else if(mat==6u){
@@ -434,16 +462,16 @@ void main(){
         base*=1.-.24*periodic(uv.y,1.41,.017,dp.y);
     }else if(mat==12u){
         float fresnel=pow(1.-sat(-dot(n,ray)),5.);
-        emit+=mirrorSky(reflection,sun,day)*(.12+.34*fresnel);
-        spec=.68;
+        emit+=mirrorSky(reflection,sun,day)*(.043+.154*fresnel);
+        spec=.19;
         gloss=177.;
     }else if(mat==13u){
         vec3 wave=vec3(p.x,.47*f.sky.w,p.z);
         vec3 ripples=microBands(wave,foot,.27,4.,vec3(.0)).xyz;
-        vec2 wind=ripples.xz*(.143+.21*f.transit.z)+rainRipple(foot)*wet*.082;
+        vec2 wind=ripples.xz*(.047+.21*f.transit.z)+rainRipple(foot)*wet*.082;
         n=normalize(n+vec3(wind.x,0.,wind.y));
         float fresnel=.034+.82*pow(1.-sat(-dot(n,ray)),4.);
-        if(poweredCity())fresnel=.17+.71*pow(1.-sat(-dot(n,ray)),2.8);
+        if(poweredCity())fresnel=.23+.65*pow(1.-sat(-dot(n,ray)),2.3);
         emit+=waterView(reflect(ray,n),sun,day,wet,foot)*fresnel;
         base*=1.-fresnel;
         spec=.60;
@@ -481,10 +509,15 @@ void main(){
     if(night>.001 && !wall && mat!=17u && mat!=13u && mat!=4u)
         emit+=groundLights(reflection,base,n,foot,night);
     float direct=sat(dot(n,sun))*visibility;
+    if(mat!=13u&&mat!=28u){
+        direct=mix(direct,.13*smoothstep(.012,.10,direct)+.38*smoothstep(.16,.24,direct)
+                        +.49*smoothstep(.57,.67,direct),.74);
+        printStock(base,emit,fw,dp,foot,direct,day,seed);
+    }
     float skylight=.52+.48*n.y;
-    vec3 fill=mix(vec3(.141,.108,.089),vec3(.257,.336,.452),skylight);
+    vec3 fill=mix(vec3(.188,.119,.137),vec3(.255,.383,.634),skylight);
     fill*=ao*(.73+.27*visibility);
-    vec3 sunlight=mix(vec3(1.,.53,.22),vec3(1.08,.979,.852),smoothstep(.08,.61,sun.y));
+    vec3 sunlight=mix(vec3(1.,.53,.22),vec3(1.19,.988,.702),smoothstep(.08,.61,sun.y));
     vec3 halfVec=sun-ray;
     float specular=spec*pow(sat(dot(n,halfVec)*inversesqrt(max(1.e-6,dot(halfVec,halfVec)))),gloss);
     // Preserve separation between trees, masonry and the road at night.
@@ -493,6 +526,23 @@ void main(){
     if(f.geo.w<0.)lunar*=vec3(2.05,2.14,2.76); // Dark forests receive stronger sky fill.
     float solar=smoothstep(-.04,.143,sun.y);
     vec3 color=base*mix(lunar,fill,day)+(base+specular)*sunlight*direct*solar+emit;
+    if(mat==28u)color=vec3(.025,.019,.041)*(.17+day);
+    // Pendant lights in the two bays of the furnished house. Soft falloff
+    // on the folded walls, the rug and the furniture under each shade.
+    if(f.geo.w>0.&&f.geo.w<100000.&&abs(p.x-45.)<8.85&&abs(p.z-90.)<6.79){
+        if(p.y<f.geoView.z+.05){
+            vec2 t=abs(p.xz-vec2(43.19,92.59));
+            float shadow=length(max(t-vec2(.37,.88),0.));
+            float sofa=length(max(abs(p.xz-vec2(41.4,92.59))-vec2(.52,1.66),0.));
+            base*=.41+.59*smoothstep(.0,.31,min(shadow,sofa));
+            color*=.53+.47*smoothstep(.0,.38,min(shadow,sofa));
+        }
+        vec3 l=vec3(45.+sign(p.x-45.)*3.45,f.geoView.z+2.1,92.56)-p;
+        float d2=dot(l,l);
+        float spot=.15+.85*smoothstep(.12,.68,l.y*inversesqrt(.001+d2));
+        color+=power*base*vec3(1.72,.811,.263)*spot*(.29+.71*sat(dot(n,l)*inversesqrt(.001+d2)))
+               *4.65/(1.+d2)*smoothstep(-1.,0.,p.y-f.geoView.z);
+    }
     color=atmosphere(color,ray,distanceM,sun,day);
     color=cityWeather(color,ray,distanceM);
     if(f.transit.y>700.){
@@ -501,5 +551,6 @@ void main(){
         float alpha=mix(altitude,1.,outside*smoothstep(700.,1100.,f.transit.y));
         if(alpha>0.)color=mix(color,descentSurface(f.eye.xyz,ray,sun,color),alpha);
     }
-    radiant=vec4(max(vec3(0.),color),.0);
+    float defocus=f.geoView.w>0.?smoothstep(f.focus.w+1.,f.focus.w+23.,distanceM):0.;
+    radiant=vec4(max(vec3(0.),color),.81*defocus);
 }

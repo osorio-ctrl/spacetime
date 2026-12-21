@@ -292,6 +292,11 @@ struct Civic {
             plant(s*3.11f,0,.09f,1.41f);
             plant(s*7.67f,0,5.81f,1.79f);
             canvas(s*4.4f,1.31f,-6.74f,2.81f,1.56f);
+            // Folded paper blinds along the side windows.
+            for(int k=-3;k<=3;++k){
+                float z=k*1.6f;
+                m.hang(at(8.46f*s,2.71f,z-.27f),at(8.46f*s,2.71f,z+.27f),accent,Cardstock::Curtain);
+            }
             // Pendant above lounge and dining table.
             post(3.45f*s,2.41f,2.56f,.027f,.027f,1.05f,dark,Metal,8);
             post(3.45f*s,2.21f,2.56f,.39f,.115f,.2f,bronze,Metal);
@@ -302,7 +307,7 @@ struct Civic {
         slab(0,3.46f,0,18.94f,.25f,14.83f,pale);
         Builder::Lot{m,origin.x,origin.z-7,0,1}.hip(18,14,origin.y+3.71f,random(2.1f,3.66f),3.77f,b.style==Alpine?0x545d66:0xab5740);
         // Living area, sofa, rug, shelving and books.
-        slab(-1.82f,.003f,2.59f,4.73f,.014f,3.48f,0x873c32);
+        slab(-1.82f,.003f,2.59f,4.73f,.014f,3.48f,0x873c32,Rug);
         for(float s:{-1.f,1.f}){
             slab(-1.82f,.017f,2.59f+s*1.61f,4.5f,.008f,.09f,sand);
             slab(-3.6f,.24f,2.59f+s*1.66f,1.12f,.44f,.21f,accent);
@@ -312,6 +317,22 @@ struct Civic {
         for(int k=-1;k<=1;k++)slab(-3.49f,.29f,2.59f+k, .89f,.21f,.97f,accent);
         table(-1.81f,2.59f,.85f,1.88f,.47f,walnut);
         plant(-1.81f,.47f,2.21f,.36f);
+        // Little pop-up atlas. Paired folios, lifted leaves and a folded
+        // sailboat that stands up along the spine.
+        slab(-1.78f,.473f,3.03f,.64f,.021f,.47f,copper);
+        for(float s:{-1.f,1.f}){
+            auto page=[&](float x,float y,float z){return at(-1.78f+s*x,.496f+y,3.03f+z);};
+            slab(-1.78f+s*.151f,.494f,3.03f,.298f,.036f,.445f,sand);
+            for(int k=0;k<3;k++){
+                float h=.045f+.023f*k;
+                m.quad(page(0,.036f,-.22f),page(.297f,h,-.22f),
+                       page(.297f,h,.22f),page(0,.036f,.22f),pale,Page);
+            }
+            m.tri(page(0,.074f,.05f),page(.136f,.074f,.05f),
+                  page(.013f,s<0?.274f:.204f,0),s<0?0xcc432b:0xfbb945);
+            m.quad(page(0,.043f,.045f),page(.107f,.06f,.045f),
+                   page(.16f,.083f,.05f),page(0,.083f,.05f),copper);
+        }
         for(int i=0;i<7;i++){
             float y=i*.37f;
             slab(-6.69f,y,-.55f,3.23f,.052f,.43f,walnut,Wood);

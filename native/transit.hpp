@@ -128,10 +128,20 @@ inline void canal(Mesh& m,uint32_t seed){
             m.beam(at(x,z,4.4f),at(x,z,4.91f),.32f,0xffe3b7,Glow);
             P base=at(x+side*4,z-.8f),top=base+P{0,6.1f,0};
             m.beam(base,top,.34f,0x745035,Wood);
-            auto crown=[&](int k,float r,float h){return top+P{r*std::cos(k*pi/4),h,r*std::sin(k*pi/4)};};
-            for(int k=0;k<8;k++){
-                m.tri(crown(k,2.46f,0),crown(k+1,2.46f,0),top+P{0,3.28f,0},0x537637,Leaf);
-                m.tri(crown(k,2.46f,0),crown(k+1,2.46f,0),top-P{0,2.3f,0},0x425930,Leaf);
+            auto crown=[&](float k,float r,float h){return top+P{r*std::cos(k*pi/4),h,r*std::sin(k*pi/4)};};
+            // Three overlapping, accordion-folded crowns along the canal.
+            float rise=std::sin(1.831f*x+z)*.74f;
+            for(int tier=0;tier<3;tier++){
+                float span=2.91f-.47f*tier;
+                float h=-1.18f+tier*1.49f+rise;
+                uint32_t ink=tier==2?0xa5ba53:tier?0x598845:0x1f6656;
+                for(int k=0;k<12;k++){
+                    auto edgePoint=[&](int j){
+                        return crown(j*8.f/12.f,span*(j%2?.79f:1.f),h+(j%2?.34f:0.f));
+                    };
+                    m.tri(edgePoint(k),edgePoint(k+1),top+P{0,h+2.44f,0},ink,Leaf);
+                    if(!tier)m.tri(edgePoint(k+1),edgePoint(k),top+P{0,h-.64f,0},0x21453a,Leaf);
+                }
             }
         }
         // Timber landing with steel uprights and a moored launch.
@@ -162,7 +172,7 @@ inline void transport(Mesh& m,uint32_t seed){
     for(unsigned i=0;i<48;i++){
         seed=seed*1664525u+1013904223u;
         auto start=m.vertices.size();
-        lane.parked(i%2?1.f:-1.f,0,paint[(seed>>16)%12],true);
+        lane.parked(i%2?1.f:-1.f,0,paint[(seed>>16)%12],true,true);
         for(size_t k=start;k<m.vertices.size();k++){
             auto& style=m.vertices[k].style;
             if((style&0xffffff)==0xf6f1df || (style&0xffffff)==0xaf2323)

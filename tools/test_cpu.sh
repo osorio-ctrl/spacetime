@@ -19,6 +19,7 @@ compile rotation build/tests/catalog.o
 compile airfields
 compile civic
 compile civic_arch
+compile cardstock
 compile transit
 compile camera "${core[@]}"
 compile illumination "${core[@]}"
