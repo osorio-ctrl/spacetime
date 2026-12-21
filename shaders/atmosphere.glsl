@@ -45,7 +45,7 @@ vec3 gasColumn(uint id,vec3 ray,vec3 behind,float limit,out float opacity){
     vec3 pole=entry?vec3(0.,1.,0.):ringPole(kind);
     vec3 east=normalize(cross(pole,vec3(0.,0.,1.)));
     vec3 front=cross(east,pole);
-    mat3 toLocal=transpose(mat3(east,pole,front));
+    mat3 toLocal=transpose(f.poles[id].w!=0.?bodyFrame(id):mat3(east,pole,front));
     float spin=f.obj[id].info.z;
     vec3 sun=f.primary[id].xyz;
     float flux=f.primary[id].w;

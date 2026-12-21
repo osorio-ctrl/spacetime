@@ -201,7 +201,7 @@ int main(int argc,char** argv) try {
     };
     // Compare profiles at a fixed location, then worlds at a fixed profile.
     std::vector<Image> profiles,worlds;
-    for(int p=1;p<=5;++p){
+    for(int p=1;p<=10;++p){
         auto sky=skyView(p,4,4);
         checkDistinct(profiles,std::move(sky),viewName);
     }
@@ -237,7 +237,18 @@ int main(int argc,char** argv) try {
     if(orbit.sky[0]!=0 || !orbit.counts[3] || world.anchor()!=3)
         throw std::runtime_error("Failed to leave local sky");
     checkDistinct(camera,pixels(),viewName);
-    std::cout<<"5 sky profiles, 7 Solar atmospheres, 2 exoplanets, procedural sky and paused camera rendered\n";
+    std::cout<<"10 sky profiles, 7 Solar atmospheres, 2 exoplanets, procedural sky and paused camera rendered\n";
+    world.gesture(31,2);
+    world.gesture(31,1);
+    viewName="Lunar tracking";
+    std::vector<Image> phases;
+    for(int i=0;i<4;++i){
+        render(2,1);
+        render(2,1);
+        checkDistinct(phases,pixels(),viewName);
+        for(int k=0;k<150;++k)world.step(.1,width,height);
+    }
+    std::cout<<"Four lunar views a quarter synodic month apart rendered\n";
     std::vector<Image> cities;
     const auto baseline=gpu.allocatedBytes();
     for(int key:{1,5,7292,100001,100002,100003,100004,100005,100006,100007,100008,200001,200002,200003}){

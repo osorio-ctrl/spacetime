@@ -1,5 +1,7 @@
 # Validación y estado de la entrega
 
+Consulta las [pruebas de rotación, ciclo de luz y vistas lunares](ciclos.md) de la versión 0.1.22.
+
 Consulta la [cobertura de ciudades y la validación de la versión 0.1.21](ciudades.md).
 
 Consulta las [capturas y mediciones de los cielos planetarios](cielos.md) para la versión 0.1.20.

@@ -434,9 +434,13 @@ internal class SceneMenu(
         choices(Destination("visit","Visitar fenómeno",18),
             Destination("return-atlas","Volver al atlas",19))
     }
+    private fun lunarShortcut() {
+        choices(Destination("earth-moon","Luna desde la Tierra",31,2f))
+    }
     private fun solar() {
         page("Sistema Solar")
         choices(scene(1,"Vista del sistema"))
+        lunarShortcut()
         section("Seguir un cuerpo")
         tour("solar",15,1,"Sol","Mercurio","Venus","Tierra","Marte","Júpiter","Saturno",
             "Urano","Neptuno","Luna","Ceres","Vesta","Cometa Halley","Plutón")
@@ -500,7 +504,12 @@ internal class SceneMenu(
         section("Tiempo")
         choices(Destination("pause","Pausar o continuar",9))
         choices(Destination("slower","Más lento",8,-.6931472f),Destination("faster","Más rápido",8,.6931472f))
+        choices(Destination("day-night","Día y noche",31,1f),Destination("normal-time","Ritmo normal",31,0f))
+        list.addView(text("«Día y noche» recorre un día medio en un minuto de simulación. Elige primero un planeta, la Luna, un cielo o una ciudad.",13f,secondary).apply {
+            setPadding(dp(7),dp(4),dp(7),dp(6))
+        })
         section("Cámara")
+        lunarShortcut()
         choices(Destination("anchor","Anclar al centro",5,.5f,.5f),Destination("release","Soltar anclaje",22),
             Destination("zoom-in","Acercar",3,.45f),Destination("zoom-out","Alejar",3,-.45f),
             Destination("spin","Girar el cuerpo",11,.7853982f),Destination("roll","Girar la cámara",4,.35f))
@@ -647,6 +656,9 @@ internal class SceneMenu(
         })
         tour("sky",29,1,"Crepúsculo azul con horizonte naranja")
         tour("sky",29,2,"Hora violeta","Nubes doradas","Frente de lluvia","Cúmulos en cielo azul")
+        section("Atardecer y noche")
+        tour("sky",29,6,"Rosa en el parque","Altocúmulos y Luna","Farolas al ocaso",
+            "Reflejos de ciudad","Avenida de noche")
         section("Accesos rápidos")
         choices(Destination("sky-earth","Tierra",29,1f,4f),
             Destination("sky-mars","Marte",29,3f,5f),

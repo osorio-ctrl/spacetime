@@ -144,7 +144,11 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
     put(f.screen,{double(width),double(height),v.time},sim);
     put(f.focus,v.focus,v.distance);
     put(f.sky,{5,4,.5},v.time);
-    put(f.skySun,normalized({-.53,.73,.43}),1.);
+    const double lat=v.location.lat*geography::radians;
+    v.solarPhase=std::remainder(v.solarPhase+sim*(solarCycle?tau/60.:.00066),tau);
+    // Rotate around the local celestial pole. Preserve initial survey lighting.
+    Vec3 north{0,sin(lat),-cos(lat)};
+    put(f.skySun,Rotation::axis(north,-v.solarPhase).apply(normalized({-.53,.73,.43})),1.);
     put(f.geo,{30,v.location.lat,v.location.lon},m.key);
     f.geoView[0]=v.location.pixel;
     put(f.params,{0,0,m.key>100000&&m.key<200000?.68:.76},elapsed);

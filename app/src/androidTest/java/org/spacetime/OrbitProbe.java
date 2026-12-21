@@ -23,12 +23,13 @@ public final class OrbitProbe extends Instrumentation {
     private long start;
     private boolean update, formation, impact, evolution, gas, menu, terrain, archive, land, nebulae;
     private boolean extendedNebulae, handOnly;
-    private boolean skies, quickSkies;
+    private boolean skies, quickSkies, evening;
     private boolean city;
     private float pointerY=.5f;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         city = args != null && "yes".equals(args.getString("city"));
+        evening = args != null && "yes".equals(args.getString("evening"));
         String skyMode = args == null ? null : args.getString("skies");
         quickSkies = "quick".equals(skyMode);
         skies = quickSkies || "yes".equals(skyMode);
@@ -214,7 +215,7 @@ public final class OrbitProbe extends Instrumentation {
                 } catch(IllegalAccessException e){ throw new AssertionError(e); }
             }
         });
-        if(!ready.await(nebulae || skies || city ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
+        if(!ready.await(nebulae || skies || city || evening ? 120 : 90,java.util.concurrent.TimeUnit.SECONDS))
             throw new IllegalStateException("No frames after "+action);
         save("menu-" + shot,1500);
     }
@@ -304,6 +305,27 @@ public final class OrbitProbe extends Instrumentation {
         openCities();
         selectPlace(true);
         return "City sequence saved. Drone site captured.";
+    }
+
+    private void eveningSequence() throws Exception {
+        SystemClock.sleep(30000);
+        for (int profile=6; profile<=10; ++profile) {
+            openPage("skies");
+            String tag = "sky-" + profile;
+            revealDestination(tag);
+            if (profile==6) save("menu-evening",3000);
+            choose(tag,tag);
+        }
+        openPage("camera");
+        revealDestination("day-night");
+        revealDestination("normal-time");
+        revealDestination("earth-moon");
+        save("menu-time-controls",2500);
+        clickTag("menu-back");
+        revealDestination("menu-solar");
+        clickTag("menu-solar");
+        revealDestination("earth-moon");
+        choose("earth-moon","earth-moon");
     }
 
     private void skiesSequence() throws Exception {
@@ -458,6 +480,12 @@ public final class OrbitProbe extends Instrumentation {
             }
             if(city){
                 report.putString("stream",citySequence());
+                finish(Activity.RESULT_OK,report);
+                return;
+            }
+            if(evening){
+                eveningSequence();
+                report.putString("stream","Evening sequence saved.");
                 finish(Activity.RESULT_OK,report);
                 return;
             }

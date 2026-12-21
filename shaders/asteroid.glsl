@@ -16,11 +16,12 @@ void asteroid(uint id,vec3 ray,float seed,float pixel,inout float nearest,inout 
     bool halley=solar&&id==13u&&f.obj[id].info.x==11.;
     float roughness=growing?sat(f.obj[id].info.w):1.;
     float phase=f.obj[id].info.z;
-    float tilt=(hash(seed*1.317)-.5)*2.46;
+    float tilt=solar?0.:(hash(seed*1.317)-.5)*2.46;
     float c=cos(tilt),s=sin(tilt);
-    float a=phase+hash(seed*.823)*TAU;
+    float a=solar?phase:phase+hash(seed*.823)*TAU;
     float u=cos(a),v=sin(a);
     mat3 local=mat3(u*c,-s,v*c,u*s,c,v*s,-v,0.,u);
+    if(solar)local=local*transpose(bodyFrame(id));
     vec3 axes=vec3(1.12+.28*hash(seed+3.),.74+.22*hash(seed+4.),.87+.18*hash(seed+5.));
     // Correlated axis ratios create distinct families rather than the same
     // ellipse with displaced faces. These are render axes, not measured sizes.

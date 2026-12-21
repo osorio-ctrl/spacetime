@@ -1,7 +1,8 @@
 // All lengths in this file are relative to the reference radius. Use the
 // same orientation for height samples, surface colours and atmospheric data.
-vec3 terrainLocal(vec3 n,int kind,float spin){
-    if(kind==4)n.yz=mat2(.917482,.397777,-.397777,.917482)*n.yz;
+vec3 terrainLocal(uint id,vec3 n,int kind,float spin){
+    n=transpose(bodyFrame(id))*n;
+    if(kind==4&&f.poles[id].w==0.)n.yz=mat2(.917482,.397777,-.397777,.917482)*n.yz;
     n.xz=rotate2(spin)*n.xz;
     return normalize(n);
 }
@@ -142,7 +143,7 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     // this ray origin along the radial direction without changing the view.
     if(eyeRadius<1.+height+.00005){
         vec3 vertical=ro/eyeRadius;
-        float floorZ=terrainField(terrainLocal(vertical,kind,spin),kind,key,0.);
+        float floorZ=terrainField(terrainLocal(id,vertical,kind,spin),kind,key,0.);
         float safe=1.+height*solidAltitude(floorZ,wet)+.00004;
         if(eyeRadius<safe){ ro=vertical*safe; eyeRadius=safe; }
     }
@@ -186,7 +187,7 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
         vec3 point=closest+t*rd;
         float radius=length(point);
         geometric=point/max(radius,.000001);
-        local=terrainLocal(geometric,kind,spin);
+        local=terrainLocal(id,geometric,kind,spin);
         h=terrainField(local,kind,key,footprint);
         float surface=1.+height*solidAltitude(h,wet);
         float gap=radius-surface;
@@ -244,7 +245,8 @@ bool terrainHit(uint id,int kind,vec3 ro,vec3 rd,float spin,float dx,
     grad*=height/(e*(centred?2.:1.));
     vec3 slope=normalize(local-east*grad.x-north*grad.y);
     slope.xz=rotate2(-spin)*slope.xz;
-    if(kind==4)slope.yz=mat2(.917482,-.397777,.397777,.917482)*slope.yz;
+    slope=bodyFrame(id)*slope;
+    if(kind==4&&f.poles[id].w==0.)slope.yz=mat2(.917482,-.397777,.397777,.917482)*slope.yz;
     normal=normalize(slope);
     return true;
 }

@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "rotation.hpp"
 #include "nebula_catalog.hpp"
 #include "cloud_population.hpp"
 #include <cassert>
@@ -120,7 +121,7 @@ void localSkies(World& w){
     for(int type=3;type<=9;++type){
         w.gesture(15,float(type));
         const Vec3 position=w.catalog.solar(w.epoch()).at(type-1).p;
-        for(int profile=1;profile<=5;++profile){
+        for(int profile=1;profile<=10;++profile){
             auto initial=enter(profile,type);
             assert(w.mode()==1 && w.anchor()==type-1);
             assert(relative(initial.skySun[3],1./dot(position,position)));
@@ -224,7 +225,67 @@ void localSkies(World& w){
     enter(3,5);
     w.gesture(28,14);
     assert(!tick().sky[0] && w.anchor()==4013);
-    std::cout<<"5 local sky profiles, 7 Solar atmospheres, exoplanets, generated worlds, fallback, time, zoom and orbit OK\n";
+    std::cout<<"10 local sky profiles, 7 Solar atmospheres, exoplanets, generated worlds, fallback, time, zoom and orbit OK\n";
+}
+
+void cycles(World& w){
+    const auto tick=[&](double delta=0.){return w.step(delta,360,640);};
+    auto vec=[](const float* p){return Vec3{p[0],p[1],p[2]};};
+    for(int profile=1;profile<=10;++profile){
+        w.gesture(29,profile,4);
+        w.gesture(31,1);
+        auto first=tick();
+        Vec3 sun=vec(first.skySun);
+        double epoch=w.epoch();
+        for(int i=0;i<300;++i)tick(.1);
+        assert(length(sun+vec(tick().skySun))<1.e-5);
+        w.gesture(9);
+        for(int i=0;i<20;++i)tick(.1);
+        assert(length(sun+vec(tick().skySun))<1.e-5);
+        w.gesture(9);
+        for(int i=0;i<300;++i)tick(.1);
+        assert(length(sun-vec(tick().skySun))<1.e-5 && epoch==w.epoch());
+        w.gesture(31,0);
+        assert(length(sun-vec(tick(.1).skySun))<.0001);
+    }
+    w.gesture(30,5);
+    auto town=tick();
+    assert(town.cityMesh);
+    w.gesture(31,1);
+    float minimum=1;
+    for(int i=0;i<600;++i)minimum=std::min(minimum,tick(.1).skySun[1]);
+    assert(minimum<0 && length(vec(town.skySun)-vec(tick().skySun))<1.e-5);
+    w.gesture(31,2);
+    w.gesture(31,1);
+    const double start=w.epoch();
+    for(int i=0;i<600;++i){
+        auto f=tick(.1);
+        assert(w.anchor()==9 && w.mode()==1 && f.counts[2]==0);
+        Vec3 line=normalized(vec(f.obj[9].pos)-vec(f.obj[3].pos));
+        assert(length(line-vec(f.forward))<1.e-6);
+        assert(relative(length(vec(f.obj[3].pos))/f.obj[3].pos[3],1.10));
+        assert(f.eye[3]>.006 && f.eye[3]<.02);
+        for(int j=0;j<19;++j){
+            assert(std::abs(f.poles[j][3]-rotation::period(j))<1.e-5);
+            assert(length(vec(f.poles[j])-rotation::pole(j))<1.e-6);
+            if(j<14)assert(std::abs(f.obj[j].info[2]-rotation::angle(j,w.epoch()))<1.e-5);
+        }
+    }
+    assert(relative(w.epoch()-start,rotation::solarDay(9)));
+    w.gesture(9); float before=tick().eye[3];
+    w.gesture(3,.3);assert(tick(.1).eye[3]<before);
+    w.gesture(1,.1);assert(tick(.1).eye[3]>.5);
+    w.gesture(15,4);
+    w.gesture(25);
+    w.gesture(31,1);
+    const auto begin=tick();
+    for(int i=0;i<300;++i)tick(.1);
+    const auto half=tick();
+    const Vec3 initial=normalized(vec(begin.obj[3].pos));
+    const Vec3 expected=Rotation::axis(normalized(rotation::pole(3)),std::numbers::pi/rotation::period(3)).apply(initial);
+    assert(length(expected-normalized(vec(half.obj[3].pos)))<1.e-5);
+    w.gesture(15,4);
+    std::cout<<"Local day, pause, recovery, city night, Earth horizon, 19 GPU poles and tracking one lunation OK\n";
 }
 
 void cityDestinations(World& w){
@@ -617,5 +678,6 @@ int main(){
     w.gesture(26);assert(frame().environment[1]==1);
     std::cout<<"14 solar, 16 atlas, 22 scenes, 5 scales, 12 regions, 4 layers, return pose, generated travel, drift, pause, reset and weather OK\n";
     localSkies(w);
+    cycles(w);
     cityDestinations(w);
 }

@@ -124,8 +124,18 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
     if(fine>0.)cover*=1.-.32*periodic(local.y,.052,.019,dp.y);
     float indoor=(.012+.083*variation.y)*(1.-.81*smoothstep(.63,.90,local.y));
     vec3 room=mix(vec3(.48,.71,.84)*indoor,vec3(.25,.217,.18),cover);
-    vec3 glow=mix(vec3(1.,.46,.136),vec3(1.,.76,.45),variation.w);
-    float lamp=step(shop?.31:.76,variation.x);
+    // A stable mixture of lit and dark rooms. Occupancy varies by floor,
+    // and each light has its own switch-on threshold during twilight.
+    float floorUse=dice(vec2(cell.y,17.),seed).z;
+    float openingTime=.055+.116*(variation.y-.5);
+    float artificial=1.-smoothstep(openingTime-.142,openingTime+.036,sun.y);
+    float threshold=shop?.23:office?.48+floorUse*.37:.54+floorUse*.32;
+    float lit=step(threshold,variation.x);
+    vec3 glow=mix(vec3(1.,.427,.115),vec3(1.,.78,.48),variation.w);
+    if(office)glow=mix(glow,vec3(.57,.79,1.),smoothstep(.42,.75,variation.z));
+    float lamp=lit*(.20+.71*sq(variation.y)+.21*variation.w);
+    float distant=shop?.20:office?.088:.074;
+    float strength=mix(distant,lamp,detail)*artificial;
     if(detail>0.){
         // Recess into a virtual room. Front bands track the facade while the
         // back wall shifts independently with the viewing direction.
@@ -134,6 +144,7 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
         float opening=panel(rear,size*.93,dp+.045);
         float recess=mix(.46,1.,opening);
         room*=recess;
+        strength*=mix(1.,recess,detail);
         float brow=smoothstep(.0,.19,size.y-local.y);
         reflectance*=mix(1.,.42+.58*brow,detail);
         if(shop){
@@ -146,8 +157,64 @@ void facade(inout vec3 base,inout vec3 emit,vec2 dp,vec3 reflected,vec3 axis,vec
     }
     room=mix(vec3(.047,.063,.077),room,detail);
     base=mix(base,room,pane);
+    float drape=1.-.50*cover;
+    float shade=1.-.48*smoothstep(.67,1.12,local.y)*detail;
     emit+=pane*(gleam*mix(.22,reflectance*(1.-.57*cover),detail)
-       +glow*mix(.17,lamp,detail)*(.015+.78*(1.-day))*(1.-.63*cover));
+       +glow*(mix(.17,lit,detail)*.015+strength*shade*(shop?1.52:1.04))*drape);
+    emit+=glow*strength*.021*frame*detail;
+}
+
+// Match Block::lamp in street.hpp. The two lamps on each side of the
+// block sit 18 m from its midpoint, 2.215 m in from the poles. Local
+// two-dimensional coordinates are across the street and along the road.
+vec3 lampRow(vec2 xz,vec2 reflected,float offset,float avenueIndex,
+             float vertical,float normalY,float blur,float foot){
+    vec2 block=floor((xz-offset)/90.+.5);
+    vec2 center=block*90.+offset;
+    if(dot(center,center)>=175.*175.)return vec3(0.);
+    vec2 q=xz-center;
+    float curb=mod(block.x+avenueIndex,3.)<.5?7.5:5.;
+    float spacing=curb+.65-2.215;
+    float along=18.*(q.y<0.?-1.:1.);
+    if(abs(q.x)>spacing+19.||abs(q.y-along)>20.)return vec3(0.);
+    float total=0.;
+    vec2 aim=reflected*vertical;
+    for(int side=-1;side<=1;side+=2){
+        vec2 delta=vec2(spacing*float(side),along)-q;
+        float d2=dot(delta,delta);
+        float beam=1./(1.+d2*.019);
+        float pool=beam*beam*(1.-smoothstep(148.,343.,d2));
+        vec2 highlight=delta-aim;
+        float glint=exp(-dot(highlight,highlight)/(blur+.65*foot*foot));
+        total+=pool*(.77+normalY*.21)+glint*.29*beam;
+    }
+    float led=.5+.5*sin(dot(center,vec2(.0163,.0481)));
+    return total*mix(vec3(1.,.52,.175),vec3(1.,.82,.59),led);
+}
+
+vec3 groundLights(vec3 reflection,vec3 base,vec3 n,float foot,float night){
+    // Do not project the procedural road grid onto surveys, parks outside
+    // a city, or mapped streets whose lamps were not surveyed.
+    bool planned=f.geo.w>0.&&f.geo.w<100000.;
+    bool painted=mat==10u;
+    bool pavement=mat==5u||mat==6u||painted;
+    vec3 illumination=vec3(0.);
+    if(planned && max(abs(p.x),abs(p.z))<199.){
+        float rayLength=7.92/max(.19,reflection.y);
+        float blur=6.+.04*rayLength*rayLength;
+        vec3 pools=lampRow(p.xz,reflection.xz,0.,0.,rayLength,n.y,blur,foot)
+                  +lampRow(p.zx,reflection.zx,45.,1.,rayLength,n.y,blur,foot);
+        float height=pavement?1.:1.-smoothstep(1.,10.,p.y);
+        illumination+=pools*height*(.46*base+(mat==5u?.018:.004));
+    }
+    if(pavement){
+        float patches=.5+cloudlet(p.xz*.059);
+        vec3 spill=mix(vec3(.28,.54,.95),vec3(1.,.52,.23),patches);
+        illumination+=base*spill*(.052+.066*patches);
+        // Retroreflective road paint under low ambient and vehicle light.
+        if(painted)illumination+=base*vec3(.12,.125,.13);
+    }
+    return illumination*night;
 }
 
 // Centred inside each tile so the height field vanishes before a tile edge.
@@ -187,7 +254,8 @@ vec3 atmosphere(vec3 col,vec3 dir,float dist,vec3 sun,float day){
     float haze=1.-exp(-aerosol);
     float beam=pow(sat(dot(dir,sun)),7.);
     vec3 air=vec3(.27,.39,.56)+beam*vec3(.51,.36,.23);
-    return mix(col,air*(.025+.975*day),haze);
+    vec3 dusk=vec3(.33,.104,.037)*beam*exp(-sq(sun.y/.155));
+    return mix(col,mix(vec3(.012,.021,.043),air,day)+dusk,haze);
 }
 
 void main(){
@@ -195,7 +263,7 @@ void main(){
     float distanceM=max(.001,length(dv));
     vec3 ray=dv/distanceM;
     vec3 sun=f.skySun.xyz;
-    float day=smoothstep(-.173,.047,sun.y);
+    float day=smoothstep(-.185,.162,sun.y);
     vec3 du=dFdx(p),dvScreen=dFdy(p);
     vec2 dp=max(fwidth(uv),vec2(.0003));
     float foot=max(.0003,max(length(du),length(dvScreen)));
@@ -204,6 +272,7 @@ void main(){
     if(dot(n,ray)>0.)n=-n;
     if(mat==14u||mat==19u){
         // Photogrammetry and scans retain their baked illumination.
+        sun=normalize(bakedCitySun);
         vec3 rgb=mat==19u?texture(photo,uv).rgb:tint;
         vec3 color=.80*pow(clamp(rgb,0.,1.),vec3(2.2));
         if(f.geoView.x>0.){
@@ -230,7 +299,7 @@ void main(){
             }else vertical*=smoothstep(ground+1.35,ground+2.5,p.y);
             color=mix(color,siding,vertical);
         }
-        radiant=vec4(atmosphere(color,ray,distanceM,sun,day),.0);
+        radiant=vec4(atmosphere(color,ray,distanceM,sun,1.),.0);
         return;
     }
     vec3 base=pow(clamp(tint,0.,1.),vec3(2.2));
@@ -313,8 +382,12 @@ void main(){
         base*=blocks(uv,vec2(.52,.32),dp,.021,.5,seed);
         base*=1.+.22*cloudlet(uv*3.);
     }else if(mat==17u){
-        emit+=base*(1.3+2.9*(1.-day));
+        float light=1.-smoothstep(-.061,.117,sun.y);
+        emit+=base*(1.3+light*(tint.g>.85&&tint.r>.85?9.7:3.8));
     }
+    float night=1.-smoothstep(-.083,.147,sun.y);
+    if(night>.001 && !wall && mat!=17u && mat!=13u && mat!=4u)
+        emit+=groundLights(reflection,base,n,foot,night);
     float direct=sat(dot(n,sun))*visibility;
     float skylight=.52+.48*n.y;
     vec3 fill=mix(vec3(.141,.108,.089),vec3(.257,.336,.452),skylight);
@@ -322,6 +395,11 @@ void main(){
     vec3 sunlight=mix(vec3(1.,.53,.22),vec3(1.08,.979,.852),smoothstep(.08,.61,sun.y));
     vec3 halfVec=sun-ray;
     float specular=spec*pow(sat(dot(n,halfVec)*inversesqrt(max(1.e-6,dot(halfVec,halfVec)))),gloss);
-    vec3 color=base*fill*(.066+.934*day)+(base+specular)*sunlight*direct*day+emit;
+    // Preserve separation between trees, masonry and the road at night.
+    vec3 moon=normalize(vec3(-sun.x,.47,-sun.z));
+    vec3 lunar=vec3(.028,.047,.085)*(.50+.75*skylight+.51*sat(dot(n,moon)));
+    if(f.geo.w<0.)lunar*=vec3(2.05,2.14,2.76); // Dark forests receive stronger sky fill.
+    float solar=smoothstep(-.04,.143,sun.y);
+    vec3 color=base*mix(lunar,fill,day)+(base+specular)*sunlight*direct*solar+emit;
     radiant=vec4(max(vec3(0.),atmosphere(color,ray,distanceM,sun,day)),.0);
 }

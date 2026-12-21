@@ -55,6 +55,8 @@ private:
     double animation=0,distance=1,goal=1,days=0,elapsed=0,rate=1,expo=1,aspect=.55,fov=.6;
     double yaw=0,pitch=0,roll=0, spin=0;
     double night=0,nightTarget=0,climate=0;
+    bool solarCycle=false,lunarView=false;
+    double lunarZoom=1.,lunarGoal=1.;
     bool grid=true, paused=false, reset=true;
     int current=0,locked=-1,tour=-1;
     uint32_t frameNumber=0, particles=0;
@@ -71,7 +73,7 @@ private:
         int profile=0, kind=0;
         bool paused=false;
         double rate=1.;
-        double seed=0, time=0, flux=1., magnification=1., desired=1.;
+        double seed=0, time=0, orbit=0, flux=1., magnification=1., desired=1.;
         double yaw=0,pitch=0,roll=0;
         Vec3 position{}, pan{};
         Rotation view{};

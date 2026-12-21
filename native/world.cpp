@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "rotation.hpp"
 #include "nebula_catalog.hpp"
 #include "cloud_population.hpp"
 #include "shepherds.hpp"
@@ -8,6 +9,16 @@
 #include <stdexcept>
 
 namespace {
+constexpr double tau=2.*std::numbers::pi;
+double modelDay(int key,int kind,uint64_t system){
+    // Synthetic rotation, stable per system and per body. No inferred measurements.
+    uint64_t h=uint64_t(key)+system*0x9e3779b97f4a7c15ULL;
+    h=(h^(h>>30))*0xbf58476d1ce4e5b9ULL;
+    h^=h>>27;
+    const double u=double(h%65536)/65536.;
+    if(kind==1)return 4.+50.*u;
+    return ((h>>19)%11==0?-1.:1.)*((kind>=6&&kind<=9)?.32+.52*u:.5+4.*u*u);
+}
 constexpr double AU=206264.80624709636;
 constexpr int atlasId=1000, nebulaId=4000, exoId=5000, frontierId=20000, starId=100000;
 constexpr Vec3 X{1,0,0},Y{0,1,0},Z{0,0,1};
@@ -155,6 +166,7 @@ void World::refresh(){
     }
 }
 void World::scene(int id){
+    lunarView=solarCycle=false;
     district={};
     sky={};
     int next=(id%22+22)%22;
@@ -274,7 +286,7 @@ void World::openSky(int profile,int destination){
     else if(destination>=3&&destination<=9)gesture(15,float(destination));
     const Entity* b=find(locked);
     // Worlds without an atmosphere keep their vacuum horizon. The menu
-    // explains that the five sky studies open on Earth in this case.
+    // explains that the sky studies open on Earth in this case.
     bool solar=current==1&&b&&b->type>=3&&b->type<=9;
     bool extrasolar=current==2&&b&&locked>=exoId&&locked<starId&&b->type!=1&&b->type!=13;
     if(!solar&&!extrasolar){
@@ -289,12 +301,12 @@ void World::openSky(int profile,int destination){
         b=find(locked);
         if(!b)return;
     }
-    sky.profile=std::clamp(profile,1,5);
+    sky.profile=std::clamp(profile,1,10);
     sky.kind=extrasolar && (b->type<6||b->type>9)?14:b->type;
     sky.flux=current==1?radiation::flux(1.,b->p):b->flux;
     sky.seed=sky.kind==4?0.:1.+double((uint64_t(locked)*2654435761ULL+
         (generated?address*2246822519ULL:0))%65521)/4096.;
-    constexpr double elevation[]={0.,.126,.226,.365,.18,.348};
+    constexpr double elevation[]={0.,.126,.226,.365,.18,.348,.075,.49,.29,-.073,-.026};
     sky.view=Rotation::axis(X,elevation[sky.profile]);
 }
 
@@ -309,18 +321,23 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
     s.time+=sim;
     // Equatorial reference for the preset local time. A model day is
     // accelerated. The body's spin changes the direction and rate of travel.
-    constexpr double angle[]={0.,-2.,-6.,3.,24.,48.};
-    constexpr double bearing[]={0.,0.,.42,-.349,.314,1.047};
-    constexpr double period[]={1.,1.,58.65,-243.02,.99727,1.02596,.41354,.444,-.718,.671};
-    double rotation=s.kind<10?period[s.kind]:1.+.25*std::sin(s.seed);
+    constexpr double angle[]={0.,-2.,-6.,3.,24.,48.,-2.,5.,1.,-19.,-24.};
+    constexpr double bearing[]={0.,0.,.42,-.349,.314,1.047,.9,-1.21,-.77,.5,.4};
+    double day=current==1?rotation::solarDay(locked):modelDay(locked,s.kind,generated?address:0);
     double a=angle[s.profile]*.01745329251994;
     double az=bearing[s.profile];
-    double phase=std::remainder(s.time*.00066/rotation,6.28318530718);
+    s.orbit+=sim*(solarCycle?std::copysign(tau/60.,day):.00066/day);
+    double phase=std::remainder(s.orbit,tau);
     a+=s.profile==5?phase:-phase;
     Vec3 sun{sin(az)*cos(a),sin(a),-cos(az)*cos(a)};
     Frame f{};
     put(f.sky,{double(s.profile),double(s.kind),s.seed},s.time);
     put(f.skySun,sun,s.flux);
+    // Illustrative sky, independent of the atlas date. The Moon crosses
+    // the local sky a little slower than the Sun.
+    Vec3 moon=Rotation::axis({cos(az),0.,sin(az)},-s.orbit*(1.-1./29.53059))
+        .apply(normalized({.06,.49,-.87}));
+    put(f.geoView,moon);
     put(f.eye,s.position,(.64/std::max(1.,aspect*.78))/s.magnification);
     put(f.right,s.view.apply(X));put(f.up,s.view.apply(Y));put(f.forward,s.view.apply(-Z));
     put(f.screen,{double(width),double(height),s.time},sim);
@@ -332,6 +349,27 @@ Frame World::skyFrame(double dt,double sim,int width,int height,int quality){
 }
 #include "city_view.inl"
 void World::gesture(int kind,float x,float y){
+    if(kind==31){
+        if(x==2){
+            gesture(15,10);
+            lunarView=true;
+            lunarZoom=lunarGoal=1.;
+        }else{
+            solarCycle=x==1;
+            if(district.mesh){district.paused=false;district.speed=1.;}
+            else if(sky.profile){sky.paused=false;sky.rate=1.;}
+            else {paused=false;rate=1.;}
+        }
+        return;
+    }
+    if(lunarView){
+        if(kind==3){lunarGoal=std::clamp(lunarGoal*std::exp(double(x)),.5,8.);return;}
+        if(kind==1||kind==2||kind==4||kind==5||kind==10||kind==11||kind==22||kind==25){
+            lunarView=false;
+            if(auto* moon=find(9))distance=goal=moon->radius*3.4/lunarZoom;
+            reset=true;
+        }
+    }
     if(kind==30){openCity(int(x));return;}
     if(district.mesh){
         auto& v=district;
@@ -632,9 +670,20 @@ Frame World::step(double dt,int width,int height,int quality){
             solarRate=std::min(solarRate,.6*far+(1.-far)*(180./86400.));
         }
         if(event||horizon)solarRate=.002;
+        if(solarCycle&&current==1&&locked>=0&&locked<19)solarRate=std::abs(rotation::solarDay(locked))/60.;
+        if(solarCycle&&current==2&&locked>=exoId&&locked<starId&&find(locked))
+            solarRate=std::abs(modelDay(locked,find(locked)->type,generated?address:0))/60.;
         if(archive)solarRate=.1;
         if(region)solarRate=0.;
+        double previousDay=days;
         days=std::clamp(days+sim*solarRate,-9497.,9130.);
+        if(horizon&&current==1&&locked>=0&&locked<19){
+            double turn=tau*(days-previousDay)/rotation::period(locked);
+            orientation=Rotation::axis(normalized(rotation::pole(locked)),turn)*orientation;
+        }else if(horizon&&current==2&&locked>=exoId&&locked<starId&&find(locked)){
+            double turn=tau*(days-previousDay)/modelDay(locked,find(locked)->type,generated?address:0);
+            orientation=Rotation::axis(Y,turn)*orientation;
+        }
         if(archive&&days>=-649.){days=-649.;paused=true;}
     }else if(current==13)aggregate.advance(sim);
     else if(multiple())binaries.advance(sim);
@@ -665,6 +714,17 @@ Frame World::step(double dt,int width,int height,int quality){
     }
     // Offset the observer south of the vent, then incline the optical
     // axis independently of the radial orbit to see the plume in profile.
+    if(lunarView&&current==1&&locked==9){
+        const auto& earth=bodies[3];
+        const auto& moon=bodies[9];
+        Vec3 line=earth.p-moon.p;
+        orientation=toward(normalized(line));
+        // Telescope above the limb haze, following the sublunar point.
+        distance=goal=length(line)-1.10*earth.radius;
+        anchorOffset={};
+        lunarZoom+=(lunarGoal-lunarZoom)*k;
+        fov=1.36*moon.radius/(distance*std::min(1.,aspect)*lunarZoom);
+    }
     Rotation camera=orientation;
     if(event>=3&&current==1&&locked==3){
         const double r=distance/find(3)->radius;
@@ -770,7 +830,7 @@ Frame World::step(double dt,int width,int height,int quality){
         }
         if(pc>1.391e10)f.counts[0]=0;
     }
-    f.counts[2]=grid&&!region;
+    f.counts[2]=grid&&!region&&!lunarView;
     f.state[0]=current;f.state[1]=reset;f.state[2]=frameNumber++;f.state[3]=quality;
     reset=false;
     const bool collision=collisionMode();
@@ -857,23 +917,30 @@ Frame World::step(double dt,int width,int height,int quality){
         put(o.pos,q,b.radius);
         double angle=0;
         if(current==1) {
-            constexpr double period[]={1,25.38,58.65,-243.02,.99727,1.02596,.41354,.444,-.718,.671,27.32};
-            angle=std::remainder(6.2831853*days/(b.type<=10?period[b.type]:1.)+(b.type==4?1.754:0.),6.2831853);
+            const Vec3 pole=rotation::pole(b.key);
+            put(f.poles[slot],pole,rotation::period(b.key));
+            angle=rotation::angle(b.key,days);
+            if(b.key>=14&&b.key<=18){
+                constexpr int host[]={5,6,6,7,8};
+                Vec3 toParent=bodies[host[b.key-14]].p-b.p;
+                Vec3 east=normalized(cross(pole,Z));
+                angle=std::atan2(dot(toParent,cross(pole,east)),dot(toParent,east));
+            }
         }
-        if(current==2&&b.key>=exoId&&b.key<starId)angle=std::remainder(days*(3.2+.16*(b.key%23)),6.2831853);
+        if(current==2&&b.key>=exoId&&b.key<starId)
+            angle=std::remainder(tau*days/modelDay(b.key,b.type,generated?address:0),tau);
         if(current>=13)angle=clock*(.32+.075*b.key);
         if(current==21)angle=clock*(b.key==0?.036:1.8);
         if(current==10)angle=sandbox.time*(6.28318530718/10.);
         if(collision&&b.key>1)angle=sandbox.time*(.36+.035*b.key);
         if(current==3)angle=std::remainder(sandbox.time*(b.key==0?.19:.67),6.2831853);
         if(material){
-            if(saved.mode==1&&material==4)angle=std::remainder(6.2831853*days/.99727+1.754,6.2831853);
-            if(saved.mode==2)angle=std::remainder(days*(3.2+.16*(terrainKey%23)),6.2831853);
+            if(saved.mode==1){
+                angle=rotation::angle(terrainKey,days);
+                put(f.poles[slot],rotation::pole(terrainKey),rotation::period(terrainKey));
+            }
+            if(saved.mode==2)angle=std::remainder(tau*days/modelDay(terrainKey,material,saved.generated?saved.address:0),tau);
             angle+=saved.spin;
-        }
-        if(current==1&&b.type==10){
-            Vec3 earth=bodies[3].p-b.p;
-            angle=std::atan2(-earth.z,earth.x);
         }
         put(o.info,{double(b.type),b.mass,angle+(b.key==locked?spin:0.)});
         if(current==2&&b.type==42)o.info[3]=float(b.key==nebulaId+12?cloudIndex:7501+b.key-nebulaId-20);

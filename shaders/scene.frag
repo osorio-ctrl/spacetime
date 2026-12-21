@@ -297,7 +297,7 @@ vec3 gasMicro(uint id,vec3 ray,vec3 color,float opacity,float pixel){
     vec3 p=normalize(eye+ray*depth);
     vec3 pole=f.state.x==21u?vec3(0.,1.,0.):ringPole(int(f.obj[id].info.x+.5));
     vec3 east=normalize(cross(pole,vec3(0.,0.,1.)));
-    vec3 local=vec3(dot(p,east),dot(p,pole),dot(p,cross(east,pole)));
+    vec3 local=f.poles[id].w!=0.?transpose(bodyFrame(id))*p:vec3(dot(p,east),dot(p,pole),dot(p,cross(east,pole)));
     float time=f.state.x==1u?mod(f.screen.z,20.)*1.87:f.screen.z;
     local.xz=rotate2(f.obj[id].info.z+.021*sin(36.*local.y)*sin(time*.32))*local.xz;
     float eddy=microLattice(local*43.+vec3(0.,time*.07,0.)).w;
@@ -309,9 +309,10 @@ vec3 gasMicro(uint id,vec3 ray,vec3 color,float opacity,float pixel){
 }
 
 vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3 radial,vec4 land){
-    vec3 p=radial;
-    if(kind==4)p.yz=mat2(.917482,.397777,-.397777,.917482)*p.yz;
-    if(kind>=6&&kind<=9){
+    mat3 basis=bodyFrame(id);
+    vec3 p=transpose(basis)*radial;
+    if(kind==4&&f.poles[id].w==0.)p.yz=mat2(.917482,.397777,-.397777,.917482)*p.yz;
+    if(kind>=6&&kind<=9&&f.poles[id].w==0.){
         vec3 saturnPole=ringPole(kind);
         vec3 east=normalize(cross(saturnPole,vec3(0.,0.,1.)));
         p=vec3(dot(east,n),dot(saturnPole,n),dot(cross(east,saturnPole),n));
@@ -426,6 +427,7 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
         // Height perturbation, attenuated beyond the sampling limit.
         vec3 grad=vec3(noise3(p*113.+vec3(.11,0,0)),noise3(p*113.+vec3(0,.11,0)),noise3(p*113.+vec3(0,0,.11)))-noise3(p*113.);
         grad.xz=rotate2(-spin)*grad.xz;
+        grad=basis*grad;
         vec3 normal=normalize(n-grad*.85*(1.-smoothstep(.005,.08,dx)));
         day=sat(dot(light,normal));
     }
@@ -433,7 +435,8 @@ vec3 planet(uint id,vec3 n,vec3 ray,vec3 light,int kind,float spin,float dx,vec3
     if((kind<6||kind>9)&&width<.00228&&detailMask>0.){
         vec3 grad=grit.xyz;
         grad.xz=rotate2(-spin)*grad.xz;
-        if(kind==4)grad.yz=mat2(.917482,-.397777,.397777,.917482)*grad.yz;
+        grad=basis*grad;
+        if(kind==4&&f.poles[id].w==0.)grad.yz=mat2(.917482,-.397777,.397777,.917482)*grad.yz;
         vec3 tangent=grad-n*dot(n,grad);
         shadeNormal=normalize(n-tangent*detailMask*(kind==3?.09:.34));
         day=sat(day+dot(light,shadeNormal-n))*smoothstep(-.16,.02,incidence);
@@ -642,7 +645,7 @@ void main(){
         float impact=length(delta);
         float boundary=1.;
         if(star&&(solar||f.state.x==2u)&&impact>.98&&impact<1.01&&dx<.02*radius){
-            vec3 granule=normalize(delta);
+            vec3 granule=transpose(bodyFrame(i))*normalize(delta);
             granule.xz=rotate2(info.z)*granule.xz;
             boundary+=.0018*(fbm(granule*99.+vec3(0.,mod(f.screen.z*.19,90.),0.))-.5);
         }
@@ -673,7 +676,7 @@ void main(){
             if(star){
                 float kelvin=info.w;
                 if(f.state.x==4u) kelvin=i==0u?4100.:9200.;
-                color=photosphere(n,sat(-dot(n,ray)),info.z,kelvin,pixel*max(hit,.0001));
+                color=photosphere(transpose(bodyFrame(i))*n,sat(-dot(n,ray)),info.z,kelvin,pixel*max(hit,.0001));
                 if(solar)color*=1.+6.*(1.-smoothstep(1.,16.,radius/dx));
                 if(f.state.x==3u){
                     vec3 cold=vec3(.123,.048,.021);

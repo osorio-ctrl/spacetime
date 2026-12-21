@@ -2,6 +2,16 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Día y noche · 0.1.22** · [Vídeo de 31,5 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/ciclos/viaje.mp4) · [Cómo explorar y pruebas](docs/ciclos.md) · [Períodos y fuentes](docs/rotacion-datos.md)
+
+Abre **☰ → Cielos → Atardecer y noche** para probar los cinco cielos nuevos. En **Sistema Solar → Luna desde la Tierra**, observa cómo cambia la iluminación de la misma cara a lo largo del mes. Elige **Controles → Día y noche** para recorrer un día solar medio del cuerpo seleccionado en un minuto de simulación.
+
+| Parque | Altocúmulos | Farolas | Río | Avenida | Luna |
+| --- | --- | --- | --- | --- | --- |
+| ![Cielo rosado](docs/capturas/ciclos/parque.png) | ![Cielo azul y Luna](docs/capturas/ciclos/claro.png) | ![Luz del ocaso](docs/capturas/ciclos/farola.png) | ![Reflejos](docs/capturas/ciclos/rio.png) | ![Tráfico](docs/capturas/ciclos/avenida.png) | ![Luna](docs/capturas/ciclos/luna-045.png) |
+
+Fotogramas del motor Vulkan en Linux. Las vistas del parque, las farolas, el río y la avenida son entornos generados en la Tierra.
+
 **Ciudades de la Tierra** · [Vídeo de 36 segundos](https://raw.githubusercontent.com/osorio-ctrl/spacetime/main/docs/capturas/ciudades/viaje.mp4) · [Cobertura, capturas y pruebas](docs/ciudades.md)
 
 Abre **☰ → Ciudades** y elige entre ocho vistas de fotogrametría de dron, tres barrios cartografiados y 7.292 localidades con arquitectura generada. Puedes pasar de la vista aérea a la calle y volver a la órbita. Los datos viajan en la APK.

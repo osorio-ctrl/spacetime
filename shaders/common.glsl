@@ -32,7 +32,15 @@ layout(std140,set=0,binding=0) uniform Frame {
     vec4 nebula; // slot + 1, volume LOD, near-field background dimming, reserved
     vec4 sky; // local sky profile, atmosphere class, seed and local seconds
     vec4 skySun; // solar direction in horizon basis and relative irradiance
+    vec4 poles[32]; // north pole and signed sidereal days
 } f;
+mat3 bodyFrame(uint id){
+    vec3 north=f.poles[id].xyz;
+    if(dot(north,north)<.5)return mat3(1.);
+    north=normalize(north);
+    vec3 east=normalize(cross(north,vec3(0.,0.,1.)));
+    return mat3(east,north,cross(east,north));
+}
 // Complementary samples on opposite sides of the pixel centre. The ray
 // marcher and the rasterized mesh must use the same displaced pixel grid.
 vec2 jitter() {
