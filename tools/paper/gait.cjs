@@ -1,5 +1,4 @@
-// Rigid cutout torsos + new articulated, inked limbs. Source art stays intact.
-// Run in repository root with Node 18+ after npm install in tools/paper.
+// Offline 2D cel exposure sheet. Run from the repository root.
 const {createCanvas,Path2D}=require('@napi-rs/canvas')
 const fs=require('fs'),zlib=require('zlib'),assert=require('node:assert')
 const dir=process.argv[2] || 'build/gait'
@@ -10,8 +9,8 @@ buf.data.set(zlib.inflateSync(fs.readFileSync(__dirname+'/fuente.rgba.z')))
 src.putImageData(buf,0,0)
 const atlas=createCanvas(4032,3920),gpu=atlas.getContext('2d')
 const w=256,h=320,tau=2*Math.PI
-const ink='#241d2a',gloss='#fff0d58c'
-let c,man,track,run,side,front,f,hips,poses=[]
+const ink='#241d2a'
+let c,man,track,run,side,front,f,hips
 function path(d,fill,line,l=1){
  const p=new Path2D(d)
  if(fill){c.fillStyle=fill;c.fill(p)}
@@ -28,125 +27,184 @@ function original(tile){
  const key=tile+72*man
  c.drawImage(source,key%12*w,Math.floor(key/12)*h,w,h,0,0,w,h)
 }
-// Horizontal ankle travel relative to hip, ankle-to-floor clearance and
-// shoe pitch. Right heel strike is phase 0. For the left add six phases.
-// Measured by eye from the stance, extension and recovery silhouettes in
-// Muybridge, plates 1, 16 and 60. Distances are adapted to the sprite rig.
-const walk=[
- [51,0,-.22],[32,0,-.02],[13,0,0],[-6,0,0],[-25,0,0],[-44,0,.08],
- [-60,0,.52],[-65,5,.95],[-48,10,.98],[-13,10,.56],[20,8,.10],[45,4,-.20]]
-const dash=[
- [39,0,-.04],[9,0,.02],[-21,0,.06],[-51,0,.27],[-80,4,.76],[-94,16,1.12],
- [-86,30,1.36],[-64,50,1.45],[-25,51,1.30],[19,38,.97],[51,24,.43],[59,11,.07]]
+
+const profile=require('./profile.cjs'),facing=require('./facing.cjs')
 const levels=[[148,147,152,156,155,153],[141,132,136,145,155,159]]
-function leg(sign){
- const phase=(f+(sign<0?6:0))%12
- const [x,gap,pitch]=(run?dash:walk)[phase]
- const sole=14*Math.cos(pitch)+Math.sin(pitch)*(pitch>0?30:-9)
- const y=hips-gap-sole
- const d=Math.hypot(x,y),L=73
- assert(d<2*L && d>40)
- const offset=Math.sqrt(L*L-d*d/4)/d
- const kx=x*.5+y*offset,ky=y*.5-x*offset
- const bend=2*Math.acos(d/(2*L))*180/Math.PI
- const s=sign*(front?-1:1)
- const sway=(man?2:4)*Math.sin((f+.25)*tau/12)*(front?-1:1)
- const delta=man?13:11,foot=man?12:run?8:2
- const a=side?[0,0]:[s*delta+sway,0]
- const k=side?[kx,ky]:[s*(man?13:9)+sway*.6,ky+(front?1:-1)*kx*.115]
- const b=side?[x,y]:[s*(foot+(gap>0?(man?1:6):0)),y+(front?1:-1)*x*.085]
- return {phase,sign,x,y,gap,pitch,kx,ky,bend,a,k,b,depth:side?sign:(x+kx*.5)*(front?1:-1)}
-}
-function segment(a,b,r1,r2,calf,dark,arm=false){
+const shade='#100f2082',rim='#efc9b576',gleam='#edd4d42b'
+function stroke(d,color=ink,size=.9){path(d,null,color,size)}
+function shine(d){stroke(d,rim,.8)}
+function cloth(d,folds){
+ path(d,man?'#3c3039':'#474058',ink,1.55)
  c.save()
- const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)
- c.translate(...a);c.rotate(-Math.atan2(dx,dy))
- const M=man||arm
- const cols=dark?(M?['#382d35','#251e29','#171622']:['#423748','#302a3d','#211e2d']):M?['#55424b','#42333b','#322933','#241e29']:['#63576c','#4c4259','#383145','#2c263b']
- const g=grad(-r1,r1,cols)
- const belly=(calf?1.19:1.02)*r1
- path('M'+(-r1)+' 1 Q'+(-r1)+' '+(-r1*1.52)+' 0 '+(-r1*.8)+' Q'+r1+' '+(-r1)+' '+r1+' 0 C'+belly+' '+(.33*L)+' '+r2+' '+(.72*L)+' '+r2+' '+L+' Q0 '+(L+1.6*r2)+' '+(-r2)+' '+L+' C'+(-r2)+' '+(.7*L)+' '+(-belly)+' '+(.52*L)+' '+(-r1)+' 1Z',g,ink,1)
- c.scale(1,L/70)
- path('M'+(-r1+.9)+' 2 Q'+(-belly+1)+' 28 '+(-r2+.7)+' 63',null,'#efc9af79',.72)
- path('M'+(-r1*.5)+' 4 Q'+(-belly*.49)+' 25 '+(-r2*.47)+' 64 L'+(-r1*.14)+' 31Z','#e0d0d515')
- if(man&&!arm)for(let k of [-.78,-.37,.14,.64])path('M'+r1*k+' 1 Q'+(belly*k-.9)+' 34 '+r2*k+' 66',null,'#edced32b',.54)
- if(!man||arm)path('M'+(.62*r1)+' 6 L'+(.68*r2)+' 64',null,'#160f2659',.9)
- path('M'+(-r2)+' 55 L'+(.5*r2)+' 61 L'+(-.7*r2)+' 59 L'+(.7*r2)+' 66 L'+(-r2)+' 61 Z','#110d1f68')
- path('M'+(-.9*r2)+' 53 L'+(.39*r2)+' 59 M'+(-.83*r2)+' 60 L'+(.3*r2)+' 65',null,'#dcc4ce4a',.72)
- c.restore()
+ const clip=new Path2D(d);c.clip(clip)
+ stroke(d,shade,6);stroke(d,gleam,2.5);stroke(d,ink,1.4)
+ if(folds)path(folds,shade)
 }
-function shoe(o){
- c.save();c.translate(...o.b)
- const dark=grad(-8,11,['#605361','#332735','#1c1825'])
- if(side){
-   c.rotate(o.pitch)
-   path('M-9 -8 L7 -9 Q10 2 23 3 Q31 4 30 11 L28 14 L9 14 L2 12 L0 14 L-9 14Z',dark,ink)
-   path('M-9 10 L0 10 Q11 12 30 10 L29 14 L8 14 L1 12 L0 14 L-9 14Z','#171420',ink)
-   path('M-8 9 Q-2 8 7 10 Q16 12 28 10 M12 2 L22 4',null,gloss,.83)
-   path('M5 -5L10 -7M7 -2L12 -4M10 1L15 -1',null,'#a99994',1.2)
- }else{
-   const sole=!front&&o.pitch>.38
-   c.rotate(o.sign*(front?1:-1)*.055)
-   path('M-9 -9 L8 -9 L10 6 Q11 14 0 14 Q-11 14 -10 6Z',dark,ink)
-   if(sole){
-    const size=9+Math.sin(o.pitch)*7
-    disc(0,1,8.8,size,'#191520')
-    for(let v=-size+4;v<size-1;v+=4)path('M-6 '+v+'l5 1 7 -1',null,'#806d694f',1.5)
-   }else{
-    path('M-10 8Q0 13 10 8 Q10 15 0 14 Q-10 14 -10 8','#181520')
-    path('M-8 8 Q-2 11 7 9 M-7 1 Q-3 -2 4 0',null,'#cab5b98c',.95)
-    if(front)path('M-5 -3L5 -4 M-5 -6L4 -7',null,'#af9291',1)
-   }
+function boot(){
+ // Visible profile of the high field boot and the low Oxford.
+ if(!man){
+  path('M-10 -32Q0 -30 10 -33L11 -28L9 -26L8 -12L11 -8L8 -5L-9 -5L-11 -11L-9 -15L-10 -23L-12 -28Z','#3c2d3a',ink,1.25)
+  path('M-9 -29L-4 -29L-5 -11L-9 -9Z M3 -30L8 -31L6 -10L3 -13Z',shade)
+  shine('M-11 -30Q0 -28 10 -31M-6 -26L-5 -16M-8 -10L6 -13')
+  stroke('M2 -27L2 -13M-10 -24L7 -26M-9 -14L4 -11')
+  for(let i=-24;i<-12;i+=4)shine('M5 '+i+'l5 2m-5 0l5 -3')
+  path('M-6 -26h5v4h-5Z','#b28764',ink,.85)
+  stroke('M-5 -24h3')
  }
+ path('M-9 -9L7 -9Q10 0 19 2L27 4Q32 6 30 11L29 13L10 14L1 11L0 14L-9 14L-10 6L-8 -2Z',man?'#2d212b':'#3d303b',ink,1.4)
+ path('M-9 8L0 8Q12 12 30 9L29 14L9 14L1 11L0 14H-9Z','#130f1b',ink)
+ path('M-8 1Q-2 -1 2 5L-8 6ZM10 1L25 5L17 6Z','#b88e8248')
+ stroke('M-8 -4Q3 -7 7 4M15 9L18 2M4 -7L10 4')
+ shine('M-8 9L0 9Q15 13 29 10M18 4L26 5M-8 -1L-8 4M6 -6L10 -8M7 -3L12 -5M10 0L14 -2')
+ if(man){
+   path('M-12 -20L10 -23L9 -15L12 -9L10 -6L15 -2Q11 1 4 -2L-11 0L-10 -6L-13 -9L-10 -13Z','#362934',ink)
+   path('M-10 -13L8 -10L0 -10L10 -3L-12 -7L5 -6Z',shade)
+   shine('M-10 -14L4 -11M-10 -8L5 -6M-10 -2L4 -4')
+ }
+}
+function paintProfile(i){
+ const [d,shadow,x,y,p]=(run?profile.run:profile.walk)[i]
+ c.save()
+ if(man)c.scale(1.035,1)
+ cloth(d,shadow)
+ // A fine satin edge and broken pencil marks along the pressed fold.
+ c.translate(-1,0);stroke(d,rim,.8);c.translate(1,0)
+ // Scumbled colour inside the ink line.
+ c.translate(1,3);stroke(shadow,gleam,2.2);c.translate(-1,-3)
+ c.translate(2,-3);stroke(shadow,gleam,1.3)
+ c.restore()
+ c.translate(x,y);c.rotate(p);boot()
  c.restore()
 }
-function drawLeg(o,dark){
- const r=man?12.4:11
- const returning=front && run && o.phase>=5 && o.phase<=8
- if(returning){segment(o.k,o.b,r-.8,man?9:8,true,true);shoe(o)}
- segment(o.a,o.k,side?16:man?14:13,r,false,dark)
- if(!returning)segment(o.k,o.b,r-.8,man?9:8,true,dark)
- c.save();c.translate(...o.k)
- disc(0,0,r-.9,6,dark?'#2b2532':man?'#362b35':'#40384d')
- path('M-10 -3 L3 2 L10 -3 L6 2 L-2 4Z','#17122286')
- path('M-10 0L-1 4L6 1',null,'#bca5b363',.8)
- c.restore()
- if(!man&&!returning){
-  c.save();c.translate(...o.b);c.rotate(-Math.atan2(o.b[0]-o.k[0],o.b[1]-o.k[1]))
-  path('M-10 -30 Q0 -27 10 -30 L9 -4 L-9 -3Z',grad(-10,10,['#524353','#342a39','#201a2b']),ink)
-  path('M-10 -27 Q1 -25 10 -27M-9 -9 Q0 -6 9 -9',null,'#ae847783',1.5)
-  path('M-7 -25L-7 -11',null,'#fff3db68')
-  for(let i=-22;i<-9;i+=4)path('M-3 '+i+'l7 2m-7 -1l7 -2',null,'#b28f8977',.83)
+function toe(i){
+ const sole=front?i===0||i===11:i>=5&&i<=10
+ const long=!front && i>=6&&i<=9
+ if(!man){
+   path('M-11 -30Q2 -27 10 -31L11 -26L9 -24L8 -11L10 -6L-10 -6L-9 -20Z','#40323e',ink,1.3)
+   path('M-8 -27L-5 -26L-6 -8L-10 -5ZM4 -28L8 -28L7 -8L4 -8Z',shade)
+   shine('M-9 -28Q0 -26 10 -29M-7 -22L-7 -11')
+   stroke('M-9 -20L9 -22M-10 -12L7 -10')
+   if(front)for(let j=-24;j<-10;j+=4)shine('M-4 '+j+'l8 3m-8 0l8 -3')
+   else shine('M-1 -26L-2 -11M-8 -16L6 -15')
+   path('M5 -24h5v4h-5Z','#bf976d',ink,.8)
+ }
+ path('M-9 -9L8 -10L9 0Q14 13 3 14H-5Q-14 12 -9 0Z','#352835',ink,1.2)
+ path('M-10 6Q-1 12 10 6L9 12Q0 16 -10 12Z','#17141e',ink,.8)
+ shine('M-9 6Q-2 10 8 7M-8 1Q-2 -2 5 0M-7 -7L6 -6')
+ if(sole){
+  c.save();c.translate(0,14);c.scale(1,long?1.07:front?.26:.52)
+  path('M-8 -27Q0 -30 8 -27L7 -16Q14 1 2 0H-4Q-13 0 -8 -13Z','#302931',ink,1.5)
+  stroke('M-7 -18H7M-6 -16H7M-6 -8L0 -6L7 -8M-6 -5L0 -3L7 -5',ink,1.6)
+  shine('M-6 -24L-7 -20M-6 -12L0 -10L7 -12M-7 -3L-3 -1')
   c.restore()
  }
- if(!returning)shoe(o)
- if(o.sign===1&&!returning){
-   c.save();c.translate(...o.b)
-   c.rotate(-Math.atan2(o.b[0]-o.k[0],o.b[1]-o.k[1]))
-   path('M-9 -12 L-2 -12 L-2 -9 L-9 -9Z','#bd9468',ink,.7)
-   c.restore()
+ if(man){
+  path('M-12 -25L11 -24L10 -15L13 -10L10 -6L12 -1L2 -4L-11 -1L-9 -8L-12 -11L-10 -17Z','#392d36',ink)
+  path('M-10 -20L10 -14H-4L10 -6L0 -7L-10 -3L-3 -10L-10 -12Z',shade)
+  shine('M-10 -20L4 -16M-10 -12L4 -11M-9 -4L0 -6')
  }
 }
-function arm(sign){
- // Side view. Opposite arm leads. Keep the hand in a local wrist frame.
- const t=tau*(f-.35)/12
- const a=(run?.80:.58)*-sign*Math.cos(t)-(run?.38:.12)
- const b=a+(run?1.70:.29)
- const sh=run?(man?[30,-62]:[16,-51]):(man?[-3,-88]:[-4,-60])
- const el=[sh[0]+Math.sin(a)*44,sh[1]+Math.cos(a)*44]
- const wr=[el[0]+Math.sin(b)*38,el[1]+Math.cos(b)*38]
- segment(sh,el,11.4,8.5,false,sign<0,true)
- segment(el,wr,8.7,6.2,true,sign<0,true)
- if(!man&&sign>0){
-   c.save();c.translate(...sh);c.rotate(-a)
-   path('M-7 6L0 3L7 6L6 14L0 19L-6 14Z','#343345','#c0a380',1.3)
-   path('M0 5L1 9L5 10L2 12L3 16L0 13L-3 16L-2 12L-5 10L-1 9Z','#d9b274')
+function paintFacing(i){
+ const [d,x,k,t]=(run?facing.run:man?facing.suit:facing.luna)[i]
+ const [, , ,y]=(run?profile.run:profile.walk)[i]
+ const bent=run&&i>=6&&i<=8
+ function foot(){
+   c.save();c.translate(x,y+(run?[0,1,2,7,11,6,0,0,0,0,0,0][i]:[2,0,0,0,0,2,2,0,0,0,0,0][i]))
+   c.rotate(man?-.096:.032)
+   if(bent||run&&i===9)c.scale(1,.72)
+   toe(i)
    c.restore()
  }
- c.save();c.translate(...wr);c.rotate(-b)
- path('M-6 -6L6 -6L7 -1L-6 -1Z',man?'#f0dfce':'#b28e74',ink)
- path('M-6 -1L6 -1L8 6L6 15L-2 16L-8 10Z',grad(-8,7,['#493640','#251b29','#15121d']),ink)
- path('M6 4 L2 9 L4 12 M-5 9L-2 14 M-1 10L1 14',null,'#e7ba9775',1)
+ if(front&&bent)foot()
+ cloth(d)
+ c.translate(k,t)
+ path('M-13 -66L-7 -50L-9 -57L-5 -24L-4 -41L-4 -14L-8 -5L-12 1L-8 17L-20 62H-32V-63Z',shade)
+ path('M-6 -50L-1 -17L-2 -38L2 -12L3 -56Z M-1 8L-9 43L1 28L5 9Z','#e9d2d11c')
+ if(man){
+   for(let col of [-8,-3,2,7]){
+    c.save();c.translate(col,0)
+    stroke('M0 -83L1 -32L0 -6L2 1L0 6L1 66','#f9deda41',.63)
+    c.restore()
+   }
+ }
+ if(man&&!bent){
+  path('M-14 -11L-2 -5L13 -10L1 -3L11 -1L4 0L-8 9L-3 1L-11 3L-2 -2L-13 -6Z',shade)
+  shine('M-11 -7L-2 -3M-9 2L0 -1L10 1M-8 8L4 1')
+ }else if(front&&bent){
+  path('M-14 -7Q-4 -25 7 -15L11 -6Q4 -11 -6 -8L-11 -2L-6 4L3 7L14 1L12 12L-4 16Z',shade)
+  stroke('M-8 -8Q0 -15 8 -9M-7 -2L-3 -6M-9 0Q-7 8 6 6',rim,.7)
+ }else if(front){
+  path('M-13 -8L-6 -13L6 -10L-4 -10ZM-12 -2L-3 3L11 0L5 5L-1 7L-5 16L-6 7L-12 9L-7 3Z',shade)
+  stroke('M-10 -4L-3 -7L4 -6M-7 0L0 3L9 0M-4 7L1 5L8 7',gleam,1.35)
+  shine('M-11 3L-7 5L-12 18M-10 -8L-9 -19')
+ }else{
+  path('M-14 -10L-1 -5L12 -12L7 -5L-3 -2L10 1L3 2L-10 17L-4 5L-11 6L0 1L-12 -3Z',shade)
+  shine('M-11 -6L0 -2M-9 4L0 1L9 3M-10 -7L-8 -19')
+ }
+ c.restore()
+ if(!(front&&bent))foot()
+}
+function legs(){
+ // Which drawing covers the other at the crossing.
+ const near=side || ((f<3||f>=9)===front)
+ for(let s of [near?-1:1,near?1:-1]){
+  const i=(f+(s===1?0:6))%12
+  c.save()
+  if(side)paintProfile(i)
+  else {
+   c.scale(s*(front?-1:1),1)
+   if(run&&man)c.scale(1.18,1)
+   paintFacing(i)
+  }
+  if(s===(near?-1:1)){
+    c.globalCompositeOperation='source-atop'
+    c.fillStyle=side?'#150f228f':'#170f2359'
+    c.fillRect(-240,-190,480,420)
+  }
+  c.restore()
+ }
+}
+const sleeves=require('./sleeves.cjs')
+function arm(sign){
+ const i=[0,0,1,3,4,5,6,6,5,3,2,1][(f+(sign<0?6:0))%12]
+ const [d,shadow,x,y,a,bx,by]=(run?sleeves.run:sleeves.walk)[i]
+ c.save()
+ if(run){
+   c.translate(...(man?[32,-62]:[16,-51]))
+   if(i>=4)c.translate(man?12:6,9)
+ }
+ else c.translate(...(man?[-3,-88]:[-4,-60]))
+ if(!run&&!man)c.scale(.76,.89)
+ if(!run&&man){
+   if(sign>0){
+     // Right hand tucked into the pocket. The free hand keeps time.
+     cloth('M-8 -3Q-16 8 -15 25L-24 49L-21 55L-24 58L-5 92L8 85L-2 56L1 47L10 12Q12 -5 3 -8Z',
+       'M-16 28L-10 44L-21 51L-8 50L-18 57L-7 56L-18 60L-15 65L-4 61L-12 70L-3 85L-23 61Z')
+     shine('M-7 -4Q-12 0 -15 26L-21 46M-19 51L-6 48M-19 59L-8 54M-19 61L-6 88')
+     stroke('M-6 4L-11 29L-15 45M-2 3L-7 29L-11 44M-15 64L-5 82',gleam,.8)
+     c.restore()
+     path('M-3 91L9 85L10 89L-1 94Z','#efe1df',ink)
+     path('M-2 94L10 89L15 96L3 99Z','#201921',ink)
+     shine('M1 98L17 94')
+     c.restore()
+     return
+   }
+   c.scale(1,1.12)
+ }
+ cloth(d,shadow)
+ stroke(shadow,gleam,.85);c.translate(-1,-2);stroke(d,rim,1)
+ c.restore()
+ if(!man&&sign>0){
+   c.save();c.translate(bx,by)
+   path('M-7 -6L0 -9L7 -6L6 2L0 7L-6 2Z','#343345','#c0a380',1.3)
+   path('M0 -7L1 -3L5 -2L2 0L3 4L0 1L-3 4L-2 0L-5 -2L-1 -3Z','#d9b274')
+   c.restore()
+ }
+ c.translate(x,y);c.rotate(a)
+ path('M-7 -5L7 -5L6 1L-6 1Z',man?'#f0dfce':'#b28e74',ink)
+ path('M-6 0L6 0L9 6L6 15L-2 17L-8 11Z','#32232c',ink,1.4)
+ path('M6 3L2 9L7 9L4 15L-1 16L-6 10L1 11Z',shade)
+ shine('M6 4L2 9L4 12M-5 9L-2 14M-1 10L1 14M-6 2L-6 6')
  c.restore()
 }
 function chest(){
@@ -167,15 +225,15 @@ function chest(){
      id=4;x=man?136:127;y=man?138:143
      mask=man?'M0 0H256V144H173L156 131L144 130L116 140L87 143H0Z':'M0 0H256V141L145 141L107 140H0Z'
    }else{
-     id=swap?0:1;x=man?129:128;y=man?155:148
+     id=man?0:swap?0:1;x=man?129:128;y=man?155:148
      mask=man?'M0 0H256V195H165L161 161L97 162L95 195H0Z':'M0 0H256V193H155V145L102 145V193H0Z'
    }
  }else if(run){
    id=10;x=man?128:123;y=man?140:146
    mask=man?'M0 0H256V155H157V136L142 132L124 141L100 137V155H0Z':'M0 0H256V148H153L150 141L96 141V148H0Z'
  }else{
-   id=swap?9:8;x=man?128:swap?120:125;y=man?154:147
-   mask=man?'M0 0H256V192H163L159 157L143 147L128 148L101 158L97 192H0Z':'M0 0H256V189H153L150 147L99 147V189H0Z'
+   id=man?8:swap?9:8;x=man?128:swap?120:125;y=man?154:147
+   mask=man?'M0 0H256V192H163L159 157L143 147L128 148L101 158L97 192H0Z':swap?'M0 0H256V193H144L144 146L94 147V193H0Z':'M0 0H256V189H153L150 147L99 147V189H0Z'
  }
  c.save()
  if(!side){
@@ -183,18 +241,26 @@ function chest(){
    if(run&&rear&&!man){
      // Keep Luna's hair flowing the same way when her arms exchange leads.
      for(const s of [-1,1]){
-       const wave=s*Math.cos((f-.45)*tau/12)
-       const el=[s*(35+wave*12),-30-wave*12]
-       const fist=[s*(24+wave*18),-51+wave*30]
-       segment([s*19,-60],el,10,8,false,wave<0,true)
-       segment(el,fist,8,6,true,wave<0,true)
-       disc(...fist,6.7,8,ink)
-       disc(fist[0]-2,fist[1]+1,2,4,'#604653')
+       const i=(f+(s<0?6:0))%12
+       c.save()
+       c.scale(s,1)
+       c.translate(17,-65)
+       const [d,crease,dx,dy]=sleeves.run[[4,4,3,2,1,0,0,0,1,2,3,4][i]]
+       c.scale(-.56,1.07)
+       cloth(d,crease)
+       c.restore()
+       c.translate(dx,dy)
+       path('M-9 -6L8 -7L7 -3L-9 -2Z','#be9981',ink)
+       path('M-9 -3L7 -4L10 2L7 10L-5 11L-10 7Z','#342333',ink)
+       shine('M-7 -1L5 -2M-6 4L-4 9M0 5L2 9')
+       c.translate(-dx,-dy)
+       disc(dx-3,dy+1,2,4,'#66525b')
+       c.restore()
      }
      mask='M0 0H256V52L158 59L150 70L150 87L145 115L154 122L154 141L95 142L110 111L102 109L89 112L86 118L77 121L73 113L65 122L64 113L52 117H0Z'
    }
    if(run&&(swap!==Boolean(front||man))&&(front||man))c.scale(-1,1)
-   c.rotate(.022*Math.cos(f*tau/12))
+   c.rotate((man?.028:.043)*Math.cos(f*tau/12))
  }
  c.translate(-x,-y)
  c.clip(new Path2D(mask))
@@ -205,7 +271,39 @@ function chest(){
    c.restore()
    c.clip(new Path2D('M0 '+(man?48:58)+'H256V210H0Z'))
  }
- original(id)
+ if(man&&!side&&!run){
+   // Two exposures of the same ink drawing: coat and left sleeve.
+   const cuff=front?'M152 63L193 60L195 197L155 197L155 135L149 103Z':'M106 65L102 115L98 147L97 193H81L85 72Z'
+   c.save()
+   c.clip(new Path2D('M0 0H256V320H0Z'+cuff),'evenodd')
+   original(id)
+   c.restore()
+   c.save()
+   const ax=front?155:100
+   c.translate(ax,76)
+   c.rotate((front?-1:1)*[.01,.02,.035,.05,.067,.083,.091,.084,.065,.056,.035,.02][f])
+   c.translate(-ax,-76)
+   c.clip(new Path2D(cuff))
+   original(id)
+   c.restore()
+ }else original(id)
+ if(run&&front&&!swap){
+   // Keep the chain and the breast pocket on their own sides when the
+   // leading fist hides the badge. Coordinates are local to cel 10.
+   if(man){
+     path('M149 67L162 68L158 82L150 83Z','#392a30')
+     stroke('M152 71L158 72M154 69L156 80',gleam)
+     c.save()
+     c.translate(2*x,0);c.scale(-1,1)
+     c.clip(new Path2D('M104 105L151 106L151 128L131 132L104 128Z'))
+     original(id)
+     c.restore()
+   }else{
+     path('M132 93L144 92L144 104L139 107L132 105Z','#363141')
+     shine('M134 103L141 102')
+     stroke('M134 104L144 103M136 95L143 95')
+   }
+ }
  if(side&&!run){
    if(man)path('M124 78 L137 81 L139 103 L133 126 L135 151 L116 151 L119 119 Z',grad(118,139,['#322836','#45373d','#241d2a']))
    else path('M132 108 L150 114 L145 143 L148 161 L128 163 L131 141 Z',grad(130,149,['#392f42','#464157','#292333']))
@@ -223,12 +321,10 @@ function make(j){
    track=j<12?0:Math.floor((j-48)/12)
    run=track%2===1;side=track>=4;front=track===2||track===3;f=j%12
    hips=levels[+run][f%6]
-   const legs=[leg(1),leg(-1)]
-   poses.push({character:man,tile:j,track,frame:f,hipHeight:hips,right:legs[0],left:legs[1]})
+
    c.translate(128,(side?314:309)-hips)
    if(side)arm(-1)
-   legs.sort((a,b)=>a.depth-b.depth)
-   drawLeg(legs[0],true);drawLeg(legs[1],false)
+   legs()
    c.save();c.translate((man?2:4)*Math.sin((f+.25)*tau/12)*(front?-1:1)*(side?0:1),0)
    disc(0,-2,side?16:man?24:23,10,grad(-23,22,man?['#42303a','#2c222e','#312836']:['#51465d','#3d3249','#352c42']))
    if(!side){
@@ -236,8 +332,18 @@ function make(j){
      path('M-22 -3L-20 3L-12 1M18 -3L14 2L21 1',null,'#dac6ba70',.8)
    }
    c.restore()
+   // The coat follows the step with a one-drawing delay.
+   c.save()
+   if(side)c.rotate((run?.035:man?.023:.016)*Math.sin((f-1)*tau/6))
    chest()
+   c.restore()
    if(side)arm(1)
+   // A narrow paper edge around the complete ink silhouette.
+   c.resetTransform()
+   c.globalCompositeOperation='destination-over'
+   c.shadowColor='#fff2ddda'
+   c.shadowBlur=2.7
+   c.drawImage(canvas,0,0)
  }
  return canvas
 }
@@ -251,20 +357,44 @@ for(man=0;man<2;man++){
  }
  fs.writeFileSync(dir+'/'+(man?'Mafioso':'Luna')+'.png',sheet.toBuffer('image/png'))
 }
-// Validate both contacts, weight transfer and the common phase across views.
-for(const o of poses){
- const {frame:i,right:r,left:l}=o
- const pair=poses.find(v=>v.character===o.character&&v.track===o.track&&v.frame===(i+6)%12)
- for(const key of ['x','y','bend','gap','pitch'])assert.equal(r[key],pair.left[key])
- const q=poses.find(v=>v.character===o.character&&v.track===o.track%2&&v.frame===i)
- assert.equal(q.right.bend,r.bend)
- assert.equal(q.left.bend,l.bend)
- if(i===0)assert(r.x>0&&r.gap===0&&l.x<0)
- if(i===6)assert(l.x>0&&l.gap===0&&r.x<0)
- if(i===1)assert(r.bend>poses.find(v=>v.track===o.track&&v.frame===0).right.bend)
- if(i===7)assert(l.bend>poses.find(v=>v.track===o.track&&v.frame===6).left.bend)
- if(o.track%2===0)assert(Math.min(r.gap,l.gap)===0)
- else assert((Math.min(r.gap,l.gap)>0)===(i%6>=4))
+// Check the drawings after compositing and downsampling, not just the poses.
+// Check contact and flight phases on the rasterized outlines.
+function verify(pixels){
+ for(let actor=0;actor<2;actor++){
+  for(let start of [0,60,72,84,96,108]){
+   const run=start===60||start===84||start===108
+   for(let n=0;n<12;n++){
+    const j=actor*126+start+n
+    const mask=new Uint8Array(224*280)
+    let base=0,largest=0,total=0
+    for(let y=0;y<280;y++)for(let x=0;x<224;x++){
+     const pixel=(Math.floor(j/18)*280+y)*4032+(j%18)*224+x
+     if(pixels[4*pixel+3]<65)continue
+     assert(x>0&&x<223&&y>0&&y<279,'gutter '+j)
+     mask[y*224+x]=1
+     base=y
+     total++
+    }
+    for(let x=0;x<mask.length;x++){
+     if(!mask[x])continue
+     const q=[x]
+     mask[x]=0
+     for(let k=0;k<q.length;k++){
+       for(let off of [-225,-224,-223,-1,1,223,224,225]){
+         const b=q[k]+off
+         if(mask[b]){mask[b]=0;q.push(b)}
+       }
+     }
+     largest=Math.max(largest,q.length)
+    }
+    assert(largest>2000&&total-largest<45,'loose ink '+j+' '+(total-largest))
+    const ground=start>=96?275:270
+    const flight=run&&n%6>=4
+    assert(flight?base<ground-2:Math.abs(base-ground)<=4,'ground '+j+' '+base)
+   }
+  }
+ }
 }
-fs.writeFileSync(dir+'/articulaciones.json' ,JSON.stringify(poses,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v))
-fs.writeFileSync(dir+'/reparto.rgba.z',zlib.deflateSync(gpu.getImageData(0,0,4032,3920).data,{level:8}))
+const pixels=gpu.getImageData(0,0,4032,3920).data
+verify(pixels)
+fs.writeFileSync(dir+'/reparto.rgba.z',zlib.deflateSync(pixels,{level:8}))

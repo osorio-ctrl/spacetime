@@ -30,9 +30,22 @@ La [hoja de modelo](../app/src/main/assets/papel/modelos.png) guía el traje a r
 
 Se estudiaron las fotografías secuenciales de Eadweard Muybridge conservadas en Wellcome Collection. Las láminas [1](https://wellcomecollection.org/works/bgd7pfcz) y [16](https://wellcomecollection.org/works/qgbjy933) muestran la misma marcha desde distintos ángulos en cada lámina. Para la carrera se usaron las láminas [7](https://wellcomecollection.org/works/df49p5cx), [60](https://wellcomecollection.org/works/sx3enhgm) y [63](https://wellcomecollection.org/works/ftxtkyme). Las referencias son estudios anatómicos históricos de adultos. Se estimaron las poses visualmente y se ajustaron a los personajes. Las fotografías quedan fuera del juego.
 
-La [rutina de dibujo](../tools/paper/gait.cjs) conserva los recortes del vestuario y calcula la rodilla con dos segmentos de longitud fija. El talón derecho entra en el primer cuadro, la rodilla amortigua en el segundo y la pierna izquierda repite la acción seis cuadros después. La otra pierna se recoge durante el avance. En la marcha siempre hay un pie apoyado y en la carrera se incluyen instantes de vuelo. La distancia recorrida determina la fase y las tres vistas comparten esa fase. Luna coloca los pies más cerca de la línea central. El mafioso mantiene una base más separada.
+## Dibujo 2D de la marcha y la carrera
 
-Para reproducir las hojas y verificar las articulaciones, desde la raíz ejecuta `npm install --prefix tools/paper` y `node tools/paper/gait.cjs build/gait`. Se obtienen los PNG, la textura y las coordenadas en `articulaciones.json`. El programa verifica por personaje la alternancia, la fase de apoyo y los ángulos en las tres vistas. El movimiento agachado usa su propia serie breve de poses.
+En la versión 0.1.34, la [hoja de exposición](../tools/paper/gait.cjs) combina el arte 2D original con dibujos vectoriales. Cada fase tiene una silueta continua desde la cintura hasta el calzado en [perfil](../tools/paper/profile.cjs) y en las [vistas frontal y posterior](../tools/paper/facing.cjs). Los dibujos de [las mangas](../tools/paper/sleeves.cjs) acompañan el paso. Los pliegues, el cruce, las solapas y la sombra de la pierna que queda detrás se componen antes de empaquetar los sprites. El juego solo selecciona una celda completa de la textura. Los personajes se animan sin objetos 3D ni cálculos de articulaciones en tiempo real.
+
+Luna cruza los pies al caminar y acompaña el cambio de peso con un balanceo. El mafioso camina con una base más ancha, la mano derecha en el bolsillo y la izquierda libre. En carrera, los dos se inclinan hacia adelante y usan ambos brazos. Se reutilizan dibujos del torso, vestuario y calzado para mantener el diseño. El perfil izquierdo es el reflejo del derecho, por lo que los accesorios asimétricos también se reflejan en esa vista.
+
+| Cuadro del ciclo | Acción |
+| --- | --- |
+| 1 y 2 | Apoyo y flexión de la pierna derecha |
+| 3 a 6 | Transferencia de peso, impulso y avance de la izquierda |
+| 7 y 8 | Apoyo y flexión de la pierna izquierda |
+| 9 a 12 | Transferencia de peso, impulso y avance de la derecha |
+
+Las tres vistas comparten fase según la distancia recorrida. Solo al correr hay vuelo, en los cuadros 5, 6, 11 y 12. El movimiento agachado conserva su propia serie breve.
+
+Para reproducir las hojas, desde la raíz ejecuta `npm install --prefix tools/paper` y `node tools/paper/gait.cjs build/gait`. Se obtienen los dos PNG y la textura `reparto.rgba.z`. El programa verifica márgenes, continuidad de la silueta y contacto con el suelo en la textura final de los 144 cuadros de desplazamiento.
 
 Son ciclos cortos de animación limitada. Algunas acciones sostienen una pose y reutilizan transiciones o imágenes reflejadas. Puede haber variaciones pequeñas de dibujo entre fotogramas. Subir al auto, conducir y pilotar representan el gesto del personaje. No transfieren el control de un vehículo al jugador. El amago es un ejercicio de sincronización. Las paredes limitan el movimiento y el tráfico aún no colisiona con los personajes.
 

@@ -2,7 +2,9 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
-**Luna en el Atlas · 0.1.33** · [Controles, hojas de animación y pruebas](docs/luna31.md)
+**Luna en el Atlas · 0.1.34** · [Controles, hojas de animación y pruebas](docs/luna31.md)
+
+La marcha y la carrera usan 144 cuadros 2D en tres vistas. Luna cruza los pasos al caminar y el mafioso avanza con una mano en el bolsillo.
 
 Entra en **☰ → Jugar con Luna**. Desliza el mando para caminar, llévalo al borde para correr y arrastra el fondo para girar la cámara. En **Acciones** puedes dirigir los gestos de ambos personajes o practicar la defensa contra el amago del mafioso. Aleja la cámara con dos dedos para volver al vuelo.
 
