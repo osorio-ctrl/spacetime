@@ -183,6 +183,7 @@ struct Builder {
             m.tri(b,c,f,color,Roof);m.tri(d,a,e,color,Roof);
         }
     };
+    void fitOut(Lot lot,float w,float d,float base,Ink paint,Ink trim,Dice plan,bool rich);
     void building(Lot lot,float w,float d,int level,float business,int floors,bool tower);
     void beacon(float x,float z,int n,bool twins){
         float base=m.ground(x,z)+.62f;
@@ -221,6 +222,7 @@ struct Builder {
     void block(int i,int j);
     void outskirts();
 };
+#include "shopfront.inl"
 inline void Builder::building(Lot lot,float w,float d,int level,float business,int floors,bool tower){
     static constexpr Ink paints[][6]={
         {0x997568,0xa79885,0xad604b,0xb7b9b7,0xdacfb9,0x91634b},
@@ -251,7 +253,48 @@ inline void Builder::building(Lot lot,float w,float d,int level,float business,i
     // Embed the footing into the slope without shearing the facade UVs.
     if(level>=1)lot.block(0,lo-.10f,-.064f,w+.128f,base-lo+.12f,d+.128f,0x908c84,Stone);
     else base=lo-.04f;
-    lot.block(0,base,0,w,y-base,d,facade,wall);
+    // Additional roof profiles break the repetitive horizontal skyline.
+    Dice plan{rng.state^0x7adab327u};
+    bool open=!tower&&w>=10&&d>=10&&(level>=2||(level==1&&plan.choose(3)==0));
+    if(open){
+        auto corner=lot.at(-w/2,0,0),other=lot.at(w/2,0,d);
+        m.floors.push_back({std::min(corner.x,other.x),std::max(corner.x,other.x),
+                            std::min(corner.z,other.z),std::max(corner.z,other.z),base+.02f});
+        fitOut(lot,w,d,base+.02f,facade,trim,plan,level>=2);
+        if(floors>1)lot.block(0,base+3.18f,0,w,h-3.18f,d,facade,wall);
+    }else lot.block(0,base,0,w,y-base,d,facade,wall);
+
+    if(!tower&&level>0){
+        int shape=plan.choose(5);
+        if(shape==0||shape==1){
+            // Offset oriel or twin display bays, with a folded metal canopy.
+            for(float s:{-1.f,1.f}){
+                if((shape==1&&s>0)||floors<2)continue;
+                float u=s*w*.27f,a=std::min(w*.31f,4.2f),rise=std::min(12.8f,h-3.2f);
+                lot.block(u,base+3.2f,-.87f,a,rise,.88f,facade,wall);
+                lot.block(u,base+3.2f+rise,-.96f,a+.21f,.17f,1.08f,trim,Metal);
+                for(float z:{-1.f,1.f})lot.block(u+z*(a/2-.09f),base+3.21f,-.92f,.18f,rise,.15f,trim,Wood);
+            }
+        }else if(shape==2&&floors>1){
+            for(float s:{-1.f,1.f})
+                lot.block(s*(w*.5f-.48f),base+3.21f,-.50f,.48f,h-2.92f,.58f,trim,Stone);
+            lot.block(0,y,-.37f,w,.56f,.46f,facade,Solid);
+        }
+        if((pitched||floors<4)&&level>=2){
+            float peak=std::min(w*.17f,2.8f);
+            auto a=lot.at(-w*.44f,y,-.39f),b=lot.at(w*.44f,y,-.39f),c=lot.at(0,y+peak,-.39f);
+            m.tri(a,b,c,facade);
+            m.beam(a,c,.18f,trim,Wood);m.beam(b,c,.18f,trim,Wood);
+            lot.block(0,y+.19f,-.48f,.94f,peak*.43f,.13f,0x374254,Solid);
+            lot.block(0,y+.17f,-.52f,.095f,peak*.46f,.08f,trim,Wood);
+            for(float s:{-1.f,1.f}){
+                auto e=lot.at(s*w*.44f,y,-.39f);
+                m.quad(e,c,c+P{float(lot.dx)*d*.33f,0,float(lot.dz)*d*.33f},
+                       e+P{float(lot.dx)*d*.33f,0,float(lot.dz)*d*.33f},0x974029,Roof);
+            }
+        }
+    }
+
     if(tower){
         // Setbacks, vertical piers and an off-axis mechanical crown.
         int top=std::max(3,floors/4);
@@ -339,6 +382,16 @@ inline void Builder::block(int i,int j){
     float x=90.f*i+45,z=90.f*j+90;
     float radial=std::hypot(x,z);
     int level=radial<72?3:radial<188?2:radial<325?1:0;
+    if((i==0&&j==1)||(i==-2&&j==-2)){
+        plaza(x,z,i,j,false,false);
+        Civic{*this,m,{x,m.ground(x,z),z}}.terrace();
+        return;
+    }
+    if(i==-1&&j==1){
+        plaza(x,z,i,j,false,false);
+        Civic{*this,m,{x,m.ground(x,z)+.64f,z}}.library();
+        return;
+    }
     if((i==-1&&j==-1)||(j==0&&(i==-1||i==0))){
         plaza(x,z,i,j,true,false);
         // Separate random stream keeps changes in the interior from

@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image
 
 
-def parse(data):
+def parse(data, *, ignore_lines=False):
     """Read the single-material, triangle-list, embedded GLB files selected here."""
     if struct.unpack_from("<4s2I", data) != (b"glTF", 2, len(data)):
         raise ValueError("Invalid GLB")
@@ -56,6 +56,8 @@ def parse(data):
         m = parent @ np.array(n.get("matrix", np.eye(4))).reshape(4, 4).T
         if "mesh" in n:
             for p in d["meshes"][n["mesh"]]["primitives"]:
+                if ignore_lines and p.get("mode") == 1:
+                    continue
                 if p.get("mode", 4) != 4 or p["material"] != 0:
                     raise ValueError("Unexpected material")
                 xyz = array(p["attributes"]["POSITION"]) @ m[:3, :3].T + m[:3, 3]

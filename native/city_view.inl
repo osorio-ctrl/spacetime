@@ -1,5 +1,6 @@
 // Included once from world.cpp so the CLI and Android use identical controls.
 #include "urban.hpp"
+#include "paper_survey.hpp"
 #include "street.hpp"
 #include "wild.hpp"
 #include "transit.hpp"
@@ -7,7 +8,7 @@
 
 void World::openCity(int key){
     auto& v=district;
-    if(key < -14)return;
+    if(key < -28)return;
     v.party={};
     if(key==-12||key==-14){
         if(!v.mesh)openCity(-4);
@@ -19,7 +20,7 @@ void World::openCity(int key){
         v.focus=v.offset={};
         return;
     }
-    if(key<=-7&&key>=-11&&(!v.mesh||v.mesh->key<1||v.mesh->key>100000))openCity(-4);
+    if(((key<=-7&&key>=-11)||key<=-15)&&(!v.mesh||v.mesh->key<1||v.mesh->key>100000))openCity(-4);
     if(key==-13&&(!v.mesh||v.mesh->key<300001)){
         auto point=v.mesh?v.location:places.towns.at(0);
         int a=airfields.nearest(point.lat,point.lon);
@@ -58,6 +59,7 @@ void World::openCity(int key){
             const auto& a=airfields.sites[key-300001];
             location={};location.lat=a.lat;location.lon=a.lon;
         }else if(key>200000&&size_t(key-200001)<places.blocks.size())location=places.blocks[key-200001];
+        else if(key>150000&&size_t(key-150001)<places.surveys.size())location=places.surveys[key-150001];
         else if(key>100000&&size_t(key-100001)<places.flights.size())location=places.flights[key-100001];
         else if(key>0&&size_t(key)<=places.towns.size())location=places.towns[key-1];
         else if(key!=-6)return;
@@ -77,6 +79,8 @@ void World::openCity(int key){
             city::airport(*m,a.heading,a.length,a.width,uint32_t(key)*2654435761u,a.runway,a.surface,a.lighted);
         }else if(key>200000){
             city::mappedDistrict(*m,places.read(location.file.c_str()));
+        }else if(key>150000){
+            city::survey(*m,places.read(location.file.c_str()));
         }else if(key>100000){
             auto bytes=places.read(location.file.c_str());
             if(location.pixel>0)city::surfaceModel(*m,bytes,location.pixel);
@@ -92,6 +96,13 @@ void World::openCity(int key){
             city::town(*m,location.lat,location.lon,location.population,seed);
             city::streets(*m,seed);
             city::transport(*m,seed);
+            city::rail::build(*m);
+            // Two rotating exhibits from the same catalog as the full-size studies.
+            for(unsigned i=0;i<2&&i<places.surveys.size();i++){
+                auto& exhibit=places.surveys[(seed%places.surveys.size()+i)%places.surveys.size()];
+                city::survey(*m,places.read(exhibit.file.c_str()),
+                    {-45.f+(i?3.14f:-3.14f),m->ground(-45,90)+1.52f,93.5f},1.25f);
+            }
             v.walls.build(*m);
         }
         if((key>0&&key<100000)||key>300000){
@@ -112,10 +123,11 @@ void World::openCity(int key){
         v.mesh=std::move(m);
     }
     if(!v.mesh)return;
+    v.atInterior=key==-15||(key<=-17&&key!=-25&&key!=-27);
     auto& m=*v.mesh;
     bool drone=m.key>100000&&m.key<200000;
     v.landing=false;
-    v.walking=m.key>0&&m.key<100000&&(key==-1||key==-7||key==-8||key==-9||key==-11);
+    v.walking=m.key>0&&m.key<100000&&(key==-1||key==-7||key==-8||key==-9||key==-11||key==-15||(key<=-17&&key!=-25&&key!=-27));
     v.turn=v.pitch=v.bank=v.roll=0;
     v.offset={};
     v.orbit=true;
@@ -123,6 +135,7 @@ void World::openCity(int key){
     v.bearing=.51;
     v.tilt=-.58;
     v.distance=m.radius;
+    if(m.key>150000&&m.key<200000){v.distance*=1.14;v.tilt=-.49;v.bearing=.31;}
     if(drone&&v.location.pixel>0){v.tilt=-.94;v.bearing=.19;}
     if(drone&&v.location.pixel==0){
         // Survey extents differ considerably. Start each visit looking
@@ -139,7 +152,7 @@ void World::openCity(int key){
         if(m.key==100005)preset({7.32,10.72,13.76},7.12);
         if(m.key==100006)preset({-74.08,111.33,-7.79},15.97);
     }
-    if((key==-1||key==-5)&&drone&&m.key<=100006){
+    if((key==-1||key==-5)&&drone&&(m.key<=100006||m.key>150000)){
         // Top-down surveys and isolated monument meshes do not necessarily
         // include the ground or a safe road. Inspect them from above.
         bool near=key==-5;
@@ -181,11 +194,57 @@ void World::openCity(int key){
         Vec3 back=from-v.focus;
         v.distance=length(back);v.bearing=atan2(back.x,back.z);v.tilt=-asin(back.y/v.distance);
     }else if(key<=-7&&key>=-11){
-        constexpr double poses[][4]={{-45,31,0,.20},{-45,97,0,0},{45,96.4,.60,-.13},{215,31,-.173,-.11},{3.65,15,.085,.095}};
+        constexpr double poses[][4]={{-45,31,0,.20},{-45,99.8,0,-.106},{45,96.4,.60,-.13},{215,31,-.173,-.11},{3.65,15,.085,.095}};
         auto p=poses[-key-7];
         v.bearing=p[2];v.tilt=p[3];v.orbit=false;v.distance=1.;
         Vec3 back=(Rotation::axis(Y,v.bearing)*Rotation::axis(X,v.tilt)).apply(Z);
         v.focus=Vec3{p[0],m.ground(p[0],p[1])+(key==-10?7.:2.2),p[1]}-back;
+    }
+    if(key<=-15){
+        v.orbit=false;
+        v.distance=1.;
+        Vec3 eyeAt;
+        if(key==-15){
+            eyeAt={-45,m.footHeight(-45,190)+1.83,190};
+            v.bearing=.0;v.tilt=.208;
+        }else if(key==-16){
+            eyeAt={-94.7,city::rail::grade(m)+2.46,-293.5};
+            v.bearing=-.225;v.tilt=-.108;
+        }else if(key==-27){
+            eyeAt={51,m.ground(45,180)+13.,216};v.bearing=.18;v.tilt=-.31;
+        }else if(key==-28){
+            double z=m.loftZ-.7;
+            eyeAt={45,m.footHeight(45,z)+1.62,z};v.bearing=.08;v.tilt=.10;
+        }else{
+            int kind=-key-17;
+            if(key==-25){
+                eyeAt={-35,m.ground(-45,24)+31.,46};
+                v.bearing=.20;v.tilt=-.425;
+            }else{
+                if(key==-26)kind=v.nextShop++%8;
+                const city::Mesh::Shop* chosen=nullptr;
+                size_t matches=0;
+                for(const auto& shop:m.shops)if(shop.kind==kind)++matches;
+                auto& cursor=v.visit[kind];
+                if(matches){
+                    // Start with the more detailed city-centre plots, then visit every address.
+                    if(!cursor){
+                        for(auto& shop:m.shops)if(shop.kind==kind){
+                            if(shop.rich)break;
+                            ++cursor;
+                        }
+                    }
+                    size_t pick=cursor++%matches;
+                    for(const auto& shop:m.shops)if(shop.kind==kind&&pick--==0){chosen=&shop;break;}
+                }
+                if(!chosen){openCity(-9);return;}
+                auto& s=*chosen;
+                eyeAt={s.centre.x+.88*s.dx,s.centre.y+1.60,s.centre.z+.88*s.dz};
+                double u=s.display*(kind==1?-.84:.91),z=s.split*.64-.88;
+                v.bearing=atan2(-z*s.dx-u*s.dz,-z*s.dz+u*s.dx);v.tilt=-.101;
+            }
+        }
+        v.focus=eyeAt-(Rotation::axis(Y,v.bearing)*Rotation::axis(X,v.tilt)).apply(Z);
     }
     v.desired=v.distance;
 }
@@ -231,7 +290,7 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
         Vec3 allowed=v.walls.sweep(*v.mesh,from,movement);
         if(length(allowed)+1.e-6<length(movement))v.offset={};
         Vec3 to=from+allowed;
-        allowed.y=v.mesh->ground(float(to.x),float(to.z))-v.mesh->ground(float(from.x),float(from.z));
+        allowed.y=v.mesh->footHeight(float(to.x),float(to.z))-v.mesh->footHeight(float(from.x),float(from.z));
         movement=allowed;
     }
     v.focus+=movement;v.offset*=1.-k;
@@ -285,6 +344,29 @@ Frame World::cityFrame(double dt,int width,int height,int quality){
         for(int i=0;i<16;++i)f.energy[i/4][i%4]=c->residents.power(i);
         c->trafficClock+=sim;
         city::moveTraffic(m,c->trafficClock,c->residents.traffic(),f.shifts);
+        // Nearby lamps use the same coordinates as the pendants on the mesh.
+        // Never transmit an interior light through the neighbouring exterior.
+        if(m.key<100000){
+            f.gas[0]=m.ground(-45,180)+.64f;
+            if(std::abs(pos.x-45)<5.3&&pos.z<m.loftZ+.5&&pos.z>m.loftZ-14){
+                double y=m.footHeight(45,m.loftZ-1);
+                put(f.shifts[59],{42.7,y+3.44,m.loftZ-4.84},1.9);
+                put(f.shifts[60],{46.74,y+3.44,m.loftZ-4.84},1.9);
+                put(f.shifts[61],{45,y+5.95,m.loftZ-10.7},1.);
+            }
+            for(auto& s:m.shops){
+                double dx=pos.x-s.centre.x,dz=pos.z-s.centre.z;
+                double u=dx*s.dz-dz*s.dx,v=dx*s.dx+dz*s.dz;
+                if(std::abs(u)>s.r||v<-.5||v>s.depth||pos.y>s.centre.y+3.4f)continue;
+                auto lamp=[&](int id,float x,float y,float z){
+                    put(f.shifts[id],{s.centre.x+x*s.dz+z*s.dx,s.centre.y+y,s.centre.z-x*s.dx+z*s.dz},1.);
+                };
+                lamp(59,0,2.5f,s.split*.54f);
+                lamp(60,0,2.5f,(s.depth+s.split)*.5f);
+                if(s.rich)lamp(61,s.display,2.21f,s.split*.5f);
+                break;
+            }
+        }
         Vec3 centre=weather.core();
         put(f.storm,{weather.wet,weather.wind,centre.x},centre.z);
         f.transit[2]=weather.mode==3;

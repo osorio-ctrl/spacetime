@@ -1,0 +1,57 @@
+Maquetas de papel · Originales de Sketchfab vía Objaverse 1.0
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Adaptación de SPACETIME. Simplificación, soldadura, color por vértice y sombreado de papel.
+
+paper10222143.bin
+West Sussex Cottage
+WGPdigital (https://sketchfab.com/wgpdigital)
+https://sketchfab.com/3d-models/west-sussex-cottage-5caf133c82724861a61485ae1f462af8
+https://doi.org/10.5281/zenodo.10222143
+
+paper10296798.bin
+New Waverly Church Scan (photogrammetry)
+Austin Beaulier (https://sketchfab.com/Austin.Beaulier)
+https://sketchfab.com/3d-models/new-waverly-church-scan-photogrammetry-ce83bd89af0b446ea06cd66969bd4391
+https://doi.org/10.5281/zenodo.10296798
+
+paper10309193.bin
+St Lawrence's Church, Lydeard St Lawrence
+Bob Currie (https://sketchfab.com/mooreheadmodels)
+https://sketchfab.com/3d-models/st-lawrences-church-lydeard-st-lawrence-11900d9f44b347fda56869b4b13eb240
+https://doi.org/10.5281/zenodo.10309193
+
+paper10229358.bin
+Superior Wisconsin Church
+Peter Farell (https://sketchfab.com/zatamite)
+https://sketchfab.com/3d-models/superior-wisconsin-church-cdc3a38ece8e4cb986f609dfa734c08f
+https://doi.org/10.5281/zenodo.10229358
+
+paper10330662.bin
+Wellington Arch
+artfletch (https://sketchfab.com/artfletch)
+https://sketchfab.com/3d-models/wellington-arch-47b3fd592b1a4d0aa4e248dfcc361db8
+https://doi.org/10.5281/zenodo.10330662
+
+paper10300250.bin
+The dying lion, Lucerne
+C. Yamahata (https://sketchfab.com/cyamahat)
+https://sketchfab.com/3d-models/the-dying-lion-lucerne-dccd60b56cc8411a8ab612771d11933c
+https://doi.org/10.5281/zenodo.10300250
+
+paper10367189.bin
+Bagan Eim Ya Kyaung photogrammetry scan
+Miguel Bandera (https://sketchfab.com/miguelbandera)
+https://sketchfab.com/3d-models/bagan-eim-ya-kyaung-photogrammetry-scan-37a971286d4949dba7c93983d1818aca
+https://doi.org/10.5281/zenodo.10367189
+
+paper10293102.bin
+Zatec Synagogue tower top room
+matousekfoto (https://sketchfab.com/matousekfoto)
+https://sketchfab.com/3d-models/zatec-synagogue-tower-top-room-8a2406ce987448cbb8ac837c9859f5cd
+https://doi.org/10.5281/zenodo.10293102
+
+paper10305066.bin
+Game Over VideoGames museum photogrammetry scan
+Austin Beaulier (https://sketchfab.com/Austin.Beaulier)
+https://sketchfab.com/3d-models/game-over-videogames-museum-photogrammetry-scan-69dfad2593604fb68b16eb83a0c41648
+https://doi.org/10.5281/zenodo.10305066

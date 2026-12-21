@@ -16,6 +16,8 @@ int World::landingSite(Vec3 direction){
     }
     for(unsigned j=0;j<places.flights.size();++j)if(places.flights[j].located)
         consider(100001+j,places.flights[j].direction(),100.);
+    for(unsigned j=0;j<places.surveys.size();++j)if(places.surveys[j].located)
+        consider(150001+j,places.surveys[j].direction(),60.);
     for(unsigned j=0;j<places.blocks.size();++j)
         consider(200001+j,places.blocks[j].direction(),360.);
     int runway=airfields.nearest(asin(std::clamp(direction.y,-1.,1.))/geography::radians,

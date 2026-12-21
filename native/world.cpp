@@ -375,6 +375,16 @@ void World::gesture(int kind,float x,float y){
     if(kind==35){
         if(studio&&studio->active)studio->choose(8,0);
         if(!district.mesh||district.mesh->key<=0||district.mesh->key>=100000)openCity(5);
+        if(district.atInterior&&district.walking&&!district.party.active){
+            Vec3 back=(Rotation::axis(Y,district.bearing)*Rotation::axis(X,district.tilt)).apply(Z);
+            Vec3 start=district.focus+back*district.distance;
+            district.party.enter(*district.mesh,start);
+            auto& partner=district.party.partner.feet;
+            partner=start-back*1.4;
+            partner.y=district.mesh->footHeight(partner.x,partner.z);
+            district.tilt=-.14;
+            return;
+        }
         openCity(-1);
         if(district.walking){
             district.party.enter(*district.mesh,{3.65,0,15});

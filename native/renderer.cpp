@@ -526,7 +526,7 @@ void Renderer::Impl::setCity(const city::Mesh* m){
     allocate(elements,m->indices.size()*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,write);
     writeStatic(geometry,m->vertices.data(),geometry.size,VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT);
     writeStatic(elements,m->indices.data(),elements.size,VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,VK_ACCESS_INDEX_READ_BIT);
-    if(m->key<100000||m->key>200000)sendPixels(sunlight,{2048,2048},VK_FORMAT_R8G8B8A8_UNORM,1,city::visibility(*m));
+    if(m->key<100000||m->key>150000)sendPixels(sunlight,{2048,2048},VK_FORMAT_R8G8B8A8_UNORM,1,city::visibility(*m));
     if(!m->wall.empty())sendPixels(sunlight,{1024,512},VK_FORMAT_R8G8B8A8_UNORM,10,m->wall);
     if(!m->texture.empty()){
         uint32_t n=uint32_t(std::sqrt(m->texture.size()/4));

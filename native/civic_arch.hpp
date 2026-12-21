@@ -259,12 +259,7 @@ struct Civic {
         for(float s:{-1.f,1.f}){
             float x=3.14f*s;
             post(x,0,3.5f,.62f,.59f,.89f,pale,Stone,8);
-            for(int j=0;j<38;j++){
-                float a=s*j*.176f;
-                P u{std::sin(a)*.59f,0,std::cos(a)*.59f};
-                P o=at(x,.94f+j*.061f,3.5f);
-                m.beam(o-u,o+u,.058f,j%4?copper:bronze);
-            }
+            slab(x,.888f,3.5f,1.44f,.002f,1.44f,walnut,Wood);
         }
     }
     void table(float x,float z,float w,float d,float h,Ink ink){
@@ -420,6 +415,8 @@ struct Civic {
             }
         }
     }
+#include "library.inl"
+#include "terrace.inl"
     void build(){
         bool square=origin.z==0, house=origin.x>0;
         if(square){

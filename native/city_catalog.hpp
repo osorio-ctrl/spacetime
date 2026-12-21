@@ -19,14 +19,14 @@ struct Place {
     }
 };
 struct Gazetteer {
-    std::vector<Place> towns,flights,blocks;
+    std::vector<Place> towns,flights,blocks,surveys;
     Catalog::Reader read;
     void load(const Catalog::Reader& loader){
         read=loader;
-        for(int air:{0,1,2}){
-            auto raw=read(air==2?"blocks.tsv":air?"flights.tsv":"towns.bin");
+        for(int air:{0,1,2,3}){
+            auto raw=read(air==3?"surveys.tsv":air==2?"blocks.tsv":air?"flights.tsv":"towns.bin");
             std::istringstream input(std::string(raw.begin(),raw.end()));
-            auto& out=air==2?blocks:air?flights:towns;
+            auto& out=air==3?surveys:air==2?blocks:air?flights:towns;
             out.clear();
             std::string row;
             while(std::getline(input,row)){

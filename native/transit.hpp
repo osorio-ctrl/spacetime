@@ -1,5 +1,6 @@
 #pragma once
 #include "street.hpp"
+#include "rail.hpp"
 #include <numbers>
 #include <string_view>
 
@@ -576,6 +577,8 @@ inline void moveTraffic(const Mesh& m,double t,float traffic,float shifts[64][4]
         return;
     }
     if(m.key<1 || m.key>=100000)return;
+    move(57,{0,0,rail::position(t)});
+    move(58,{0,0,-rail::position(t+19)});
     auto occupancy=std::clamp(traffic,0.f,1.f);
     for(int i=0;i<48;i++){
         // Modular permutation distributes sparse traffic evenly along both

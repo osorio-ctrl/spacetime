@@ -16,7 +16,7 @@ struct P {
 };
 inline P perpendicular(P a,P b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 inline P unitP(P a){return a*(1.f/std::max(.00001f,std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z)));}
-enum Material : uint32_t {Solid=0, Facade=1, Glass=2, Brick=3, Roof=4, Asphalt=5, Tile=6, Grass=7, Soil=8, Leaf=9, Paint=10, Concrete=11, Metal=12, Water=13, Scan=14, Wood=15, Stone=16, Glow=17, Stucco=18, Photo=19, Banner=20, Valance=21, Curtain=22, Flap=23, Canopy=24, Coachwork=25, Windshield=26, Poster=27, Shade=28, Page=29, Rug=30};
+enum Material : uint32_t {Solid=0, Facade=1, Glass=2, Brick=3, Roof=4, Asphalt=5, Tile=6, Grass=7, Soil=8, Leaf=9, Paint=10, Concrete=11, Metal=12, Water=13, Scan=14, Wood=15, Stone=16, Glow=17, Stucco=18, Photo=19, Banner=20, Valance=21, Curtain=22, Flap=23, Canopy=24, Coachwork=25, Windshield=26, Poster=27, Shade=28, Page=29, Rug=30, Relief=31, Shelves=32};
 struct Vertex {P pos; float u,v; uint32_t style; uint8_t group=0,corner=0,node=0,axis=0;};
 static_assert(sizeof(Vertex)==28);
 struct Mesh {
@@ -36,7 +36,14 @@ struct Mesh {
     // generating foundations, roadway and curb geometry.
     struct Pavement {float left,right,nearZ,farZ,rise;};
     std::vector<Pavement> pavements;
+    struct Shop {P centre;int dx,dz,kind;uint32_t seed;float r,depth,split,display;bool rich;};
+    std::vector<Shop> shops;
+    struct Floor {float left,right,nearZ,farZ,height;};
+    std::vector<Floor> floors;
+    float loftZ=0;
     float footHeight(float x,float z)const{
+        for(const auto& f:floors)
+            if(x>=f.left&&x<=f.right&&z>=f.nearZ&&z<=f.farZ)return f.height;
         float y=ground(x,z);
         for(const auto& p:pavements)
             if(x>=p.left&&x<=p.right&&z>=p.nearZ&&z<=p.farZ)return y+p.rise;

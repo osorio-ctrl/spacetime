@@ -208,6 +208,7 @@ private val ellenWardrobe = listOf(
 private enum class PlaceSource(val file: String, val offset: Int, val prefix: String, val title: String, val hint: String) {
     TOWNS("towns.bin",0,"city","Modelos urbanos","Buscar localidad o país"),
     FLIGHTS("flights.tsv",100000,"flight","Vuelos de dron","Buscar vuelo o país"),
+    SURVEYS("surveys.tsv",150000,"survey","Maquetas de escaneos 3D","Buscar edificio o monumento"),
     BLOCKS("blocks.tsv",200000,"block","Barrios cartografiados","Buscar barrio o ciudad"),
     AIRFIELDS("airfields.tsv",300000,"airfield","Aeropuertos","Nombre, código, país o pista")
 }
@@ -782,6 +783,8 @@ internal class SceneMenu(
             "Pistas reales con entorno simulado.") { placeSelector(PlaceSource.AIRFIELDS) }
         category(Mark.DRONE,"city-flights",PlaceSource.FLIGHTS.title,
             "Relieve y color reconstruidos a partir de vuelos de dron.") { placeSelector(PlaceSource.FLIGHTS) }
+        category(Mark.CITY,"city-surveys",PlaceSource.SURVEYS.title,
+            "Patrimonio y salas en papel a partir de fotogrametría.") { placeSelector(PlaceSource.SURVEYS) }
         category(Mark.CITY,"city-blocks",PlaceSource.BLOCKS.title,
             "Calles y edificios de mapas municipales con acabados simulados.") { placeSelector(PlaceSource.BLOCKS) }
         choices(Destination("city-runway","Pista de despegue del aeropuerto actual",30,-13f))
@@ -795,7 +798,22 @@ internal class SceneMenu(
         choices(Destination("city-plaza","Plaza e iglesia",30,-7f),
             Destination("city-gallery","Galería",30,-8f),
             Destination("city-house","Interior de una casa",30,-9f),
-            Destination("city-bridge","Puente y canal",30,-10f))
+            Destination("city-bridge","Puente y canal",30,-10f),
+            Destination("city-library","Biblioteca de los arcos",30,-15f),
+            Destination("city-station","Estación elevada",30,-16f),
+            Destination("city-belfry","Barrio del campanario",30,-25f))
+        section("Interiores de la ciudad")
+        choices(Destination("city-dwelling","Vivienda",30,-17f),
+            Destination("city-tailor","Sastrería",30,-18f),
+            Destination("city-cafe","Cafetería",30,-19f),
+            Destination("city-books","Librería",30,-20f),
+            Destination("city-painter","Estudio de pintura",30,-21f),
+            Destination("city-exhibit","Sala de exposiciones",30,-22f),
+            Destination("city-plants","Floristería",30,-23f),
+            Destination("city-records","Tienda de discos",30,-24f),
+            Destination("city-row","Casas de papel",30,-27f), Destination("city-loft","Casa con altillo",30,-28f),
+            Destination("city-next","Recorrer interiores",30,-26f))
+        cityNote("Repite una categoría para visitar otro local. Elige Jugar con Luna para explorar desde dentro.")
         section("Clima y electricidad")
         choices(Destination("city-clear","Despejado",32,0f),
             Destination("city-rain","Lluvia",32,1f),

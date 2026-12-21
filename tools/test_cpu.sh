@@ -41,3 +41,4 @@ compile ellen25
 compile wardrobe26
 compile lowpoly27
 compile paper "${core[@]}"
+compile papertown "${core[@]}"

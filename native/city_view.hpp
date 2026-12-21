@@ -19,7 +19,9 @@ struct View {
     Walls walls;
     paper::Street party;
     Cardstock paperMotion;
-    bool walking=false;
+    std::array<unsigned,8> visit{};
+    unsigned nextShop=0;
+    bool walking=false,atInterior=false;
     Vec3 focus{},offset{};
     double distance=0,desired=0,bearing=0,tilt=0,roll=0,turn=0,pitch=0,bank=0,time=0,solarPhase=0,speed=1;
     bool orbit=true,paused=false,landing=false;

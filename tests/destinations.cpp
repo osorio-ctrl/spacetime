@@ -426,12 +426,12 @@ void cityDestinations(World& w){
     leave();
     select(-6,tokyoLat,tokyoLon);
     leave();
-    for(int key:{-15,7293,100000,999999})assert(!go(key).cityMesh);
+    for(int key:{-29,7293,100000,150010,999999})assert(!go(key).cityMesh);
     select(7292,25.233303,-11.583309);
     auto city=select(5,-23.556734,-46.626966);
     auto mesh=city.cityMesh;
     const double epoch=w.epoch();
-    for(int key:{-15,7293,100000,999999})assert(go(key).cityMesh==mesh);
+    for(int key:{-29,7293,100000,150010,999999})assert(go(key).cityMesh==mesh);
 
     auto low=go(-5);
     local(low,5);

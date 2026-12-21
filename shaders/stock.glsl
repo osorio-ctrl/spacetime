@@ -24,7 +24,28 @@ void printStock(inout vec3 base,inout vec3 emit,vec2 fw,vec2 dp,float foot,
                 float light,float day,float seed){
     vec2 q=sheet.xy;
     float size=max(fw.x,fw.y);
-    if(mat==20u||mat==27u)base=blockPrint(base,q,fw);
+    if(mat==20u||mat==27u){
+        // Alternate the harbour linocut with mountain and record prints.
+        vec2 t=q-.5;
+        if(mat==20u||seed<.32)base=blockPrint(base,q,fw);
+        else if(seed<.67){
+            vec3 sun=vec3(1.,.65,.23);
+            vec2 centre=t-vec2(.197,.12);
+            base=mix(base,sun,1.-smoothstep(.148-size,.148+size,length(centre)));
+            for(int i=0;i<3;i++){
+                float f=float(i);
+                float y=.09+.123*sin(9.*t.x+f*4.)-.135*f;
+                vec3 hill=mix(vec3(.6,.24,.11),vec3(.014,.057,.073),f*.5);
+                base=mix(base,hill,smoothstep(y-size,y+size,t.y));
+            }
+        }else{
+            float r=length(t);
+            vec3 disk=vec3(.017,.01,.038)+.031*periodic(r,.045,.018,size);
+            base=mix(base,disk,1.-smoothstep(.423-size,.423+size,r));
+            base=mix(base,vec3(.97,.39,.11),1.-smoothstep(.143-size,.143+size,r));
+            base=mix(base,vec3(.94,.82,.56),1.-smoothstep(.036-size,.036+size,r));
+        }
+    }
     if(mat==21u||mat==24u||mat==22u){
         float pleat=mat==22u?5.:9.;
         float stripe=periodic(q.x*pleat,2.,.76,fw.x*pleat);

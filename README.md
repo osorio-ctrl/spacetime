@@ -2,6 +2,12 @@
 
 **Canal experimental** · Android 10 o posterior · Vulkan 1.1 · [Versión, bytes, SHA-256 y revisión](https://raw.githubusercontent.com/osorio-ctrl/spacetime/updates/version.txt) · [Pruebas y límites](docs/validacion.md)
 
+**Ciudades de papel · 0.1.37** · [Recorrido, escaneos y límites](docs/maquetas37.md)
+
+En **☰ → Ciudades** visita **Casa con altillo**, **Biblioteca de los arcos** y **Estación elevada**. Repite una categoría de interior para descubrir otro local o abre **Maquetas de escaneos 3D** para explorar las nueve reconstrucciones.
+
+![Casas, altillo, biblioteca y estación en el Atlas](docs/capturas/maquetas37/atlas.jpg)
+
 **Luna y Sol · 0.1.36** · [Ciclos de cuerpo entero y controles](docs/luna31.md)
 
 La caminata y la carrera de ambos personajes tienen 12 dibujos completos por vista. En **☰ → Jugar con Luna**, desliza el mando hasta la mitad para caminar o hasta el borde para correr. Arrastra el fondo para ver el cambio de apoyo desde otro ángulo.

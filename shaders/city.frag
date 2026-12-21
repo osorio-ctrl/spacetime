@@ -418,7 +418,26 @@ void main(){
         n=normalize(n-bump*gradient);
         base*=1.+(wall?.12:.22)*grit.w;
     }
-    if(wall){
+    if(mat==31u){
+        // Pigment printed on folded paper, lit by the same sky as the town.
+        vec3 dye=mix(vec3(dot(tint,vec3(.25,.65,.10))),tint,1.36);
+        vec3 paint=mix(dye,floor(dye*9.+.5)/9.,.55);
+        base=pow(clamp(paint*.93+vec3(.105,.078,.053),.05,1.),vec3(1.88));
+        base*=1.+.19*cloudlet(uv*vec2(63.,18.))*(1.-smoothstep(.006,.04,foot));
+        spec=.001;
+    }else if(mat==32u){
+        // Bound spines on the recessed shelf backing. Dividers are physical.
+        vec2 cell=uv*vec2(10.,2.5);
+        vec2 st=fract(cell);
+        float k=fract(dot(floor(cell),vec2(.618,.337)));
+        float h=.64+.29*fract(k*37.);
+        vec3 dye=mix(vec3(.042,.133,.13),vec3(.36,.076,.03),step(.44,k));
+        dye=mix(dye,vec3(.57,.31,.126),step(.83,k));
+        float foil=stripe(st.y-h+.108,.022,dp.y*2.5)+stripe(st.y-.115,.026,dp.y*2.5);
+        dye+=vec3(.47,.31,.105)*foil;
+        float fillBook=panel(st-vec2(.5,.5*h),vec2(.45,.5*h),dp*vec2(10.,2.5));
+        base=mix(vec3(.029,.012,.011),dye*(.63+.56*k),mix(fillBook,.64,smoothstep(.02,.11,foot)));
+    }else if(wall){
         facade(base,emit,dp,reflection,n,sun,day,seed,power);
         ao*=.63+.37*smoothstep(-.1,2.1,uv.y);
     }else if(mat==4u){
@@ -527,6 +546,26 @@ void main(){
     float solar=smoothstep(-.04,.143,sun.y);
     vec3 color=base*mix(lunar,fill,day)+(base+specular)*sunlight*direct*solar+emit;
     if(mat==28u)color=vec3(.025,.019,.041)*(.17+day);
+    if(f.geo.w>0.&&f.geo.w<100000.){
+        // Warm pools of light on both levels of the reading room.
+        vec3 room=p-vec3(-45.,f.gas.x,180.);
+        if(abs(room.x)<10.9&&abs(room.z)<12.84&&room.y>-.02&&room.y<10.6){
+            float dz=room.z+1.25-clamp(round((room.z+1.25)/5.75),-1.,1.)*5.75;
+            vec3 l=vec3(3.57-abs(room.x),1.44-room.y,-dz);
+            float dist=dot(l,l);
+            vec3 warm=vec3(1.,.584,.262);
+            color+=base*warm*power*(.215+1.17/(.62+dist)+.54/(1.+abs(room.y-6.)));
+            color+=base*vec3(1.,.78,.48)*day*1.16/(1.+.19*max(0.,room.z+12.));
+        }
+        if(f.shifts[59].w>.5&&distanceM<20.){
+            for(int i=59;i<=61;i++){
+                vec3 l=f.shifts[i].xyz-p;
+                float dist=dot(l,l);
+                float light=(.35+.65*sat(dot(n,l)*inversesqrt(.01+dist)))/(1.+dist);
+                color+=power*base*vec3(1.32,.77,.38)*light*4.6*f.shifts[i].w;
+            }
+        }
+    }
     // Pendant lights in the two bays of the furnished house. Soft falloff
     // on the folded walls, the rug and the furniture under each shade.
     if(f.geo.w>0.&&f.geo.w<100000.&&abs(p.x-45.)<8.85&&abs(p.z-90.)<6.79){
